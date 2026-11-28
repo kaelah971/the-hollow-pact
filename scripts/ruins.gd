@@ -18,6 +18,7 @@ const HOUSE_SCALE := 4.5        # ~7.5 x 6 x 8.4 m
 const WALL_SCALE := 1.0
 
 var noise := FastNoiseLite.new()
+var build_ms := 0
 var road: PackedVector2Array
 var obstacles: ObstacleField
 var flat_zones: Array = []            # [Vector2 centre, radius] where structures sit
@@ -46,7 +47,8 @@ func _ready() -> void:
 	obstacles.build_nav(Vector2(-HALF, -HALF), Vector2(HALF, HALF), 0.45)
 	# the tower doorway (south side): keep a clear walkway from outside to the pedestal
 	obstacles.carve(TOWER_POS + Vector2(-0.9, 1.2), TOWER_POS + Vector2(0.9, 8.0))
-	print("[world] built in %d ms" % (Time.get_ticks_msec() - _t0))
+	build_ms = Time.get_ticks_msec() - _t0
+	print("[world] built in %d ms" % build_ms)
 
 # ---------- area interface ----------
 func entrance() -> Array:

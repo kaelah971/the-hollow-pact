@@ -34,10 +34,18 @@ var heartbeat: AudioStreamPlayer
 var _beat_timer := 0.0
 var _pulse := 0.0
 var busy := false                # a catch / win / travel sequence is playing
+signal warm_step(progress: float)
+signal warmed
+signal activated
+var preloading := false          # set by the title screen: warm up behind it, start only when activated
+var warming := false
+var warm_progress := 0.0
+const LOADING_TEXT := {"forest": "The forest is waking...", "ruins": "The stones remember..."}
 var won := false
 var _save_timer := 0.0
 
 func _ready() -> void:
+	var t_ready := Time.get_ticks_msec() - GameState.t_begin
 	GameState.area = area_id
 	_setup_player_light()
 	_place_lanterns()
@@ -59,11 +67,139 @@ func _ready() -> void:
 	world.obstacles.refresh()
 	day_night.phase_changed.connect(_on_phase_changed)
 	_on_phase_changed(day_night.phase, day_night.phase_name())
+	if DisplayServer.get_name() != "headless":
+		await _warmup()
+	if preloading:
+		await activated
+	_start_play(t_ready)
+
+## Begins play once the area is ready (warmed, and activated if the title screen preloaded it).
+func _start_play(t_ready: int) -> void:
 	if GameState.arrival == "travel": _arrival_card()
 	elif not GameState.intro_done and area_id == "forest": play_intro()
 	if test_hooks_enabled():
 		_apply_url_params()
 		_setup_js_commands()
+		event("timing scene_ready_ms=%d world_build_ms=%d" % [t_ready, world.build_ms])
+		await get_tree().process_frame
+		await get_tree().process_frame
+		event("timing first_frames_ms=%d" % (Time.get_ticks_msec() - GameState.t_begin))
+
+## Called by the title screen when the player presses Begin / Continue on a preloaded area.
+func activate() -> void:
+	preloading = false
+	activated.emit()
+
+# ---------- warm-up: compile every shader variant up front, one group per frame, with progress ----------
+## WebGL compiles shaders on first draw (seconds on Windows/ANGLE). Instead of one long black first frame,
+## reveal the area group by group behind a loading screen, and draw the things that only appear later
+## (lit lanterns, the stalker, zombies, the relic, the altar beam, particles, night lighting, the map).
+func _warmup() -> void:
+	warming = true
+	busy = true
+	var frozen: Array = [world, player, stalker, day_night]
+	frozen.append_array(zombies)
+	var modes := {}
+	for n in frozen:
+		modes[n] = n.process_mode
+		n.process_mode = Node.PROCESS_MODE_DISABLED
+	if not preloading:
+		hud.show_loading(LOADING_TEXT.get(area_id, "..."))
+	var cam: Camera3D = player.camera
+	var front := func(d: float) -> Vector3:
+		var f: Vector3 = -cam.global_transform.basis.z
+		f.y = 0
+		f = f.normalized()
+		var p: Vector3 = player.global_position + f * d
+		return world.ground_point(Vector2(p.x, p.z))
+	var steps: Array = []   # [Callable do, Callable undo]
+	var groups: Array = []
+	for c in world.get_children():
+		if c is Node3D and c.visible and c != world.obstacles:
+			groups.append(c)
+	for g in groups: g.visible = false
+	var lantern_holder: Node3D = get_node_or_null("Lanterns")
+	if lantern_holder: lantern_holder.visible = false
+	player.visible = false
+	for g in groups: steps.append([func(): g.visible = true, Callable()])
+	if lantern_holder:
+		var was_lit: Array = []
+		for l in lanterns: was_lit.append(l.lit)
+		steps.append([func():
+			lantern_holder.visible = true
+			for l in lanterns: l.lit = true; l._level = 1.0; l._process(0.0)
+		, func():
+			for i in lanterns.size():
+				lanterns[i].lit = was_lit[i]
+				if not was_lit[i]: lanterns[i]._level = 0.0
+		])
+	steps.append([func(): player.visible = true, Callable()])
+	var st_state := [stalker.visible, stalker.global_position]
+	steps.append([func():
+		stalker.visible = true
+		stalker.global_position = front.call(5.0)
+	, func():
+		stalker.visible = st_state[0]
+		stalker.global_position = st_state[1]
+	])
+	if zombies.size() > 0:
+		var z: Node3D = zombies[0]
+		var zp: Vector3 = z.global_position
+		steps.append([func(): z.global_position = front.call(4.0), func(): z.global_position = zp])
+	var rig := Node3D.new()
+	steps.append([func():
+		add_child(rig)
+		var r: Node3D = RelicScript.new()
+		rig.add_child(r)
+		r.global_position = front.call(3.0) + Vector3(0, 1.4, 0)
+		var before := get_child_count()
+		_altar_beam(front.call(6.0))
+		_relic_burst(front.call(3.0) + Vector3(0, 1.2, 0))
+		var made: Array = []
+		for i in range(before, get_child_count()): made.append(get_child(i))
+		for n in made: n.reparent(rig)
+	, func(): rig.queue_free()])
+	var sun: DirectionalLight3D = $Sun
+	var shadow_was: bool = sun.shadow_enabled
+	steps.append([func(): sun.shadow_enabled = not shadow_was, func(): sun.shadow_enabled = shadow_was])
+	var fill: OmniLight3D = day_night.night_light
+	steps.append([func():
+		if fill: fill.visible = true; fill.light_energy = 0.3
+	, Callable()])
+	var parchment := ColorRect.new()
+	steps.append([func():
+		var sm := ShaderMaterial.new()
+		var sh := Shader.new()
+		sh.code = WorldMapScript.PARCHMENT
+		sm.shader = sh
+		parchment.material = sm
+		parchment.size = Vector2(64, 64)
+		hud.add_child(parchment)
+		hud.move_child(parchment, 0)
+	, func(): parchment.queue_free()])
+	var step_ms: Array = []
+	for i in steps.size():
+		var ts := Time.get_ticks_msec()
+		steps[i][0].call()
+		await get_tree().process_frame
+		await get_tree().process_frame
+		step_ms.append(Time.get_ticks_msec() - ts)
+		warm_progress = float(i + 1) / steps.size()
+		warm_step.emit(warm_progress)
+		if not preloading: hud.set_loading(warm_progress)
+	print("[warmup] step ms: %s (groups: %s)" % [str(step_ms), ", ".join(groups.map(func(g): return String(g.name)))])
+	if OS.has_feature("web") and test_hooks_enabled():
+		JavaScriptBridge.eval("window.__warm_steps = %s" % JSON.stringify(step_ms))
+	for s in steps:
+		if s[1].is_valid(): s[1].call()
+	for n in frozen: n.process_mode = modes[n]
+	day_night._apply()
+	_on_phase_changed(day_night.phase, day_night.phase_name())
+	await get_tree().process_frame
+	if not preloading: hud.hide_loading()
+	busy = false
+	warming = false
+	warmed.emit()
 
 func _arrival_card() -> void:
 	var t: String = GameState.AREAS[area_id]["title"].to_upper()
@@ -502,9 +638,13 @@ func _in_lantern_light(p: Vector3) -> bool:
 		if l.lit and Vector2(p.x - l.global_position.x, p.z - l.global_position.z).length() < l.SAFE_RADIUS + 3.0: return true
 	return false
 
+const HUNTER_STANDING := 35.0   # the stalker senses an upright player (standing or walking) this far, through trees
+const HUNTER_CROUCHED := 20.0   # crouched and moving slowly: only with a clear line of sight (less in the dark)
+
 ## True if the monster hears her (noise radius) or sees her (range x concealment, unobstructed ray to her chest;
-## standing she is also seen over low cover via a head ray). A hunter (the stalker) senses a standing player
-## anywhere in range without line of sight; only crouching in cover or darkness hides her from it.
+## standing she is also seen over low cover via a head ray).
+## The stalker (hunter): an upright player within 35 m is sensed even through trees; crouched, it needs a clear
+## line within 20 m (about 11 m in the dark); crouched in cover she is never sensed.
 func monster_detects(monster: Node3D, sight_range: float, hear_scale := 1.0, hunter := false) -> bool:
 	if busy: return false
 	var eye: Vector3 = monster.eye_position()
@@ -512,8 +652,10 @@ func monster_detects(monster: Node3D, sight_range: float, hear_scale := 1.0, hun
 	var d := eye.distance_to(chest)
 	if d < 2.0: return true
 	if d < player.noise_radius() * hear_scale: return true
+	if hunter:
+		if not player.crouched: return d < HUNTER_STANDING
+		return d < HUNTER_CROUCHED * concealment() / 0.55 and _clear_line(eye, chest, monster)
 	if d > sight_range * concealment(): return false
-	if hunter and not player.crouched: return true
 	if _clear_line(eye, chest, monster): return true
 	if not player.crouched and _clear_line(eye, player.global_position + Vector3(0, 1.6, 0), monster): return true
 	return false

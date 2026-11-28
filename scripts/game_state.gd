@@ -19,6 +19,7 @@ static var won := false
 static var unlocked: Array = ["forest", "ruins"]
 static var respawn := {"forest": -1, "ruins": -1}   # lantern index per area, -1 = area entrance
 static var arrival := ""
+static var t_begin := 0                 # ticks when the player pressed Begin (load-time measurement)
 static var saving_disabled := false     # test hook                 # how we entered the current scene: "load", "travel", "new"
 
 static func reset() -> void:

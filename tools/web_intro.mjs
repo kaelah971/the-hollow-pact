@@ -15,19 +15,18 @@ ws.onmessage = e => { const m = JSON.parse(e.data); if (m.id && pend[m.id]) { pe
 const send = (method, params = {}) => new Promise(r => { const i = ++id; pend[i] = r; ws.send(JSON.stringify({ id: i, method, params })); });
 const ev = async expr => (await send("Runtime.evaluate", { expression: expr, returnByValue: true, awaitPromise: true })).result?.result?.value;
 const shot = async n => { const s = await send("Page.captureScreenshot", { format: "png" }); writeFileSync(`${out}_${n}.png`, Buffer.from(s.result.data, "base64")); };
+const clickBegin = async () => {
+  let b = null; for (let i = 0; i < 600 && !b; i++) { b = JSON.parse((await ev("JSON.stringify(window.__begin || null)")) || "null"); if (!b) await sleep(250); }
+  const dpr = await ev("window.devicePixelRatio");
+  const x = b[0] / dpr, y = b[1] / dpr;
+  await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+  for (const type of ["mousePressed", "mouseReleased"]) { await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 }); await sleep(50); }
+};
 await send("Page.enable");
 await send("Page.navigate", { url: base + "?fresh=1" });
-await sleep(9000); await shot("0_title");
-// the Begin button sits at the centre, ~0.11 of the height below it (title layout)
-const vw = await ev("window.innerWidth"), vh = await ev("window.innerHeight");
-const bx = vw / 2, by = vh / 2 + vh * 0.111;
-if (process.argv[4] === "enter") {
-  await send("Input.dispatchKeyEvent", { type: "keyDown", code: "Enter", key: "Enter", windowsVirtualKeyCode: 13 });
-  await send("Input.dispatchKeyEvent", { type: "keyUp", code: "Enter", key: "Enter", windowsVirtualKeyCode: 13 });
-} else {
-  await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: bx, y: by });
-  for (const type of ["mousePressed", "mouseReleased"]) { await send("Input.dispatchMouseEvent", { type, x: bx, y: by, button: "left", clickCount: 1 }); await sleep(60); }
-}
+await sleep(4000); await shot("0_loading");
+await shot("0_title");
+await clickBegin();
 const t0 = Date.now(); const at = async (ms, n) => { const w = ms - (Date.now() - t0); if (w > 0) await sleep(w); await shot(n); };
 let done = false; let k = 0;
 while (Date.now() - t0 < 50000 && !done) {

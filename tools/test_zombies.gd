@@ -98,12 +98,21 @@ func _init() -> void:
 	# --- melee: two hits knock her down, respawn, zombies reset ---
 	GameState.respawn["ruins"] = -1
 	z.reset_home(); z.rotation.y = 0.0
-	p.teleport(spot + Vector3(0, 0.3, 4.0))
+	# walk up to it (walking is heard within 6 m, from any side), then stand and take the blows
+	p.teleport(spot + Vector3(0, 0.3, 7.0))
+	p.yaw = 0.0
+	p.auto_input = Vector2(0, -1)
+	await _wait(1.6)
+	p.auto_input = Vector2.ZERO
 	var hits := [0]
 	z.hit_player.connect(func(): hits[0] += 1)
 	t = 0.0
+	var dlog := []
 	while t < 12.0 and not g.busy:
 		await _wait(0.25); t += 0.25
+		dlog.append("t=%.2f st=%d det=%s d=%.2f atk_t=%.2f cd=%.2f sleep=%s spd=%.2f wait=%.1f zpos=%s home=%s ppos=%s phase=%s busy=%s" % [t, z.state, z.detects, z.distance_to_player(), z._attack_t, z._attack_cd, z._sleeping, z.speed_now, z._wait, z.global_position.snapped(Vector3.ONE * 0.1), z.home.snapped(Vector3.ONE * 0.1), p.global_position.snapped(Vector3.ONE * 0.1), g.day_night.phase_name(), g.busy])
+	if hits[0] < 2:
+		for l in dlog: print("   DIAG " + l)
 	_check("two zombie hits knock her down", hits[0] >= 2 and g.busy, "hits=%d busy=%s" % [hits[0], g.busy])
 	var expect: Vector3 = g.respawn_point()  # where she must come back (the respawn lantern may change once she stands there)
 	await _wait(6.0)

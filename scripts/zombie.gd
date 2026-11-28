@@ -105,6 +105,12 @@ func reset_home() -> void:
 	state = WANDER
 	_target = home
 	detects = false
+	_attack_t = 0.0
+	_attack_cd = 0.0
+	_hit_done = false
+	_lost_t = 0.0
+	_wait = randf_range(1.0, 3.0)
+	_want = Vector3.ZERO
 	steer.reset()
 
 ## Sight needs her inside the frontal cone (unless very close); noise is all around.

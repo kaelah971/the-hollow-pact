@@ -22,6 +22,7 @@ const CLEARING_R := 15.0
 const SPAWN := Vector2(0, 128)
 
 var noise := FastNoiseLite.new()
+var build_ms := 0
 var trail: PackedVector2Array            # dense samples along the trail (~1 m)
 var _mask: PackedFloat32Array            # distance-to-trail grid (1 m cells, clamped)
 var _mask_n := 0
@@ -41,7 +42,8 @@ func _ready() -> void:
 	_build_debris()
 	_build_props()
 	obstacles.build_nav(Vector2(-HALF, -HALF), Vector2(HALF, HALF), 0.45)
-	print("[world] built in %d ms" % (Time.get_ticks_msec() - _t0))
+	build_ms = Time.get_ticks_msec() - _t0
+	print("[world] built in %d ms" % build_ms)
 	_build_walls()
 
 # ---------- area interface (used by game.gd) ----------

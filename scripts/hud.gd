@@ -12,6 +12,9 @@ var _vig_mat: ShaderMaterial
 var eye: Control
 var objective: Label
 var legend: Label
+var loading: Control
+var _loading_bar: ColorRect
+var _loading_fill: ColorRect
 var prompt: Label
 var banner: Label
 var marker: Control
@@ -205,6 +208,40 @@ func flash_white() -> void:
 	var tw := create_tween()
 	tw.tween_property(r, "color:a", 0.0, 0.9)
 	tw.tween_callback(r.queue_free)
+
+## Opaque loading screen with an atmosphere line and a progress bar (shaders compile underneath).
+func show_loading(text: String) -> void:
+	if loading == null:
+		loading = Control.new()
+		loading.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		loading.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var bg := ColorRect.new(); bg.color = Color(0.02, 0.02, 0.025)
+		bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		loading.add_child(bg)
+		var l := Label.new(); l.name = "Text"
+		l.add_theme_font_size_override("font_size", 26)
+		l.add_theme_color_override("font_color", Color(0.72, 0.7, 0.64))
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+		l.offset_left = -500; l.offset_right = 500; l.offset_top = -50; l.offset_bottom = -10
+		loading.add_child(l)
+		_loading_bar = ColorRect.new(); _loading_bar.color = Color(0.15, 0.14, 0.13)
+		_loading_bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+		_loading_bar.offset_left = -200; _loading_bar.offset_right = 200; _loading_bar.offset_top = 10; _loading_bar.offset_bottom = 16
+		loading.add_child(_loading_bar)
+		_loading_fill = ColorRect.new(); _loading_fill.color = Color(0.75, 0.62, 0.4)
+		_loading_fill.position = Vector2.ZERO; _loading_fill.size = Vector2(0, 6)
+		_loading_bar.add_child(_loading_fill)
+		add_child(loading)
+	(loading.get_node("Text") as Label).text = text
+	loading.visible = true
+	set_loading(0.0)
+
+func set_loading(f: float) -> void:
+	if _loading_fill: _loading_fill.size = Vector2(400.0 * clampf(f, 0.0, 1.0), 6)
+
+func hide_loading() -> void:
+	if loading: loading.visible = false
 
 ## Brief red flash when she is struck.
 func flash_hit() -> void:

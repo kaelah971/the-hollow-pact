@@ -8,7 +8,7 @@ signal caught
 
 const CHASE_RANGE := 15.0
 const CATCH_RANGE := 1.25
-const SIGHT_RANGE := 70.0
+const SIGHT_RANGE := 35.0       # unused for hunting rules (see game.monster_detects); kept for reference
 const SPEED_SEEN_STALK := 0.45
 const SPEED_UNSEEN_STALK := 4.6
 const SPEED_SEEN_CHASE := 1.3
@@ -127,7 +127,7 @@ func _physics_process(delta: float) -> void:
 	var think := _think_t <= 0.0
 	if think:
 		_think_t = 1.0 / THINK_RATE
-		detects = game.monster_detects(self, SIGHT_RANGE, 10.0, true)
+		detects = game.monster_detects(self, SIGHT_RANGE, 2.0, true)
 	if detects:
 		state = HUNT
 		last_known = pp

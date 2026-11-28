@@ -42,12 +42,19 @@ async function pilot(target, flags, limitMs) {
   return { ok: false, tries };
 }
 
+const clickBegin = async () => {
+  let b = null; for (let i = 0; i < 600 && !b; i++) { b = JSON.parse((await ev("JSON.stringify(window.__begin || null)")) || "null"); if (!b) await sleep(250); }
+  const dpr = await ev("window.devicePixelRatio");
+  const x = b[0] / dpr, y = b[1] / dpr;
+  await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+  for (const type of ["mousePressed", "mouseReleased"]) { await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 }); await sleep(50); }
+};
 await send("Page.enable");
 // 1) title -> Begin
 await send("Page.navigate", { url: base + "?fresh=1" });
-await sleep(9000); await shot("01_title");
+await sleep(5000); await shot("01_loading");
+await clickBegin();
 const vw = await ev("window.innerWidth"), vh = await ev("window.innerHeight");
-await click(vw / 2, vh / 2 + vh * 0.111);
 console.log(`${T()} clicked Begin`);
 // 2) intro
 check("intro plays through", !!(await waitEvent(e => e === "intro done", 90000)), T());
