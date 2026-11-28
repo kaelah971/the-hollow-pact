@@ -1,0 +1,78 @@
+class_name GameState
+extends RefCounted
+## Progress that outlives a scene (area, time of day, relic, intro, unlocks, per-area respawn lantern) and the
+## save file in user:// (IndexedDB on the web). All state is static, so it survives scene changes without an autoload.
+
+const SAVE_PATH := "user://save.json"
+const SAVE_VERSION := 2
+const AREAS := {
+	"forest": {"scene": "res://scenes/main.tscn", "title": "The Forest"},
+	"ruins": {"scene": "res://scenes/ruins.tscn", "title": "The Ruins"},
+}
+
+static var area := "forest"
+static var time := 120.0                 # seconds into the 12-minute cycle (start of Morning)
+static var relic_held := false
+static var intro_done := false
+static var deaths := 0
+static var won := false
+static var unlocked: Array = ["forest", "ruins"]
+static var respawn := {"forest": -1, "ruins": -1}   # lantern index per area, -1 = area entrance
+static var arrival := ""                 # how we entered the current scene: "load", "travel", "new"
+
+static func reset() -> void:
+	area = "forest"; time = 120.0; relic_held = false; intro_done = false; deaths = 0; won = false
+	unlocked = ["forest", "ruins"]; respawn = {"forest": -1, "ruins": -1}
+
+static func has_save() -> bool:
+	return FileAccess.file_exists(SAVE_PATH)
+
+static func save() -> void:
+	if won: return
+	var data := {"version": SAVE_VERSION, "area": area, "time": time, "relic": relic_held, "intro_done": intro_done,
+		"deaths": deaths, "unlocked": unlocked, "respawn": respawn, "saved_at": Time.get_unix_time_from_system()}
+	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(data))
+		f.close()
+
+## Loads the save if present; returns true when progress was restored. Migrates the v1 (forest-only) format.
+static func load_save() -> bool:
+	if not has_save(): return false
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
+	if typeof(parsed) != TYPE_DICTIONARY: return false
+	var d: Dictionary = parsed
+	reset()
+	time = float(d.get("time", time))
+	deaths = int(d.get("deaths", 0))
+	if int(d.get("version", 1)) < 2:
+		respawn["forest"] = int(d.get("lantern", -1))
+		intro_done = true
+	else:
+		area = String(d.get("area", "forest"))
+		if not AREAS.has(area): area = "forest"
+		relic_held = bool(d.get("relic", false))
+		intro_done = bool(d.get("intro_done", false))
+		unlocked = d.get("unlocked", unlocked)
+		var r: Dictionary = d.get("respawn", {})
+		for k in r: respawn[k] = int(r[k])
+	print("[save] loaded: area=%s lantern=%d time=%.0f relic=%s deaths=%d" % [area, respawn.get(area, -1), time, relic_held, deaths])
+	return true
+
+static func clear() -> void:
+	if has_save():
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
+
+static func new_game() -> void:
+	clear()
+	reset()
+	arrival = "new"
+	(Engine.get_main_loop() as SceneTree).change_scene_to_file(AREAS["forest"]["scene"])
+
+## Change area: the new scene places the player at that area's entrance.
+static func travel_to(target: String) -> void:
+	area = target
+	respawn[target] = -1
+	arrival = "travel"
+	save()
+	(Engine.get_main_loop() as SceneTree).change_scene_to_file(AREAS[target]["scene"])

@@ -42,6 +42,30 @@ func _ready() -> void:
 	obstacles.build_nav(Vector2(-HALF, -HALF), Vector2(HALF, HALF), 0.45)
 	_build_walls()
 
+# ---------- area interface (used by game.gd) ----------
+func entrance() -> Array:
+	var f := trail[6] - trail[0]
+	return [ground_point(SPAWN), atan2(-f.x, -f.y)]
+
+func altar_position() -> Vector2:
+	return ALTAR_POS
+
+## Lanterns along the trail every ~30 m (not too close to the altar), alternating sides, arm over the trail.
+func lantern_spots() -> Array:
+	var out: Array = []
+	var acc := 0.0
+	var next := 14.0
+	var side := 1.0
+	for i in range(1, trail.size() - 1):
+		acc += trail[i].distance_to(trail[i - 1])
+		if acc < next or trail[i].distance_to(ALTAR_POS) < 30.0: continue
+		next += 30.0
+		var fwd := (trail[i + 1] - trail[i - 1]).normalized()
+		var off := Vector2(-fwd.y, fwd.x) * (TRAIL_W + 0.9) * side
+		side = -side
+		out.append([trail[i] + off, atan2(-off.x, -off.y) + PI * 0.5])
+	return out
+
 # ---------- queries ----------
 func height(x: float, z: float) -> float:
 	var h := noise.get_noise_2d(x, z) * 3.2
@@ -205,6 +229,7 @@ func _build_trees() -> void:
 				mmi.visibility_range_end = ranges[lvl][1]
 				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				mmi.lod_bias = 0.2
+				mmi.layers = 4  # trees: render layer 3, skipped by lantern lights (per-light passes are costly)
 				holder.add_child(mmi)
 	print("[world] trees: ", placed.size(), " (giants ", giants.size(), ") chunks: ", buckets.size())
 

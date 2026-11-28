@@ -29,6 +29,7 @@ fog_sky_affect = 0.6
 
 [node name="Main" type="Node3D"]
 script = ExtResource("1")
+area_id = "forest"
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = SubResource("env")

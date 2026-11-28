@@ -10,6 +10,7 @@ var lit := false
 var light: OmniLight3D
 var glow: Sprite3D
 var glass_mat: StandardMaterial3D
+var pool: MeshInstance3D
 var _level := 0.0  # 0..1 animated brightness
 var _flicker_t := randf() * 10.0
 
@@ -46,19 +47,31 @@ func _ready() -> void:
 	glow.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
 	glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(glow)
+	# warm pool on the ground: additive, unshaded, costs no light pass (only the nearest lantern gets a real light)
+	pool = MeshInstance3D.new()
+	var qm := QuadMesh.new(); qm.size = Vector2(SAFE_RADIUS * 2.4, SAFE_RADIUS * 2.4); qm.orientation = PlaneMesh.FACE_Y
+	pool.mesh = qm
+	var pm := StandardMaterial3D.new()
+	pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	pm.albedo_texture = _get_glow_tex()
+	pm.albedo_color = Color(1.0, 0.55, 0.22, 0.0)
+	pm.disable_fog = true
+	pool.material_override = pm
+	pool.position = Vector3(0.62, 0.3, 0)
+	pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(pool)
 	light = OmniLight3D.new()
 	light.light_color = Color(1.0, 0.68, 0.38)
 	light.omni_range = SAFE_RADIUS + 3.0
 	light.omni_attenuation = 1.2
 	light.light_energy = 0.0
 	light.shadow_enabled = false
+	light.light_cull_mask = 0xFFFFF & ~4  # not the tree layer: a tree chunk is one huge MultiMesh per light pass
 	light.position = core.position
 	light.visible = false
 	add_child(light)
-	# small collider for the post
-	var body := StaticBody3D.new(); var cs := CollisionShape3D.new(); var cyl := CylinderShape3D.new()
-	cyl.radius = 0.15; cyl.height = 2.6; cs.shape = cyl; cs.position.y = 1.3
-	body.add_child(cs); add_child(body)
 
 static func _get_glow_tex() -> Texture2D:
 	if _glow_tex == null:
@@ -88,4 +101,6 @@ func _process(delta: float) -> void:
 	light.light_energy = LIGHT_ENERGY * _level * flick
 	glass_mat.emission_energy_multiplier = 4.0 * _level * flick
 	glow.modulate.a = 0.75 * _level * flick
+	(pool.material_override as StandardMaterial3D).albedo_color.a = 0.42 * _level * flick
+	pool.visible = _level > 0.01
 	if _level <= 0.01: light.visible = false

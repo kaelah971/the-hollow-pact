@@ -1,0 +1,275 @@
+{
+  "jobs": {
+    "zombie": {
+      "preview": {
+        "task_id": "01a2229d-a04f-76c3-8f0d-0213d0ce7a8c",
+        "submitted": "2026-11-28T15:44:47",
+        "request": {
+          "mode": "preview",
+          "prompt": "a rotting zombie man, gaunt decayed grey-green skin, torn ragged shirt and trousers hanging in strips, exposed ribs, sunken hollow eyes, bare feet, horror, full body, realistic",
+          "ai_model": "meshy-6",
+          "should_remesh": true,
+          "topology": "triangle",
+          "target_polycount": 20000,
+          "target_formats": [
+            "glb"
+          ],
+          "pose_mode": "a-pose"
+        },
+        "est_cost": 20,
+        "status": "SUCCEEDED",
+        "consumed_credits": 20,
+        "result": {
+          "model_urls": {
+            "glb": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a2229d-a04f-76c3-8f0d-0213d0ce7a8c/output/model.glb?Expires=4949424000&Signature=bxjrtyMNoNfBtQOu0ytPJByQIeX0tRk2sHHBEYwyTEXQkn5OEjZ8zMgC6Xd572Ue4gZc5vnUSNCPq-dgxPJBsH~ZuDazPIQG7lCWTt-t6urfysEvlnNHTCAfN~vYMqZkxjXoe~AYrZhx93kaf~6Qg305J2GgQIxzmkoYrVPbCPK4iYyle5hwwZwifteHIBxVZ8CjekfapI8EDMFXInLxmjgO6CsQ1AV3lFIS4xUTwqLys8PIlz14e1vDUMP4CJuGuDCdkarVAuN3Gbjcj5Y0I6o7yZM~AXkVGnZfQhY5frxhIA~JR-5TU1DmjBveQrN0dmlSaMg3eWn6sSGd1xNxpQ__&Key-Pair-Id=K1VGYTHIYLM9UM"
+          },
+          "thumbnail_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a2229d-a04f-76c3-8f0d-0213d0ce7a8c/output/preview.png?Expires=4949424000&Signature=HdVR0EqytDX~5lfhR1yihqXCOhCnboI6QW88H3LLosTGO5JjKXwnm0~~b8KT8MLzztzZMtJJf9PpnFoHN5aFx4BDdpeFDJqwCN7KVMggatJehRO-1FodkGqyigQK6HrkSeTVjcGEjdE4vM0QUlN1LnVF-OJh4HutYs9Zw5uid6r0C3m3R2k3F7NnVSS-y4509iB0UemLzNXAKrN0W2-LBtEVAZTtNLOW0UVhR14JIxQKSNY~hBDHZUeZplRX76ZFeD6LRdKLF9EkH7MkfHUUQw7gHdmtdO5VQihxwD3eHy1tH9HcS~SDMDrjS3lA1QiEVWj8Q8PUzR78mwQ23zWlHg__&Key-Pair-Id=K1VGYTHIYLM9UM"
+        }
+      },
+      "refine": {
+        "task_id": "01a2229f-c169-7732-98b4-c9059b32b93b",
+        "submitted": "2026-11-28T15:47:07",
+        "request": {
+          "mode": "refine",
+          "preview_task_id": "01a2229d-a04f-76c3-8f0d-0213d0ce7a8c",
+          "enable_pbr": true,
+          "texture_prompt": "rotting zombie, mottled grey-green decayed skin with dark bruises and dried blood, torn filthy grey-brown shirt and trousers, dirt, horror, realistic",
+          "texture_resolution": "2k",
+          "target_formats": [
+            "glb"
+          ]
+        },
+        "est_cost": 10,
+        "status": "SUCCEEDED",
+        "consumed_credits": 10,
+        "result": {
+          "model_urls": {
+            "glb": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a2229f-c169-7732-98b4-c9059b32b93b/output/model.glb?Expires=4949424000&Signature=XhDY2zXORe3Di~6omDthvp18aNKy3EkSmkl1MeiCGlwI-0jVKsj2SD6h~4HLwruY0d28Elx61jOsYzIgT-8CKi6nTlRbPMtpiDdwLr8vd9PJGlqK1YC27QC7sbYk7riBK7mUC3x2l5g1GDPmoN8xM5dVEEt3JEirpS8fTPXKaEpCAG18vWqeTZJjTNVihvbeUG2dET1to5FRG4YJ1mpJWIMym3PnZlzaJ7VLxW3Vf4JgfzmUXtmhfbFjFny4lHZhWXYQOAvz9SkxWvvJD1xpbPtt2cFWsJ~R0PwFIen11VudrR-OsWj96DQEQqhbaPxBQjN4XdhEm2CghEp6NG6WCw__&Key-Pair-Id=K1VGYTHIYLM9UM"
+          },
+          "thumbnail_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a2229f-c169-7732-98b4-c9059b32b93b/output/preview.png?Expires=4949424000&Signature=CQ29Es2l26MD4cZ0IHyzeyGjfAmzi~gqtvAgLyRaKvwXwPzlEX~~K9JEWSbZosvX9qJM4ffuAi6w1y5tTvL9UtSxhEpls8gMF7Z-1aySQsIQNGkc09PKprvH9ygXF0eElIYKbFM87qMRN1qB0UGkWuB7HJHy6q-roh0ydXSd127EK-OVj44hRAcs4LzM8ZE43KUchv502UpGMrNVplfnZcSLP~GQbDRWZ0MAQHbMZ4qPqghNC63k1ez~6OcOZ9ANlfc-juhmpW3cb5OZG0h2yGmRakliB-nWVdLq9p0~sUhM4M6PQ6FUSS3Onb7h1n~fSg9ClUAGeaULOsjcvyt~eg__&Key-Pair-Id=K1VGYTHIYLM9UM"
+        }
+      },
+      "rig": {
+        "task_id": "01a222a1-d6cf-7207-b835-b249f138ad41",
+        "submitted": "2026-11-28T15:49:27",
+        "request": {
+          "input_task_id": "01a2229f-c169-7732-98b4-c9059b32b93b",
+          "height_meters": 1.78,
+          "animation_type": "biped",
+          "skeleton_template": "mixamo",
+          "include_fingers": false
+        },
+        "est_cost": 5,
+        "status": "SUCCEEDED",
+        "consumed_credits": 5,
+        "result": {
+          "result": {
+            "rigged_character_fbx_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a222a1-d6cf-7207-b835-b249f138ad41/output/Character_output.fbx?Expires=1796136583&Signature=fQ~oUw7HQJaS3oAp7HQZHxZRdGYwfLJf--XvqPFToza2obFYn1zFiS-tTq8tx30d2mTZITpTONW33i0yqmGk2dO5YCoa7l7zn-UqjMzeyUkjmY7x9bfmsXdRkFuBgnzqiAZJKlP1KHSQ1HUx9SCFwzHQt8KAQe4EWNiLcrmfApwUV7O7PRCg8jJjtAD0CqiQrjDeumHXw50IvDivDKXO0KQv8GA-d-5SlfAq7mR6vFR6~-VZZLj85Hr6NnTgGfBIMnAfhDrpCv2Z12Cme5H6GnJFuaKStRpImA18ExTp0nLedmC4aYpWVjJPGdnTiwL8FpyCZ~xN7ugy5Q~dz6Uymg__&Key-Pair-Id=K1VGYTHIYLM9UM",
+            "rigged_character_glb_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a222a1-d6cf-7207-b835-b249f138ad41/output/Character_output.glb?Expires=1796136583&Signature=eGvXZFZJfu9sVJqpJ-k9rValArjmBkP9VdDFmfSEkLVCH96Zt1b3C2Q77IxSHwNn3CYJWWsZOxyNEUNTrRzXOBap6AfHu4omo2vhm8o9aDUwV6CsT0TsYOdbC-AFPztfySIE2Rw8H3T4TDEE4fDuuWxO79DUvVftZ~W2yEN7ww3-RMjkQkSzwKlsC6t2HtPaAgUgeaxoqtCu4laGkS1XWoh1wr-7FQ~2aApH-SBYbxOn5vX5Z~7-PhrTH6C5~OLosSCJjtZQpVLuUSvRFj7Oqh1419cI49es4oFJgxaI~8KmM6qA14hC0Cus~ryBHxdYl~IElvBHo9m6AvfrHO1q1w__&Key-Pair-Id=K1VGYTHIYLM9UM",
+            "basic_animations": {
+              "walking_glb_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a222a1-d6cf-7207-b835-b249f138ad41/output/Animation_Walking_withSkin.glb?Expires=1796136583&Signature=bjWUnubr872Il90ZlZsS8xGKeAjxjgBdWxGTMZA8QWcjhgx5rygGkxTtVVLfp88aVxdXMvyzYuBVPuFb4cI9XjK98~8XgySJZLS2iQLOE6QP1vCjNVP5rzIMp9LBz40dlDVZqZpbHRfmK1LG7WRdocoQOwOTO47R3jRa9tSli0Qrph0XK~T8GXBjwqyTfHdQi2dRnIUWiZ31VK0UPV3iJ0wSPwjqcSMCaxOyiTLJxZIAsjQUrjt78hYB6VueUEPrUzzOv7BNaiURgz9eg5iE7EAKey8xI62OqNTK5ocGgRzwzfqYB5eN2SgTF6VZXDrzOpXFRrzZ9a1F0ahhWEK6fA__&Key-Pair-Id=K1VGYTHIYLM9UM",
+              "walking_fbx_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a222a1-d6cf-7207-b835-b249f138ad41/output/Animation_Walking_withSkin.fbx?Expires=1796136583&Signature=KrxFoGn8JTyiPa8TihqO~F72XCEepXHIH~iVhUbuDGqmBix3bkeClVDAHbfs0CZ9Mjgh1FD3aJz81rc-R7WBYcf4l9SxHGmUHBSDqonBXOvubDbfqGMeBurVGiQfUPns54MXF6N33tI5xdbM00JBCMg4-5vhPWfhE1WJXTA~a9lWS1TOU-2fYgQPywoA340wUpiTQd9gSKMT1w-I7IsmNMK1fpNOKyRjyueQ4QRXd2oncc5JzE0rbzNW7LPHi~b5JYPsuyfPM3i6RNU5k~vVZEjBEG4IXPP1KcS2xGvn43t9hgY5meM32JVJjRpedRWrTRAo1k9ypf3Di9N2pKfV8g__&Key-Pair-Id=K1VGYTHIYLM9UM",
+              "walking_armature_glb_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a222a1-d6cf-7207-b835-b249f138ad41/output/Animation_Walking_withSkin_armature.glb?Expires=1796136583&Signature=Alfcw0zQiV5Ar1YNePISzl5srvEqK5SK89Qh-C7MJBXky6pAmMf7KejcLrE7xHIKcjdBLfe5hadymdX~bU9Aueq2BNOB9foQ5AKx0N~NMFF7YkCOTcZ4Y7~TYCRYTf3rHFFYbK470ZxuMkMjNDgbHEYNjTPBEEnfCzMc7RD-exqdzXL5x6hjjS3I~uG6I8ssZSXBIkseyncqv-FRb6e0Fg7lxaPRr4sBUb1VXLAp0MVBc-Tj-RbzvnYnzE1NA2tIH5qU5t3JSFzDt3T5d8bPzsg5n7tm1tAn~9E3zwL4TZGproJYOAJ265XYaWuac1aeBquylnjvAHYDJ1xyT-AwZw__&Key-Pair-Id=K1VGYTHIYLM9UM",
+              "running_glb_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a222a1-d6cf-7207-b835-b249f138ad41/output/Animation_Running_withSkin.glb?Expires=1796136583&Signature=C-qNDb41rnWfRmbIHjlk49MXX32apxzBhcAydzdO-RpYwk5Ht8DSiyMQSPGdU4ltkCKoLK2ud5M71L9G1GKn0ZjFlKxI0Ff-1xwrIlSLFHMWlB2wt7HmDgVPIj2z7RlNKgStUWz2J0pBTlXSU5xlfmsQDxIR4amyEdMyKtRHCu3OpWToUQO4ZhVq4PsqBkW-8h6qri3Kdszi4Y46RUl8MxLwCfbFp1fnujmgRoECsMFvBUhb9XO6K6s9pGClIuPm2WKoJQ0iKk8JPMrc8zOibIrw0XlvtMUQYzA~hN67eB9ALLC-DeRZEoyMuwk2FHEO6TqZYkAlVdDTgPV1uKyO9g__&Key-Pair-Id=K1VGYTHIYLM9UM",
+              "running_fbx_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a222a1-d6cf-7207-b835-b249f138ad41/output/Animation_Running_withSkin.fbx?Expires=1796136583&Signature=IkP4Zq2CrQgaQx7qlxxEe~BOhVnING-~X~VXTCqA3fOWpAd~J2FXG9-0E~qzQQqfKQHbiHZrAVUAP03hSYScdzwhqcUkae56Fu8Y-otc7PT~boz6-mX0fWZQojj4SOw0HUh9dIdNVWcPn1WdgwC90SDwbcti5EqbAIqmdaCCU-1HkecdMRopU1MqJYmR3yEPbAF4kxlFxNijsXxLYS8COcnjeD3fAnps7hmsZo5GDvGMWJtPcKl5JpJNMawqGxq4gVdb6uwsmtztm0C3FW54W0xZbeeURYTlS3HvPljX2WCNRqfH9d0rp19RNtBbe7n3px4hZLqhV6zpX~S2dY-lOA__&Key-Pair-Id=K1VGYTHIYLM9UM",
+              "running_armature_glb_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a222a1-d6cf-7207-b835-b249f138ad41/output/Animation_Running_withSkin_armature.glb?Expires=1796136583&Signature=ptCOs8gLuyaPX7R8h~JsXc4Xiw-k8H~9amRgJvy5~9JHqwPEx96NsAAZ8pnb4wRH-eHxhDO0OGX0jUVXIb56jEIQ8yfxkptksM7eIhVQZHPe71ULIBh0WRvKO-dECds64AFhf6wszUFbrmkOG6LJhLehPiVv7-11XQx~9vkP4hH4MtznOZoFLPPPlH9kMtjLJ76uDzam8ADt0o8CtArmu3WmVbXg-jOfhXVn77sneMLORlf1bCQXUPCMASecjpsejr7Q1ULOnWUVyBdEcg~qGp5JfQ3Mqx7-Rs99OKv8QCzcaoSJ8hTYGpgTcQuyPp8LzFMCHprbjgUdJ6lPW8tqCA__&Key-Pair-Id=K1VGYTHIYLM9UM"
+            }
+          }
+        }
+      }
+    },
+    "tower": {
+      "preview": {
+        "task_id": "01a2229d-ae18-7717-8782-46be79859467",
+        "submitted": "2026-11-28T15:44:51",
+        "request": {
+          "mode": "preview",
+          "prompt": "ruined medieval round stone watchtower, roofless, collapsed upper section, broken jagged top, large open arched doorway at the base, hollow inside, cracked mossy grey stone blocks, dark fantasy",
+          "ai_model": "meshy-6-lite",
+          "should_remesh": true,
+          "topology": "triangle",
+          "target_polycount": 7000,
+          "target_formats": [
+            "glb"
+          ]
+        },
+        "est_cost": 5,
+        "status": "SUCCEEDED",
+        "consumed_credits": 5,
+        "result": {
+          "model_urls": {
+            "glb": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a2229d-ae18-7717-8782-46be79859467/output/model.glb?Expires=4949424000&Signature=FN3zBptxftdglAizH14KJIbjuRpI0xdUGZvC4ldjIu6NeSP6jV3lVR6JDfdaI~X0g-qU3De9MzWiyglG902R7do-vVNzfi7O96yiS2u8HpH0IbFWMGSXfl7otdGq88bHmjl4ziLdPMZjQtNc3Rz4ePkzOcZajuCWimLt9neJieqUFhznNoKK5DgDPHvO7iadXdTelpVyCSSzjnZxQWaYW3qtXZm0R7UxM862NL1kVOe05B7~dKxLtpcfTEZd5uvP391vcg0Vgb9kxLCndtImqMstFnngEKX8m-HOlj7H48xhzWsVDhli5vx6Qq-Avr2mOeVsl7SlTtCGzDQFOZfy7g__&Key-Pair-Id=K1VGYTHIYLM9UM"
+          },
+          "thumbnail_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a2229d-ae18-7717-8782-46be79859467/output/preview.png?Expires=4949424000&Signature=fJNMugHnoysEFfeZRasbuIh1-TLcfy7bWq~xbz4Jk0t5~WRAInoPTVFfarXLGYFt-5CbZiSVcGl6Tt~jDC7jh5tHXJHqwIi~8iV0StUD-VUTQwNREexJAdvfTSRO9eTV7b37aY2GjgXBeO4i24tgjS8w0YarPYsi-lhd0EdeY7YePYpgv00O4CE1ykkMpP-hi2~YIXiM8g92UElbxutCjqSPjeN04jKeAaojx1OtOqRgiwyMfP9sr4qg4WU7cQGopjdrxopQysYrmyuPSC4c9TMhO-SXZvwx6vY8G31lxxIT6JOmhmYGgmLOtdp8WmVusNDkwCf9V3Yr0U0zi8jNag__&Key-Pair-Id=K1VGYTHIYLM9UM"
+        }
+      },
+      "refine": {
+        "task_id": "01a2229f-cf33-701b-8ee2-f906fbcda155",
+        "submitted": "2026-11-28T15:47:10",
+        "request": {
+          "mode": "refine",
+          "preview_task_id": "01a2229d-ae18-7717-8782-46be79859467",
+          "enable_pbr": true,
+          "texture_prompt": "weathered dark grey medieval stone blocks, moss and lichen in the cracks, damp stains, dark fantasy ruin, realistic",
+          "texture_resolution": "2k",
+          "target_formats": [
+            "glb"
+          ]
+        },
+        "est_cost": 10,
+        "status": "SUCCEEDED",
+        "consumed_credits": 10,
+        "result": {
+          "model_urls": {
+            "glb": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a2229f-cf33-701b-8ee2-f906fbcda155/output/model.glb?Expires=4949424000&Signature=RFyB8l6tAXPpqOnay9-9lBGVln9rn~pVCLVXEjnLY0TU1kpSPOfZhzZr8366jobQ6qzZgJCpc7qX9FYe3B9G5N80x27TOk79Xj4Mkpx7RhNzthAfpbcdSjkn7EdnvGbKmYgxgxp1KAmb-lh0fPJ6XyxjOPv6~bJEhdS2kubTuLOUec9m0rWipBD9AptPeQ3mfIhl4eN40ETF4AcyfqxmB3djWFrGMVLMFrtALmhEypmiCuiK5s3Iaen042JsTCAS0GfFubtD8pLIWc4HvSMlIcnMp54Dg0JKWi-drMWO-WLkMeUy4PRQfx5llkjg8vZoBAlgoOOemS02WxqX2QR7vw__&Key-Pair-Id=K1VGYTHIYLM9UM"
+          },
+          "thumbnail_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a2229f-cf33-701b-8ee2-f906fbcda155/output/preview.png?Expires=4949424000&Signature=pc2Oz-7nhGR2V6Z9PSvh2i8Ewi4w0CJnpzOcpgKEVWiS3dzUyUYwXBNOHawtnhXJeFpDgiIVURfe4xlRpGmwsGYE2mlNxB19tqms7cUvbE2O8omjO4D9PFFaI9cLfiWQTxqoZVDIl9xuRWx6DfTOtSV9g4-K8aoYp0kez1Wqs~6VC-FNUdACwHUtWYJIXghMNd1xdXOtjZmzgEgFAdC4ttJM6TmtydTTjW1jjEwe8CuW~kWT1tx5nf08-YaMuiRZsx8FJEm7KcGX6b8noccgXeT12Cz9wY4cGZ5V5wO7yDG0DO5PINZGbUKIv1GyYBmbrUS3KiEIG5ZnEorjxl7OQg__&Key-Pair-Id=K1VGYTHIYLM9UM"
+        }
+      }
+    },
+    "house": {
+      "preview": {
+        "task_id": "01a2229d-bea2-747a-b1c1-5da834576f1e",
+        "submitted": "2026-11-28T15:44:55",
+        "request": {
+          "mode": "preview",
+          "prompt": "collapsed abandoned stone cottage ruin, caved-in roof with a few broken timber beams, crumbling stone walls, empty window holes, rubble, moss, dark fantasy",
+          "ai_model": "meshy-6-lite",
+          "should_remesh": true,
+          "topology": "triangle",
+          "target_polycount": 7000,
+          "target_formats": [
+            "glb"
+          ]
+        },
+        "est_cost": 5,
+        "status": "SUCCEEDED",
+        "consumed_credits": 5,
+        "result": {
+          "model_urls": {
+            "glb": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a2229d-bea2-747a-b1c1-5da834576f1e/output/model.glb?Expires=4949424000&Signature=KX77ca70tonjJwcrYO8rgC4o1xeFeEwKobdlPP0~tCEgj1w2XI1oprDC4-IlBNQiJFbsRoEZyt9z8lxJa7u033COW982gjrVzL6aIX5xQlJgkWu7SV-kNx3usetSN3vtalD1hVWhEQoZvH4sERBMDyJ1rertGnBLq8lXJyro5fVSCN0hlf8I2oZb2cL98A9qC850ouDarf6bSp4WxvxDPYKiUcdph64EpHPqTRXE9YMc9N8cX672IB5LL9Oc3544y~4CzDWk5LwVe13gr8LDL0C7cp3zFC5isR7KUSdAoraIVAEHHFqsHn-NXNp0bYo8XDed-2C8A2LKiiGoE5aRdQ__&Key-Pair-Id=K1VGYTHIYLM9UM"
+          },
+          "thumbnail_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a2229d-bea2-747a-b1c1-5da834576f1e/output/preview.png?Expires=4949424000&Signature=U9Em31VKQUbBi5K64JenDx3xzMIx1ReopBnzrC2PL4~xwc4HPiL1UgncOFH88vbqdbzFTN98GIc3L0xEWPlREwqGeLzNVFfc6vBq0czNuPtvsuKRRo11DNJwjkmoMu~czm6wG0sm~7HCTLzAF4Ky3IRYtNHTD8bTozV57QkRJOnx-2Jy0rqm52~E74GR4IlIGqZRN-Y1JRNuQ~glLT0m8iG-jkCXNvTLSIXagSt3A6YC2F6B~nOACLHRcavuvop-XTwM7wgSeWF3RYGA~YwlNz6V9FAVDqWN0g1qyEMGt3XmSbEd9MMUYM60JbqCe5yE4a8nA6Zihe3qgMu7iXPBNA__&Key-Pair-Id=K1VGYTHIYLM9UM"
+        }
+      },
+      "refine": {
+        "task_id": "01a2229f-decb-722c-8716-b72bd631621d",
+        "submitted": "2026-11-28T15:47:14",
+        "request": {
+          "mode": "refine",
+          "preview_task_id": "01a2229d-bea2-747a-b1c1-5da834576f1e",
+          "enable_pbr": true,
+          "texture_prompt": "crumbling dark grey stone walls, rotten black timber beams, moss, dirt and rubble, abandoned dark fantasy ruin, realistic",
+          "texture_resolution": "2k",
+          "target_formats": [
+            "glb"
+          ]
+        },
+        "est_cost": 10,
+        "status": "SUCCEEDED",
+        "consumed_credits": 10,
+        "result": {
+          "model_urls": {
+            "glb": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a2229f-decb-722c-8716-b72bd631621d/output/model.glb?Expires=4949424000&Signature=gJxBDGaLH1ENEO59xgms1yqEkIFSPv8~kg7dPVKQyQJxdYKycf2i32jGlDSGo5OuoU5fc8H9Uhas-bJ2ZvjVuyfxDXCqz8K6RrLeyMV06kzZAHOfCN4nKvq34H-Gf-srtPOv8ZPmK4e-sSGOaGabevWcF14Gppe~TFQfVnj55Zf2e9o0N8rYo9u~4nGasWfdIIKkE53X8ULK~hOOEC4XvauJyN40snr9wKWtZ~swQmdy08Ld-yigLgOnCm2FZwoeiecWYzvHVibVmpILLLXWZwvmrdHiIo4yn-U33UXSeDF8xSLe8IkAIdt6aH0PaP2uDZiQ41oZDtIrTHXy8ARvaQ__&Key-Pair-Id=K1VGYTHIYLM9UM"
+          },
+          "thumbnail_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a2229f-decb-722c-8716-b72bd631621d/output/preview.png?Expires=4949424000&Signature=V2AfibXkCPFWp~r0-dtV86oHxE3VNR-3WWGfSOO10RzSaDdRiBsRLRCxnIMD79fONV2~43ltWhc6yoyd4xFh-GMXLnlwGnAbOf-kVoc8SfJ3ty-m33cNplbVHG6mXYFh3mcmFjxzwiPK50l6IPmmOrAeZy6IsDuTrsM6piVcMBdoi2WbG3Zp0oik5pMBN67DtaXVuz0BWjPrObOarDYRyFRHejoQuP2eAPQseYN~txu4kL2DK5oNfTSCeXBmKxDlfiU1x6VnT9gXftpRCGlC~UXpFuCC44Ca0kok5fIChau7RmSL2y5GmaJm2bazGGxDiKrl~90DK~Ki5nqxkOns-g__&Key-Pair-Id=K1VGYTHIYLM9UM"
+        }
+      }
+    },
+    "wall": {
+      "preview": {
+        "task_id": "01a2229d-cbe9-7768-abc3-f792558f9d8c",
+        "submitted": "2026-11-28T15:44:58",
+        "request": {
+          "mode": "preview",
+          "prompt": "broken ancient stone wall segment about four metres long, crumbling grey stone blocks, jagged broken top, moss and cracks, small rubble at the base, dark fantasy ruins",
+          "ai_model": "meshy-6-lite",
+          "should_remesh": true,
+          "topology": "triangle",
+          "target_polycount": 4000,
+          "target_formats": [
+            "glb"
+          ]
+        },
+        "est_cost": 5,
+        "status": "SUCCEEDED",
+        "consumed_credits": 5,
+        "result": {
+          "model_urls": {
+            "glb": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a2229d-cbe9-7768-abc3-f792558f9d8c/output/model.glb?Expires=4949424000&Signature=n7d26J8SWiKvbLXtM-m9j9ogJmXIOo2t~KfmGdBal6N-Qb2w4ZNrA-DpGg6HdW2wrOl9bEqJSily-ybkpTmhe~22CrzD8mIjKcMYXJlyXu3AyuLVFmj6LGcV44FKcbHDAls24eGALvKsQUfgweg86G~pg9kep3wN2SUxg3aLh9slYnUX9RyNA~5sPNsgNCu~BIjuS6yTDwNMXgvhgwS~lGkSupVlVVoCPpxeY4NDkKjLPwFGU6Knvs7Mh1B-oOkD5mdFfhPrR3AfD9eYo3SbmJypZBypMB-oYG4aD1WgB7H2kpeZ8128Gieha55sAqVGxEgUUDyjLzw3yh3gpQlhvQ__&Key-Pair-Id=K1VGYTHIYLM9UM"
+          },
+          "thumbnail_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a2229d-cbe9-7768-abc3-f792558f9d8c/output/preview.png?Expires=4949424000&Signature=HLop6-ibdIh~JxO1Eh33OkEM6Lr5ln43NJp8eVavalCF~mI42dkN4EBIhlELbTpsZ2WvNDXa1D3eDdTv24A41JPcZ~xkTq59H~aVxpp-bDusXFiViF4mERDpzGsyUOzspP-0OTOQ1X2~0CZrotAI4fUAPBjpw6pC2QWIR2PAQ82qlLF2QPAXuTtqZUqg~~zcUDtw1Mq~GdolE3q6yxZuevh-B8QMDx2ZwQl7NmZlh09hRvD2kYrFHWIqjP7PV83DMTFhWPDpLhg32mozRLtJKn4r8Y2gbRYpuiHXH~5C~uSbQfJX8LWsEcPlmWdKB5Ha8EPleZ-b2nvUbrRxTcfXIQ__&Key-Pair-Id=K1VGYTHIYLM9UM"
+        }
+      },
+      "refine": {
+        "task_id": "01a2229f-ed06-74a7-8a66-2d944c45f03b",
+        "submitted": "2026-11-28T15:47:18",
+        "request": {
+          "mode": "refine",
+          "preview_task_id": "01a2229d-cbe9-7768-abc3-f792558f9d8c",
+          "enable_pbr": true,
+          "texture_prompt": "weathered dark grey stone blocks, moss in the cracks, damp, dark fantasy ruin, realistic",
+          "texture_resolution": "2k",
+          "target_formats": [
+            "glb"
+          ]
+        },
+        "est_cost": 10,
+        "status": "SUCCEEDED",
+        "consumed_credits": 10,
+        "result": {
+          "model_urls": {
+            "glb": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a2229f-ed06-74a7-8a66-2d944c45f03b/output/model.glb?Expires=4949424000&Signature=U7KHrKvjv2fYCiQqxJg8AZLXJMn82IK3f6wWIh1micycUBt8yIT23q2mFOgS~07pp3tvui95tsre7FpaFUbZ7Y-sVgrilGPBXPckHEUxRmwJv2MrGT~ZiYPObjSLnZ3tWhRfwIaSsFOYgD-C9ie-nAxCtATw5jxsEvw69BrFkTKxWkKLJ4DaSviLButbXTiRjSWOWAWDZmJHRED-MNzcksDC0zR6ayOxNzCqfpg3wJe0WwBPh4hFGiIWLsZiKGJjIa~Ri0pr4USlffy536W5s72GdN23NUGuj8cVx31FTlbL8u8jfWQkmi3vOE5HaQtGMVryKJ4e-uNZ2PlHOJa~jw__&Key-Pair-Id=K1VGYTHIYLM9UM"
+          },
+          "thumbnail_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a2229f-ed06-74a7-8a66-2d944c45f03b/output/preview.png?Expires=4949424000&Signature=AhOjWHR4DEAmATLD7-UeCMS02oRRqGtA4TELFvff~94MlpeCdW~-5jjEcSKJODUS8-Bkpr7Mk1urZOO2L6gqlxsMjXWdMITPSeXxnuXAL-Y3iCfHgKnQQy7iKwwfKrf~L-Qa8R~fUVm8v73KKSsI5jw5MJAVeEnGCamNdyJdzGX3aaeyI7nSWwonEpU57JG0wS~h2IzcLrUobn10miLhKhi2aODR0NX0mS-MWAjkDheBvv1EPrIYXKqhR00dcNXAKmYyB~zDW8I3poxKgRYH6bECe1dhbMrA-TO4Kdz7HoPt3377Tw38uxK3mFLzzvcWhX2RJyzA0xQs6ZnI3liH1g__&Key-Pair-Id=K1VGYTHIYLM9UM"
+        }
+      }
+    }
+  },
+  "balances": [
+    {
+      "at": "2026-11-28T15:44:44",
+      "balance": 361
+    },
+    {
+      "at": "2026-11-28T15:44:45",
+      "balance": 361
+    },
+    {
+      "at": "2026-11-28T15:44:48",
+      "balance": 341
+    },
+    {
+      "at": "2026-11-28T15:44:52",
+      "balance": 336
+    },
+    {
+      "at": "2026-11-28T15:44:56",
+      "balance": 331
+    },
+    {
+      "at": "2026-11-28T15:47:04",
+      "balance": 326
+    },
+    {
+      "at": "2026-11-28T15:47:08",
+      "balance": 316
+    },
+    {
+      "at": "2026-11-28T15:47:12",
+      "balance": 306
+    },
+    {
+      "at": "2026-11-28T15:47:15",
+      "balance": 296
+    },
+    {
+      "at": "2026-11-28T15:49:21",
+      "balance": 286
+    },
+    {
+      "at": "2026-11-28T15:50:34",
+      "balance": 281
+    }
+  ]
+}

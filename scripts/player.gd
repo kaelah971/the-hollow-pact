@@ -11,6 +11,7 @@ const MOUSE_SENS := 0.0025
 const GRAVITY := 18.0
 const JUMP_VELOCITY := 5.4       # ~0.8 m apex: logs, rubble, low walls; never a tree
 const COYOTE := 0.12
+const STEP_HEIGHT := 0.25         # thresholds and slabs; logs (0.35 m) and low walls still need a jump
 const STAND_HEIGHT := 1.7
 const CROUCH_HEIGHT := 1.1
 const CAM_STAND := 1.55
@@ -146,6 +147,7 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= GRAVITY * delta
 	var was_air := _air_time > 0.25
 	move_and_slide()
+	if input.length() > 0.1: StepUp.try_step(self, dir, STEP_HEIGHT)
 	if is_on_floor() and was_air and anim_override == "":
 		_land_lock = 0.3
 		_play("jump_land", 1.6, 0.08)

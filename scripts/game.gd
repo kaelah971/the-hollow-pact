@@ -1,41 +1,33 @@
 extends Node3D
-## Top-level game controller: wires world, player, HUD.
+## Area controller (one per area scene): wires the world, player, lanterns, monsters, HUD and day/night.
+## The world script provides: HALF, height(x, z), ground_point(v2), obstacles, entrance() -> [pos, yaw],
+## lantern_spots() -> [[v2, yaw], ...]; optionally altar_position(), relic_position(), zombie_spawns().
+
+@export var area_id := "forest"
 
 @onready var world: Node3D = $World
 @onready var player: CharacterBody3D = $Player
 @onready var hud: CanvasLayer = $HUD
 @onready var day_night: Node = $DayNight
 
-const LANTERN_SPACING := 30.0   # metres of trail between lanterns
-const REAL_LIGHTS := 3          # nearest lit lanterns that get a real OmniLight (Compatibility = per-light passes)
+const REAL_LIGHTS := 0          # nearest lit lanterns that get a real OmniLight (Compatibility = per-light passes)
 const LanternScript := preload("res://scripts/lantern.gd")
-
 const StalkerScript := preload("res://scripts/stalker.gd")
+const ALTAR_REACH := 2.8
+const ALTAR_HINT_RANGE := 14.0
 
 var lanterns: Array = []
 var stalker: Node3D
 var heartbeat: AudioStreamPlayer
 var _beat_timer := 0.0
 var _pulse := 0.0
-var busy := false                # a catch / win sequence is playing
+var busy := false                # a catch / win / travel sequence is playing
 var won := false
-const SAVE_PATH := "user://save.json"
-var deaths := 0
 var _save_timer := 0.0
-const ALTAR_REACH := 2.8
-const ALTAR_HINT_RANGE := 14.0
-var respawn_lantern := -1       # index of the last lantern the player reached (-1 = spawn)
 
 func _ready() -> void:
-	player.teleport(world.ground_point(world.SPAWN) + Vector3(0, 0.2, 0))
-	var fill := OmniLight3D.new()  # faint cool fill so the player stays readable at night
-	fill.light_color = Color(0.6, 0.7, 1.0); fill.omni_range = 7.0; fill.light_energy = 0.0
-	fill.position = Vector3(0, 2.2, 0.6); fill.shadow_enabled = false
-	fill.light_cull_mask = 2  # only lights the player model (layer 2) - no extra pass over the forest
-	for gi in player.model.find_children("*", "GeometryInstance3D", true, false):
-		(gi as GeometryInstance3D).layers = 1 | 2
-	player.add_child(fill)
-	day_night.night_light = fill
+	GameState.area = area_id
+	_setup_player_light()
 	_place_lanterns()
 	stalker = StalkerScript.new()
 	stalker.name = "Stalker"
@@ -43,14 +35,30 @@ func _ready() -> void:
 	add_child(stalker)
 	stalker.caught.connect(_on_caught)
 	world.obstacles.anchors = [player, stalker]
-	world.obstacles.refresh()
 	heartbeat = AudioStreamPlayer.new()
 	heartbeat.stream = _make_heartbeat()
 	add_child(heartbeat)
-	_load_progress()
+	day_night.time = GameState.time
+	day_night._apply()
+	player.teleport(respawn_point())
+	_face_respawn()
+	world.obstacles.refresh()
 	day_night.phase_changed.connect(_on_phase_changed)
 	_on_phase_changed(day_night.phase, day_night.phase_name())
-	_apply_url_params()
+	if test_hooks_enabled(): _apply_url_params()
+
+static func test_hooks_enabled() -> bool:
+	return OS.is_debug_build() or OS.has_feature("test_hooks")
+
+func _setup_player_light() -> void:
+	var fill := OmniLight3D.new()  # faint cool fill so the player stays readable at night
+	fill.light_color = Color(0.6, 0.7, 1.0); fill.omni_range = 7.0; fill.light_energy = 0.0
+	fill.position = Vector3(0, 2.2, 0.6); fill.shadow_enabled = false
+	fill.light_cull_mask = 2  # only lights the player model (layer 2) - no extra pass over the world
+	for gi in player.model.find_children("*", "GeometryInstance3D", true, false):
+		(gi as GeometryInstance3D).layers = 1 | 2
+	player.add_child(fill)
+	day_night.night_light = fill
 
 ## Web test hooks: index.html?phase=4&trail=0.2&stalker=8 reuse the screenshot hooks.
 func _apply_url_params() -> void:
@@ -65,31 +73,21 @@ func _apply_url_params() -> void:
 
 func _place_lanterns() -> void:
 	var holder := Node3D.new(); holder.name = "Lanterns"; add_child(holder)
-	var tr: PackedVector2Array = world.trail
-	var acc := 0.0
-	var next := 14.0
-	var side := 1.0
-	for i in range(1, tr.size() - 1):
-		acc += tr[i].distance_to(tr[i - 1])
-		if acc < next or tr[i].distance_to(world.ALTAR_POS) < 30.0: continue
-		next += LANTERN_SPACING
-		var fwd := (tr[i + 1] - tr[i - 1]).normalized()
-		var off: Vector2 = Vector2(-fwd.y, fwd.x) * (float(world.TRAIL_W) + 0.9) * side
-		side = -side
+	for spot in world.lantern_spots():
 		var l: Node3D = LanternScript.new()
 		l.index = lanterns.size()
 		l.name = "Lantern%d" % l.index
 		holder.add_child(l)
-		var p: Vector2 = tr[i] + off
-		l.position = world.ground_point(p)
-		l.rotation.y = atan2(-off.x, -off.y) + PI * 0.5  # arm leans over the trail
+		l.position = world.ground_point(spot[0])
+		l.rotation.y = spot[1]
+		world.obstacles.add_cylinder(spot[0].x, spot[0].y, l.position.y - 0.2, 0.18, 2.8, Layers.WORLD)
 		lanterns.append(l)
-	print("[game] lanterns: ", lanterns.size())
+	print("[game] %s lanterns: %d" % [area_id, lanterns.size()])
 
 func _on_phase_changed(i: int, _n: String) -> void:
 	var on: bool = i >= 3  # lit from twilight until dawn
 	for l in lanterns: l.set_lit(on)
-	if stalker: stalker.set_active(on)
+	if stalker: stalker.set_active(on and not won)
 	save_progress()
 
 func is_in_safe_zone(p: Vector3) -> bool:
@@ -98,13 +96,19 @@ func is_in_safe_zone(p: Vector3) -> bool:
 	return false
 
 func respawn_point() -> Vector3:
-	if respawn_lantern < 0:
-		return world.ground_point(world.SPAWN) + Vector3(0, 0.2, 0)
-	var l: Node3D = lanterns[respawn_lantern]
-	# stand on the trail beside the lantern, inside its light
-	var fwd: Vector3 = -l.global_transform.basis.x
+	var idx: int = GameState.respawn.get(area_id, -1)
+	if idx < 0 or idx >= lanterns.size():
+		return world.entrance()[0] + Vector3(0, 0.2, 0)
+	var l: Node3D = lanterns[idx]
+	var fwd: Vector3 = -l.global_transform.basis.x  # beside the lantern, inside its light
 	var p := l.global_position + fwd * 1.8
 	return world.ground_point(Vector2(p.x, p.z)) + Vector3(0, 0.2, 0)
+
+func _face_respawn() -> void:
+	var idx: int = GameState.respawn.get(area_id, -1)
+	var yaw: float = world.entrance()[1] if idx < 0 else lanterns[idx].rotation.y
+	player.yaw = yaw
+	player.model.rotation.y = yaw + PI
 
 func _update_lanterns() -> void:
 	if has_meta("_nolights"): return
@@ -112,16 +116,21 @@ func _update_lanterns() -> void:
 	var lit_sorted: Array = []
 	for l in lanterns:
 		var d := Vector2(pp.x - l.global_position.x, pp.z - l.global_position.z).length()
-		if d < LanternScript.SAFE_RADIUS and respawn_lantern != l.index and not busy:
-			respawn_lantern = l.index  # touching a lantern makes it the respawn point
+		if d < LanternScript.SAFE_RADIUS and GameState.respawn.get(area_id, -1) != l.index and not busy:
+			GameState.respawn[area_id] = l.index  # touching a lantern makes it the respawn point
 			save_progress()
 		if l.lit: lit_sorted.append([d, l])
 		else: l.set_real_light(false)
 	lit_sorted.sort_custom(func(a, b): return a[0] < b[0])
 	for k in lit_sorted.size():
-		lit_sorted[k][1].set_real_light(k < REAL_LIGHTS and lit_sorted[k][0] < 60.0)
+		lit_sorted[k][1].set_real_light(k < REAL_LIGHTS and lit_sorted[k][0] < 30.0)
+	# no real lantern lights (each omni costs ~10 fps on the web): warm the player's own fill light instead
+	var warm := 0.0
+	if lit_sorted.size() > 0: warm = clampf(1.0 - (lit_sorted[0][0] - 3.0) / 5.0, 0.0, 1.0)
+	day_night.lantern_warmth = warm
 
 func _process(delta: float) -> void:
+	GameState.time = day_night.time
 	hud.set_phase(day_night.phase_name(), day_night.phase_progress())
 	_update_lanterns()
 	_update_danger(delta)
@@ -131,42 +140,19 @@ func _process(delta: float) -> void:
 	_save_timer += delta
 	if _save_timer > 20.0: save_progress()
 
-# ---------- save / load (user:// = IndexedDB on the web) ----------
 func save_progress() -> void:
 	_save_timer = 0.0
 	if not is_inside_tree() or won: return
-	var data := {"version": 1, "time": day_night.time, "lantern": respawn_lantern, "deaths": deaths,
-		"won": won, "saved_at": Time.get_unix_time_from_system()}
-	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify(data))
-		f.close()
+	GameState.time = day_night.time
+	GameState.save()
 
-func _load_progress() -> void:
-	if not FileAccess.file_exists(SAVE_PATH): return
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
-	if typeof(parsed) != TYPE_DICTIONARY: return
-	var d: Dictionary = parsed
-	respawn_lantern = clampi(int(d.get("lantern", -1)), -1, lanterns.size() - 1)
-	deaths = int(d.get("deaths", 0))
-	day_night.time = clampf(float(d.get("time", day_night.time)), 0.0, day_night.CYCLE - 0.01)
-	day_night._apply()
-	player.teleport(respawn_point())
-	if respawn_lantern >= 0:
-		player.yaw = lanterns[respawn_lantern].rotation.y
-	print("[save] loaded: lantern=%d time=%.0f deaths=%d" % [respawn_lantern, day_night.time, deaths])
-
-func clear_progress() -> void:
-	if FileAccess.file_exists(SAVE_PATH):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
-
-# ---------- the altar ----------
+# ---------- the altar (forest only) ----------
 func _altar_distance() -> float:
-	var a: Vector2 = world.ALTAR_POS
+	var a: Vector2 = world.altar_position()
 	return Vector2(player.global_position.x - a.x, player.global_position.z - a.y).length()
 
 func _update_altar() -> void:
-	if won: return
+	if won or not world.has_method("altar_position"): return
 	var d := _altar_distance()
 	var day: bool = not day_night.is_dark()
 	hud.set_hint("It only answers in the dark.", 1.0 if (day and d < ALTAR_HINT_RANGE and not busy) else 0.0)
@@ -181,15 +167,17 @@ func _win() -> void:
 	player.auto_input = Vector2.ZERO
 	stalker.set_active(false)
 	hud.set_hint("", 0.0)
-	clear_progress()
+	GameState.clear()
+	GameState.won = true
 	await hud.show_card("THE ALTAR REMEMBERS YOU", "Press R to restart", 2.0).finished
 
 # ---------- senses: can a monster notice the player? ----------
 var _ray := PhysicsRayQueryParameters3D.new()
 
-## Concealment multiplier on sight range: crouching helps, crouching in the dark (no lantern) helps more.
+## Concealment multiplier on sight range: crouching helps; crouching in the dark (no lantern) or in tall grass helps more.
 func concealment() -> float:
 	if not player.crouched: return 1.0
+	if world.has_method("in_tall_grass") and world.in_tall_grass(player.global_position): return 0.3
 	if day_night.is_dark() and not _in_lantern_light(player.global_position): return 0.3
 	return 0.55
 
@@ -234,9 +222,12 @@ func monsters() -> Array:
 
 # ---------- danger feedback: vignette + heartbeat ----------
 func danger_level() -> float:
-	if busy or not stalker.active: return 0.0
-	var d: float = stalker.distance_to_player()
-	return clampf(1.0 - (d - 2.0) / 26.0, 0.0, 1.0)
+	if busy: return 0.0
+	var best := 0.0
+	for m in monsters():
+		var d: float = m.distance_to_player()
+		best = maxf(best, clampf(1.0 - (d - 2.0) / m.danger_range(), 0.0, 1.0))
+	return best
 
 func _update_danger(delta: float) -> void:
 	var danger := danger_level()
@@ -267,36 +258,45 @@ func _make_heartbeat() -> AudioStreamWAV:
 	w.format = AudioStreamWAV.FORMAT_16_BITS; w.mix_rate = rate; w.stereo = false; w.data = data
 	return w
 
-# ---------- caught ----------
+# ---------- caught / knocked down ----------
 func _on_caught() -> void:
+	await knock_down("YOU WERE FORGOTTEN")
+
+## Fade out with a title, respawn at the last lantern (or the area entrance), fade back in.
+func knock_down(title: String) -> void:
 	if busy: return
 	busy = true
-	print("[game] caught by the stalker (deaths=%d)" % (deaths + 1))
+	print("[game] %s (deaths=%d)" % [title.to_lower(), GameState.deaths + 1])
 	player.controls_enabled = false
 	player.auto_input = Vector2.ZERO
-	await hud.show_card("YOU WERE FORGOTTEN", "", 1.0).finished
+	await hud.show_card(title, "", 1.0).finished
 	await get_tree().create_timer(2.0).timeout
-	deaths += 1
+	GameState.deaths += 1
 	player.teleport(respawn_point())
-	player.yaw = player.model.rotation.y + PI
+	_face_respawn()
 	save_progress()
-	stalker.relocate(stalker.SPAWN_DIST)
-	stalker.grace = 8.0
+	if stalker.active:
+		stalker.relocate(stalker.SPAWN_DIST)
+		stalker.grace = 8.0
+	_after_respawn()
 	await hud.hide_card(1.2).finished
 	player.controls_enabled = true
 	busy = false
 
+## Area hook after a respawn (zombies reset, etc.).
+func _after_respawn() -> void:
+	pass
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.physical_keycode == KEY_T and not busy:
-			day_night.skip_phase()  # debug/test: jump to the next phase
+		if event.physical_keycode == KEY_T and not busy and test_hooks_enabled():
+			day_night.skip_phase()  # test builds only: jump to the next phase
 		elif event.physical_keycode == KEY_R and won:
 			restart()
 
 func restart() -> void:
 	print("[game] restart")
-	clear_progress()  # a fresh run after the ending
-	get_tree().reload_current_scene()
+	GameState.new_game()
 
 # ---- test scenes for browser checks (Step 0) ----
 var _trace_on := false
@@ -307,6 +307,7 @@ var _test_log := Vector2.ZERO
 var _test_dir := Vector2.ZERO
 
 func _test_scene(which: String) -> void:
+	if not "trail" in world: return
 	var tr: PackedVector2Array = world.trail
 	var tp := tr[int(tr.size() * 0.42)]
 	for o in world.obstacles.query(tp, 12.0):
@@ -347,17 +348,21 @@ func _trace(delta: float) -> void:
 	var trunk_d := Vector2(pp.x - _test_trunk.x, pp.z - _test_trunk.y).length()
 	var log_p := 0.0
 	if _test_dir != Vector2.ZERO: log_p = (Vector2(pp.x, pp.z) - _test_log).dot(_test_dir)
-	print("[trace] peak=%.2f jumps=%d trunk_d=%.2f trunk_r=%.2f log_prog=%.2f y=%.2f crouch=%s hidden=%s st_state=%d st_detects=%s st_dist=%.1f" % [
-		_peak_y, player.jump_count, trunk_d, _test_trunk.z, log_p, pp.y - world.height(pp.x, pp.z), player.crouched, player_hidden(),
-		stalker.state, stalker.detects, stalker.distance_to_player()])
+	print("[trace] area=%s peak=%.2f jumps=%d trunk_d=%.2f trunk_r=%.2f log_prog=%.2f y=%.2f crouch=%s hidden=%s st_state=%d st_detects=%s st_dist=%.1f px=%.1f pz=%.1f%s" % [
+		area_id, _peak_y, player.jump_count, trunk_d, _test_trunk.z, log_p, pp.y - world.height(pp.x, pp.z), player.crouched, player_hidden(),
+		stalker.state, stalker.detects, stalker.distance_to_player(), pp.x, pp.z, _trace_extra()])
 
-# ---- automated screenshot hooks (tools/shot.gd sets metas) ----
+## Areas append their own fields to the trace line.
+func _trace_extra() -> String:
+	return ""
+
+# ---- automated screenshot hooks (tools/shot.gd sets metas; web URL params in test builds) ----
 func _shot_setup() -> void:
 	var pos := String(get_meta("pos", ""))
 	if pos != "":
 		var v := pos.split(",")
 		player.teleport(world.ground_point(Vector2(float(v[0]), float(v[1]))) + Vector3(0, 0.2, 0))
-	if has_meta("trail"):  # stand on the trail at fraction t, facing along it
+	if has_meta("trail") and "trail" in world:  # stand on the trail at fraction t, facing along it
 		var tr: PackedVector2Array = world.trail
 		var i := clampi(int(float(get_meta("trail")) * (tr.size() - 1)), 1, tr.size() - 2)
 		player.teleport(world.ground_point(tr[i]) + Vector3(0, 0.2, 0))
@@ -365,8 +370,7 @@ func _shot_setup() -> void:
 		player.yaw = atan2(-f.x, -f.y)
 		player.model.rotation.y = player.yaw + PI
 	if has_meta("phase"): day_night.set_phase(int(get_meta("phase")))
-	if has_meta("scale"): get_viewport().scaling_3d_scale = float(get_meta("scale"))
-	if has_meta("yaw"): player.yaw = deg_to_rad(float(get_meta("yaw")))
+	if has_meta("yaw"): player.yaw = deg_to_rad(float(get_meta("yaw"))); player.model.rotation.y = player.yaw + PI
 	if has_meta("pitch"): player.pitch = deg_to_rad(float(get_meta("pitch")))
 	if has_meta("walk"): player.auto_input = Vector2(0, -1)
 	if has_meta("stalker"):  # place the stalker at distance d in front of the camera
@@ -379,19 +383,22 @@ func _shot_setup() -> void:
 	if has_meta("caught"): _on_caught()
 	if has_meta("scene"): _test_scene(String(get_meta("scene")))
 	if has_meta("trace"): _trace_on = true
-	if has_meta("perf"):  # perf experiments: comma list of nolights,noshadow,nostalker,novig,nofill
+	if has_meta("perf"):  # perf experiments: comma list of nolights,noshadow,nostalker,noai,novig,nofill
 		var f := String(get_meta("perf"))
 		if "nolights" in f:
 			for l in lanterns: l.light.visible = false; l.set_process(false)
 			set_meta("_nolights", true)
 		if "noshadow" in f: $Sun.shadow_enabled = false
+		if "lampnoplayer" in f:
+			for gi in player.model.find_children("*", "GeometryInstance3D", true, false): (gi as GeometryInstance3D).layers = 2
+			for l in lanterns: l.light.light_cull_mask = 0xFFFFF & ~4 & ~2
 		if "nostalker" in f: stalker.visible = false
 		if "noai" in f: stalker.set_physics_process(false)
 		if "novig" in f: hud.vignette.visible = false
 		if "nofill" in f: day_night.night_light.visible = false; day_night.night_light = null
-	if has_meta("altar"):  # stand d metres south of the altar, facing it
+	if has_meta("altar") and world.has_method("altar_position"):  # stand d metres south of the altar, facing it
 		var d := float(get_meta("altar"))
-		player.teleport(world.ground_point(world.ALTAR_POS + Vector2(0, d)) + Vector3(0, 0.2, 0))
+		player.teleport(world.ground_point(world.altar_position() + Vector2(0, d)) + Vector3(0, 0.2, 0))
 		player.yaw = 0.0; player.model.rotation.y = PI
 	if has_meta("overview"):
 		var c := Camera3D.new(); add_child(c)
@@ -399,14 +406,9 @@ func _shot_setup() -> void:
 		c.position = Vector3(float(o[0]), float(o[1]), float(o[2]))
 		c.look_at(Vector3(float(o[3]), float(o[4]), float(o[5])))
 		c.far = 900.0; c.current = true
-	if has_meta("hide"):
-		for nm in String(get_meta("hide")).split("+"):
-			var nd := find_child(nm, true, false)
-			if nd: nd.visible = false
-	if has_meta("level"):  # 0 = only near trees, 1 = only far trees
-		for m in world.get_node("Trees").get_children():
-			if m is MultiMeshInstance3D: m.visible = (m.visibility_range_begin == 0.0) == (get_meta("level") == "0")
 	if has_meta("nofog"): $WorldEnvironment.environment.fog_enabled = false
-	if has_meta("novis"):
-		for m in world.get_node("Trees").get_children():
-			if m is GeometryInstance3D: m.visibility_range_end = 0.0
+	_area_shot_setup()
+
+## Areas add their own test hooks here.
+func _area_shot_setup() -> void:
+	pass

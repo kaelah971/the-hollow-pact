@@ -14,6 +14,7 @@ func _wait(sec: float) -> void:
 
 func _init() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save.json"))
+	GameState.reset()
 	game = (load("res://scenes/main.tscn") as PackedScene).instantiate()
 	root.add_child(game)
 	await process_frame
@@ -60,7 +61,7 @@ func _init() -> void:
 	d1 = st.distance_to_player()
 	var v_unseen := (d0 - d1) / 1.0
 	_check("closes fast while unwatched", not st.seen and v_unseen > 3.5, "speed=%.2f m/s" % v_unseen)
-	game.respawn_lantern = 1
+	GameState.respawn["forest"] = 1
 	var caught := [false]
 	st.caught.connect(func(): caught[0] = true)
 	var t := 0.0

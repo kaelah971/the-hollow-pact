@@ -9,7 +9,7 @@ const port = 9333 + Math.floor(Math.random() * 500);
 const prof = mkdtempSync(join(tmpdir(), "tfchrome-"));
 const p = spawn(chrome, [`--remote-debugging-port=${port}`, `--user-data-dir=${prof}`, "--no-first-run",
   "--window-size=1296,800", "--autoplay-policy=no-user-gesture-required", "--disable-background-timer-throttling",
-  "--disable-renderer-backgrounding", "about:blank"], { stdio: "ignore" });
+  "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", "about:blank"], { stdio: "ignore" });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let tabs; for (let i = 0; i < 40; i++) { try { tabs = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); break; } catch { await sleep(250); } }
 const tab = tabs.find(t => t.type === "page");

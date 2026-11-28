@@ -99,6 +99,10 @@ func distance_to_player() -> float:
 	if not active: return INF
 	return Vector2(global_position.x - player.global_position.x, global_position.z - player.global_position.z).length()
 
+## Distance over which the danger vignette/heartbeat ramps up.
+func danger_range() -> float:
+	return 26.0
+
 func eye_position() -> Vector3:
 	return global_position + Vector3(0, 1.75, 0)
 
@@ -160,6 +164,7 @@ func _physics_process(delta: float) -> void:
 	velocity.x = v.x; velocity.z = v.z
 	velocity.y = 0.0 if is_on_floor() else velocity.y - 18.0 * delta
 	move_and_slide()
+	StepUp.try_step(self, v, 0.3)
 	speed_now = Vector2(get_real_velocity().x, get_real_velocity().z).length()
 	var face := (to if state == HUNT else v)
 	if face.length() > 0.1:

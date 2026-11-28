@@ -1,12 +1,9 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=2 format=3]
 
 [ext_resource type="PackedScene" path="res://assets/trees/dark_tree_2.glb" id="1"]
-[ext_resource type="Material" path="res://materials/bark.tres" id="2"]
 
 [node name="tree_dark_2" type="Node3D"]
 
 [node name="model" parent="." instance=ExtResource("1")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.26, 0, 3.889)
 
-[node name="Mesh_0" parent="model" index="0"]
-surface_material_override/0 = ExtResource("2")

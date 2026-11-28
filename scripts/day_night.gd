@@ -17,6 +17,10 @@ const KEYS := [
 	[Color(0.5, 0.6, 0.9), 0.26, 65.0,   Color(0.01, 0.015, 0.035), Color(0.05, 0.06, 0.1), Color(0.06, 0.075, 0.115), 0.048, Color(0.22, 0.26, 0.4), 0.5],
 ]
 
+@export var fog_mult := 1.0       # per-area mood: the Ruins are foggier and darker
+@export var ambient_mult := 1.0
+@export var light_mult := 1.0
+@export var sky_mult := 1.0        # darkens sky + fog colour (the Ruins sit under a heavier gloom)
 @export var env_path: NodePath
 @export var light_path: NodePath
 var env: Environment
@@ -24,6 +28,7 @@ var light: DirectionalLight3D
 var sky_mat: ProceduralSkyMaterial
 var castle_mat: ShaderMaterial
 var night_light: OmniLight3D  # faint cool fill around the player so she reads at night
+var lantern_warmth := 0.0      # 0..1: near a lit lantern the fill turns warm and brighter (fakes the lantern light)
 
 var time := 120.0  # seconds into the cycle; start of Morning
 var speed := 1.0
@@ -69,23 +74,24 @@ func _apply() -> void:
 	var t := smoothstep(0.55, 1.0, fmod(time, pl) / pl)  # hold the phase look, then blend in the last 45%
 	var a: Array = KEYS[i]; var b: Array = KEYS[(i + 1) % NAMES.size()]
 	light.light_color = (a[0] as Color).lerp(b[0], t)
-	light.light_energy = lerpf(a[1], b[1], t)
+	light.light_energy = lerpf(a[1], b[1], t) * light_mult
 	var elev := lerpf(a[2], b[2], t)
 	var az := -40.0 + 260.0 * (time / CYCLE)  # slow drift of sun/moon across the sky
 	light.rotation_degrees = Vector3(-elev, az, 0)
-	sky_mat.sky_top_color = (a[3] as Color).lerp(b[3], t)
-	sky_mat.sky_horizon_color = (a[4] as Color).lerp(b[4], t)
+	sky_mat.sky_top_color = (a[3] as Color).lerp(b[3], t) * sky_mult
+	sky_mat.sky_horizon_color = (a[4] as Color).lerp(b[4], t) * sky_mult
 	sky_mat.ground_horizon_color = sky_mat.sky_horizon_color
 	sky_mat.ground_bottom_color = sky_mat.sky_horizon_color * 0.3
-	env.fog_light_color = (a[5] as Color).lerp(b[5], t)
-	env.fog_density = lerpf(a[6], b[6], t)
+	env.fog_light_color = (a[5] as Color).lerp(b[5], t) * sky_mult
+	env.fog_density = lerpf(a[6], b[6], t) * fog_mult
 	env.ambient_light_color = (a[7] as Color).lerp(b[7], t)
-	env.ambient_light_energy = lerpf(a[8], b[8], t)
+	env.ambient_light_energy = lerpf(a[8], b[8], t) * ambient_mult
 	if castle_mat:
 		castle_mat.set_shader_parameter("tint", env.fog_light_color * 0.55)
 	if night_light:
 		var dark := clampf(1.0 - (light.light_energy - 0.25) / 0.4, 0.0, 1.0) if phase >= 3 or i >= 3 else 0.0
-		night_light.light_energy = 0.55 * dark
+		night_light.light_energy = 0.55 * dark + 1.1 * lantern_warmth
+		night_light.light_color = Color(0.6, 0.7, 1.0).lerp(Color(1.0, 0.68, 0.38), lantern_warmth)
 		night_light.visible = night_light.light_energy > 0.01
 	# moonlight is dim: no directional shadow at night/midnight (saves a full shadow pass on the web)
 	light.shadow_enabled = not (i == 4 or i == 5)
