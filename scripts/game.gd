@@ -13,6 +13,8 @@ extends Node3D
 const REAL_LIGHTS := 0          # nearest lit lanterns that get a real OmniLight (Compatibility = per-light passes)
 const LanternScript := preload("res://scripts/lantern.gd")
 const StalkerScript := preload("res://scripts/stalker.gd")
+const WorldMapScript := preload("res://scripts/world_map.gd")
+var world_map: CanvasLayer
 const ALTAR_REACH := 2.8
 const ALTAR_HINT_RANGE := 14.0
 
@@ -45,7 +47,30 @@ func _ready() -> void:
 	world.obstacles.refresh()
 	day_night.phase_changed.connect(_on_phase_changed)
 	_on_phase_changed(day_night.phase, day_night.phase_name())
+	if GameState.arrival == "travel": _arrival_card()
 	if test_hooks_enabled(): _apply_url_params()
+
+func _arrival_card() -> void:
+	var t: String = GameState.AREAS[area_id]["title"].to_upper()
+	hud.title.text = t; hud.subtitle.text = ""
+	hud.fade.color.a = 1.0
+	hud.title.modulate.a = 1.0
+	var tw := create_tween()
+	tw.tween_interval(0.6)
+	tw.tween_property(hud.fade, "color:a", 0.0, 1.2)
+	tw.tween_interval(1.0)
+	tw.tween_property(hud.title, "modulate:a", 0.0, 1.0)
+
+## M: open the parchment world map (pauses the game).
+func open_map() -> void:
+	if world_map or busy: return
+	world_map = WorldMapScript.new()
+	world_map.game = self
+	world_map.current = area_id
+	world_map.closed.connect(func(): world_map = null; Input.mouse_mode = Input.MOUSE_MODE_CAPTURED)
+	add_child(world_map)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	get_tree().paused = true
 
 static func test_hooks_enabled() -> bool:
 	return OS.is_debug_build() or OS.has_feature("test_hooks")
@@ -293,6 +318,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			day_night.skip_phase()  # test builds only: jump to the next phase
 		elif event.physical_keycode == KEY_R and won:
 			restart()
+		elif event.physical_keycode == KEY_M and not won:
+			open_map()
 
 func restart() -> void:
 	print("[game] restart")
@@ -407,6 +434,10 @@ func _shot_setup() -> void:
 		c.look_at(Vector3(float(o[3]), float(o[4]), float(o[5])))
 		c.far = 900.0; c.current = true
 	if has_meta("nofog"): $WorldEnvironment.environment.fog_enabled = false
+	if has_meta("map"): open_map()
+	if has_meta("travel"):
+		open_map()
+		world_map.try_travel(String(get_meta("travel")))
 	_area_shot_setup()
 
 ## Areas add their own test hooks here.
