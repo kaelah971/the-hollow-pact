@@ -27,23 +27,8 @@ func _ready() -> void:
 	model.rotation.y = PI  # face away from the camera (forward, -Z) at spawn
 
 func _setup_animations() -> void:
-	# Clips are retargeted on import to the humanoid profile (%GeneralSkeleton:<Bone>).
-	# Re-point them to this model's skeleton path and strip root translation so clips stay in place.
-	var lib := AnimationLibrary.new()
-	var skel_path := String(anim.get_node(anim.root_node).get_path_to(model.find_child("GeneralSkeleton", true, false)))
-	for n in ["idle", "walk", "sprint"]:
-		var a: Animation = (load("res://anim/%s.res" % n) as Animation).duplicate(true)
-		for i in range(a.get_track_count() - 1, -1, -1):
-			var p := String(a.track_get_path(i))
-			p = p.replace("%GeneralSkeleton", skel_path)
-			a.track_set_path(i, NodePath(p))
-			if a.track_get_type(i) == Animation.TYPE_POSITION_3D and p.ends_with(":Hips"):
-				for k in a.track_get_key_count(i):
-					var v: Vector3 = a.track_get_key_value(i, k)
-					a.track_set_key_value(i, k, Vector3(0, v.y, 0))
-		a.loop_mode = Animation.LOOP_LINEAR
-		lib.add_animation(n, a)
-	anim.add_animation_library("", lib)
+	var skel: Skeleton3D = model.find_child("GeneralSkeleton", true, false)
+	anim.add_animation_library("", AnimUtil.build_library(anim, skel, ["idle", "walk", "sprint"]))
 
 func _play(n: String, speed := 1.0) -> void:
 	anim.speed_scale = speed

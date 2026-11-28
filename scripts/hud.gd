@@ -15,10 +15,10 @@ uniform float intensity = 0.0;
 uniform float pulse = 0.0;
 void fragment() {
 	vec2 uv = UV - 0.5;
-	float d = length(uv * vec2(1.25, 1.0));
-	float v = smoothstep(0.75 - intensity * 0.45, 0.2 - intensity * 0.05, d);
-	float a = (1.0 - v) * clamp(intensity * (0.85 + 0.15 * pulse), 0.0, 1.0);
-	COLOR = vec4(0.18 * intensity, 0.0, 0.0, a);
+	float d = length(uv * vec2(1.25, 1.0)) * 1.4;          // 0 centre .. ~1 corners
+	float edge = smoothstep(0.75 - 0.35 * intensity, 1.05, d);
+	float a = edge * clamp(intensity * (0.8 + 0.2 * pulse), 0.0, 1.0);
+	COLOR = vec4(0.22, 0.0, 0.01, a);
 }"
 
 func _ready() -> void:

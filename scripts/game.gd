@@ -10,7 +10,14 @@ const LANTERN_SPACING := 30.0   # metres of trail between lanterns
 const REAL_LIGHTS := 3          # nearest lit lanterns that get a real OmniLight (Compatibility = per-light passes)
 const LanternScript := preload("res://scripts/lantern.gd")
 
+const StalkerScript := preload("res://scripts/stalker.gd")
+
 var lanterns: Array = []
+var stalker: Node3D
+var heartbeat: AudioStreamPlayer
+var _beat_timer := 0.0
+var _pulse := 0.0
+var busy := false                # a catch / win sequence is playing
 var respawn_lantern := -1       # index of the last lantern the player reached (-1 = spawn)
 
 func _ready() -> void:
@@ -18,11 +25,34 @@ func _ready() -> void:
 	var fill := OmniLight3D.new()  # faint cool fill so the player stays readable at night
 	fill.light_color = Color(0.6, 0.7, 1.0); fill.omni_range = 7.0; fill.light_energy = 0.0
 	fill.position = Vector3(0, 2.2, 0.6); fill.shadow_enabled = false
+	fill.light_cull_mask = 2  # only lights the player model (layer 2) - no extra pass over the forest
+	for gi in player.model.find_children("*", "GeometryInstance3D", true, false):
+		(gi as GeometryInstance3D).layers = 1 | 2
 	player.add_child(fill)
 	day_night.night_light = fill
 	_place_lanterns()
+	stalker = StalkerScript.new()
+	stalker.name = "Stalker"
+	stalker.game = self; stalker.world = world; stalker.player = player; stalker.camera = player.camera
+	add_child(stalker)
+	stalker.caught.connect(_on_caught)
+	heartbeat = AudioStreamPlayer.new()
+	heartbeat.stream = _make_heartbeat()
+	add_child(heartbeat)
 	day_night.phase_changed.connect(_on_phase_changed)
 	_on_phase_changed(day_night.phase, day_night.phase_name())
+	_apply_url_params()
+
+## Web test hooks: index.html?phase=4&trail=0.2&stalker=8 reuse the screenshot hooks.
+func _apply_url_params() -> void:
+	if not OS.has_feature("web"): return
+	var q := str(JavaScriptBridge.eval("window.location.search", true))
+	if q.length() < 2: return
+	for kv in q.substr(1).split("&"):
+		var parts := kv.split("=")
+		if parts.size() == 2: set_meta(parts[0], parts[1].uri_decode())
+	await get_tree().process_frame
+	_shot_setup()
 
 func _place_lanterns() -> void:
 	var holder := Node3D.new(); holder.name = "Lanterns"; add_child(holder)
@@ -50,6 +80,7 @@ func _place_lanterns() -> void:
 func _on_phase_changed(i: int, _n: String) -> void:
 	var on: bool = i >= 3  # lit from twilight until dawn
 	for l in lanterns: l.set_lit(on)
+	if stalker: stalker.set_active(on)
 
 func is_in_safe_zone(p: Vector3) -> bool:
 	for l in lanterns:
@@ -78,9 +109,61 @@ func _update_lanterns() -> void:
 	for k in lit_sorted.size():
 		lit_sorted[k][1].set_real_light(k < REAL_LIGHTS and lit_sorted[k][0] < 60.0)
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	hud.set_phase(day_night.phase_name(), day_night.phase_progress())
 	_update_lanterns()
+	_update_danger(delta)
+
+# ---------- danger feedback: vignette + heartbeat ----------
+func danger_level() -> float:
+	if busy or not stalker.active: return 0.0
+	var d: float = stalker.distance_to_player()
+	return clampf(1.0 - (d - 2.0) / 26.0, 0.0, 1.0)
+
+func _update_danger(delta: float) -> void:
+	var danger := danger_level()
+	_beat_timer -= delta
+	_pulse = maxf(_pulse - delta * 3.0, 0.0)
+	if danger > 0.02 and _beat_timer <= 0.0:
+		_beat_timer = lerpf(1.25, 0.42, danger)
+		heartbeat.volume_db = linear_to_db(clampf(0.15 + danger * 0.85, 0.0, 1.0))
+		heartbeat.pitch_scale = lerpf(0.9, 1.15, danger)
+		heartbeat.play()
+		_pulse = 1.0
+	hud.set_danger(danger * 0.95, _pulse)
+
+## Synthesised "lub-dub": two low decaying thumps (no audio files needed).
+func _make_heartbeat() -> AudioStreamWAV:
+	var rate := 22050
+	var n := int(rate * 0.55)
+	var data := PackedByteArray(); data.resize(n * 2)
+	for i in n:
+		var t := float(i) / rate
+		var s := 0.0
+		for beat in [[0.0, 1.0, 55.0], [0.2, 0.7, 48.0]]:
+			var bt: float = t - beat[0]
+			if bt >= 0.0:
+				s += beat[1] * sin(TAU * beat[2] * bt * (1.0 - bt * 0.8)) * exp(-bt * 18.0) * minf(bt * 400.0, 1.0)
+		data.encode_s16(i * 2, int(clampf(s, -1.0, 1.0) * 30000.0))
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS; w.mix_rate = rate; w.stereo = false; w.data = data
+	return w
+
+# ---------- caught ----------
+func _on_caught() -> void:
+	if busy: return
+	busy = true
+	player.controls_enabled = false
+	player.auto_input = Vector2.ZERO
+	await hud.show_card("YOU WERE FORGOTTEN", "", 1.0).finished
+	await get_tree().create_timer(2.0).timeout
+	player.teleport(respawn_point())
+	player.yaw = player.model.rotation.y + PI
+	stalker.relocate(stalker.SPAWN_DIST)
+	stalker.grace = 8.0
+	await hud.hide_card(1.2).finished
+	player.controls_enabled = true
+	busy = false
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_T:
@@ -92,10 +175,25 @@ func _shot_setup() -> void:
 	if pos != "":
 		var v := pos.split(",")
 		player.teleport(world.ground_point(Vector2(float(v[0]), float(v[1]))) + Vector3(0, 0.2, 0))
+	if has_meta("trail"):  # stand on the trail at fraction t, facing along it
+		var tr: PackedVector2Array = world.trail
+		var i := clampi(int(float(get_meta("trail")) * (tr.size() - 1)), 1, tr.size() - 2)
+		player.teleport(world.ground_point(tr[i]) + Vector3(0, 0.2, 0))
+		var f := tr[i + 1] - tr[i - 1]
+		player.yaw = atan2(-f.x, -f.y)
+		player.model.rotation.y = player.yaw + PI
 	if has_meta("phase"): day_night.set_phase(int(get_meta("phase")))
 	if has_meta("yaw"): player.yaw = deg_to_rad(float(get_meta("yaw")))
 	if has_meta("pitch"): player.pitch = deg_to_rad(float(get_meta("pitch")))
 	if has_meta("walk"): player.auto_input = Vector2(0, -1)
+	if has_meta("stalker"):  # place the stalker at distance d in front of the camera
+		var d := float(get_meta("stalker"))
+		var f: Vector3 = -player.camera.global_transform.basis.z; f.y = 0; f = f.normalized()
+		var sp: Vector3 = player.global_position + f * d
+		stalker.grace = 999.0
+		stalker.global_position = world.ground_point(Vector2(sp.x, sp.z))
+		stalker.rotation.y = atan2(-f.x, -f.z)
+	if has_meta("caught"): _on_caught()
 	if has_meta("overview"):
 		var c := Camera3D.new(); add_child(c)
 		var o := String(get_meta("overview")).split(",")
