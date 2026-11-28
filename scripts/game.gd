@@ -18,6 +18,9 @@ var heartbeat: AudioStreamPlayer
 var _beat_timer := 0.0
 var _pulse := 0.0
 var busy := false                # a catch / win sequence is playing
+var won := false
+const ALTAR_REACH := 2.8
+const ALTAR_HINT_RANGE := 14.0
 var respawn_lantern := -1       # index of the last lantern the player reached (-1 = spawn)
 
 func _ready() -> void:
@@ -113,6 +116,29 @@ func _process(delta: float) -> void:
 	hud.set_phase(day_night.phase_name(), day_night.phase_progress())
 	_update_lanterns()
 	_update_danger(delta)
+	_update_altar()
+
+# ---------- the altar ----------
+func _altar_distance() -> float:
+	var a: Vector2 = world.ALTAR_POS
+	return Vector2(player.global_position.x - a.x, player.global_position.z - a.y).length()
+
+func _update_altar() -> void:
+	if won: return
+	var d := _altar_distance()
+	var day: bool = not day_night.is_dark()
+	hud.set_hint("It only answers in the dark.", 1.0 if (day and d < ALTAR_HINT_RANGE and not busy) else 0.0)
+	if not day and not busy and d < ALTAR_REACH:
+		_win()
+
+func _win() -> void:
+	won = true
+	busy = true
+	player.controls_enabled = false
+	player.auto_input = Vector2.ZERO
+	stalker.set_active(false)
+	hud.set_hint("", 0.0)
+	await hud.show_card("THE ALTAR REMEMBERS YOU", "Press R to restart", 2.0).finished
 
 # ---------- danger feedback: vignette + heartbeat ----------
 func danger_level() -> float:
@@ -166,8 +192,14 @@ func _on_caught() -> void:
 	busy = false
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_T:
-		day_night.skip_phase()  # debug/test: jump to the next phase
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.physical_keycode == KEY_T and not busy:
+			day_night.skip_phase()  # debug/test: jump to the next phase
+		elif event.physical_keycode == KEY_R and won:
+			restart()
+
+func restart() -> void:
+	get_tree().reload_current_scene()
 
 # ---- automated screenshot hooks (tools/shot.gd sets metas) ----
 func _shot_setup() -> void:
@@ -194,6 +226,10 @@ func _shot_setup() -> void:
 		stalker.global_position = world.ground_point(Vector2(sp.x, sp.z))
 		stalker.rotation.y = atan2(-f.x, -f.z)
 	if has_meta("caught"): _on_caught()
+	if has_meta("altar"):  # stand d metres south of the altar, facing it
+		var d := float(get_meta("altar"))
+		player.teleport(world.ground_point(world.ALTAR_POS + Vector2(0, d)) + Vector3(0, 0.2, 0))
+		player.yaw = 0.0; player.model.rotation.y = PI
 	if has_meta("overview"):
 		var c := Camera3D.new(); add_child(c)
 		var o := String(get_meta("overview")).split(",")
