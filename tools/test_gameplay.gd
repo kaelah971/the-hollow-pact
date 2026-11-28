@@ -13,6 +13,7 @@ func _wait(sec: float) -> void:
 	await create_timer(sec, true, false, false).timeout  # game time
 
 func _init() -> void:
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save.json"))
 	game = (load("res://scenes/main.tscn") as PackedScene).instantiate()
 	root.add_child(game)
 	await process_frame

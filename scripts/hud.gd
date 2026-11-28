@@ -66,7 +66,8 @@ func _center(l: Label, y: float) -> void:
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 
 func set_phase(phase_name: String, progress: float) -> void:
-	phase_label.text = "%s  %s" % [phase_name.to_upper(), "▮".repeat(int(progress * 10) + 1)]
+	var left := int((1.0 - progress) * 120.0)  # 2-minute phases; ASCII only (web font has no block glyphs)
+	phase_label.text = "%s   %d:%02d" % [phase_name.to_upper(), left / 60, left % 60]
 
 func set_hint(text: String, visible_amount: float) -> void:
 	hint_label.text = text

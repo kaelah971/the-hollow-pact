@@ -3,6 +3,7 @@ extends SceneTree
 # godot --path . -s tools/shot.gd -- res://scene.tscn out.png [frames] [key=value setup calls...]
 func _init() -> void:
 	var a := OS.get_cmdline_user_args()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save.json"))  # deterministic runs
 	var sc: Node = (load(a[0]) as PackedScene).instantiate()
 	root.add_child(sc)
 	var frames := int(a[2]) if a.size() > 2 else 60

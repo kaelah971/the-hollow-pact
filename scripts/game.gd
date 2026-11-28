@@ -19,6 +19,9 @@ var _beat_timer := 0.0
 var _pulse := 0.0
 var busy := false                # a catch / win sequence is playing
 var won := false
+const SAVE_PATH := "user://save.json"
+var deaths := 0
+var _save_timer := 0.0
 const ALTAR_REACH := 2.8
 const ALTAR_HINT_RANGE := 14.0
 var respawn_lantern := -1       # index of the last lantern the player reached (-1 = spawn)
@@ -42,6 +45,7 @@ func _ready() -> void:
 	heartbeat = AudioStreamPlayer.new()
 	heartbeat.stream = _make_heartbeat()
 	add_child(heartbeat)
+	_load_progress()
 	day_night.phase_changed.connect(_on_phase_changed)
 	_on_phase_changed(day_night.phase, day_night.phase_name())
 	_apply_url_params()
@@ -84,6 +88,7 @@ func _on_phase_changed(i: int, _n: String) -> void:
 	var on: bool = i >= 3  # lit from twilight until dawn
 	for l in lanterns: l.set_lit(on)
 	if stalker: stalker.set_active(on)
+	save_progress()
 
 func is_in_safe_zone(p: Vector3) -> bool:
 	for l in lanterns:
@@ -104,8 +109,9 @@ func _update_lanterns() -> void:
 	var lit_sorted: Array = []
 	for l in lanterns:
 		var d := Vector2(pp.x - l.global_position.x, pp.z - l.global_position.z).length()
-		if d < LanternScript.SAFE_RADIUS and respawn_lantern != l.index:
+		if d < LanternScript.SAFE_RADIUS and respawn_lantern != l.index and not busy:
 			respawn_lantern = l.index  # touching a lantern makes it the respawn point
+			save_progress()
 		if l.lit: lit_sorted.append([d, l])
 		else: l.set_real_light(false)
 	lit_sorted.sort_custom(func(a, b): return a[0] < b[0])
@@ -117,6 +123,37 @@ func _process(delta: float) -> void:
 	_update_lanterns()
 	_update_danger(delta)
 	_update_altar()
+	_save_timer += delta
+	if _save_timer > 20.0: save_progress()
+
+# ---------- save / load (user:// = IndexedDB on the web) ----------
+func save_progress() -> void:
+	_save_timer = 0.0
+	if not is_inside_tree() or won: return
+	var data := {"version": 1, "time": day_night.time, "lantern": respawn_lantern, "deaths": deaths,
+		"won": won, "saved_at": Time.get_unix_time_from_system()}
+	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(data))
+		f.close()
+
+func _load_progress() -> void:
+	if not FileAccess.file_exists(SAVE_PATH): return
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
+	if typeof(parsed) != TYPE_DICTIONARY: return
+	var d: Dictionary = parsed
+	respawn_lantern = clampi(int(d.get("lantern", -1)), -1, lanterns.size() - 1)
+	deaths = int(d.get("deaths", 0))
+	day_night.time = clampf(float(d.get("time", day_night.time)), 0.0, day_night.CYCLE - 0.01)
+	day_night._apply()
+	player.teleport(respawn_point())
+	if respawn_lantern >= 0:
+		player.yaw = lanterns[respawn_lantern].rotation.y
+	print("[save] loaded: lantern=%d time=%.0f deaths=%d" % [respawn_lantern, day_night.time, deaths])
+
+func clear_progress() -> void:
+	if FileAccess.file_exists(SAVE_PATH):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
 
 # ---------- the altar ----------
 func _altar_distance() -> float:
@@ -134,10 +171,12 @@ func _update_altar() -> void:
 func _win() -> void:
 	won = true
 	busy = true
+	print("[game] the altar remembers you")
 	player.controls_enabled = false
 	player.auto_input = Vector2.ZERO
 	stalker.set_active(false)
 	hud.set_hint("", 0.0)
+	clear_progress()
 	await hud.show_card("THE ALTAR REMEMBERS YOU", "Press R to restart", 2.0).finished
 
 # ---------- danger feedback: vignette + heartbeat ----------
@@ -179,12 +218,15 @@ func _make_heartbeat() -> AudioStreamWAV:
 func _on_caught() -> void:
 	if busy: return
 	busy = true
+	print("[game] caught by the stalker (deaths=%d)" % (deaths + 1))
 	player.controls_enabled = false
 	player.auto_input = Vector2.ZERO
 	await hud.show_card("YOU WERE FORGOTTEN", "", 1.0).finished
 	await get_tree().create_timer(2.0).timeout
+	deaths += 1
 	player.teleport(respawn_point())
 	player.yaw = player.model.rotation.y + PI
+	save_progress()
 	stalker.relocate(stalker.SPAWN_DIST)
 	stalker.grace = 8.0
 	await hud.hide_card(1.2).finished
@@ -199,6 +241,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			restart()
 
 func restart() -> void:
+	print("[game] restart")
+	clear_progress()  # a fresh run after the ending
 	get_tree().reload_current_scene()
 
 # ---- automated screenshot hooks (tools/shot.gd sets metas) ----
@@ -215,6 +259,7 @@ func _shot_setup() -> void:
 		player.yaw = atan2(-f.x, -f.y)
 		player.model.rotation.y = player.yaw + PI
 	if has_meta("phase"): day_night.set_phase(int(get_meta("phase")))
+	if has_meta("scale"): get_viewport().scaling_3d_scale = float(get_meta("scale"))
 	if has_meta("yaw"): player.yaw = deg_to_rad(float(get_meta("yaw")))
 	if has_meta("pitch"): player.pitch = deg_to_rad(float(get_meta("pitch")))
 	if has_meta("walk"): player.auto_input = Vector2(0, -1)

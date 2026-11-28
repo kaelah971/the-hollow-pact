@@ -8,9 +8,9 @@ const GRID := 2.5              # terrain vertex spacing
 const CHUNK := 25.0
 const CELL := 4.6              # tree grid cell -> trunks ~3-6 m apart after jitter
 const TRAIL_W := 1.4           # trail half-width
-const NEAR_RANGE := 26.0       # full-detail tree distance (chunk centre)
-const MID_RANGE := 45.0        # 1900-tri trees out to here
-const FAR_RANGE := 68.0        # 600-tri trees out to here (fog hides the rest)
+const NEAR_RANGE := 20.0       # full-detail tree distance (chunk centre)
+const MID_RANGE := 38.0        # 1900-tri trees out to here
+const FAR_RANGE := 64.0        # 600-tri trees out to here (fog hides the rest)
 const SEED := 1666
 
 const TRAIL_POINTS := [
