@@ -10,6 +10,34 @@ var title: Label
 var subtitle: Label
 var _vig_mat: ShaderMaterial
 var eye: Control
+var objective: Label
+var prompt: Label
+var banner: Label
+var marker: Control
+
+## Screen-space quest marker: a diamond with the distance; clamps to the screen edge with an arrow when off-screen.
+class QuestMarker extends Control:
+	var screen_pos := Vector2.ZERO
+	var on_screen := true
+	var dist := 0.0
+	var angle := 0.0
+	func _draw() -> void:
+		if not visible: return
+		var col := Color(0.95, 0.85, 0.55, 0.9)
+		var p := screen_pos
+		if on_screen:
+			var d := PackedVector2Array([p + Vector2(0, -9), p + Vector2(7, 0), p + Vector2(0, 9), p + Vector2(-7, 0)])
+			draw_colored_polygon(d, Color(col, 0.35))
+			d.append(d[0])
+			draw_polyline(d, col, 2.0, true)
+		else:
+			var dir := Vector2(cos(angle), sin(angle))
+			var tip := p + dir * 12.0
+			draw_colored_polygon(PackedVector2Array([tip, p - dir * 6.0 + dir.orthogonal() * 8.0, p - dir * 6.0 - dir.orthogonal() * 8.0]), col)
+		var f := ThemeDB.fallback_font
+		var txt := "%d m" % int(dist)
+		var w := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+		draw_string(f, p + Vector2(-w * 0.5, 26), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, col)
 
 ## Small "hidden" eye: a closed, lidded eye with a slash, drawn so the web font is not needed.
 class EyeIcon extends Control:
@@ -58,6 +86,21 @@ func _ready() -> void:
 	eye.modulate.a = 0.0
 	eye.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(eye)
+	objective = _label(17, Vector2(12, 34))
+	objective.modulate = Color(0.92, 0.88, 0.75)
+	prompt = _label(22, Vector2.ZERO)
+	prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	prompt.offset_left = -300; prompt.offset_right = 300; prompt.offset_top = 70; prompt.offset_bottom = 110
+	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	banner = _label(30, Vector2.ZERO)
+	banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	banner.offset_left = -700; banner.offset_right = 700; banner.offset_top = 110; banner.offset_bottom = 160
+	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	banner.modulate = Color(0.75, 0.92, 1.0, 0.0)
+	marker = QuestMarker.new()
+	marker.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(marker)
 	vignette = ColorRect.new()
 	vignette.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -98,6 +141,55 @@ func set_hidden(on: bool) -> void:
 func set_hint(text: String, visible_amount: float) -> void:
 	hint_label.text = text
 	hint_label.modulate.a = move_toward(hint_label.modulate.a, visible_amount, 0.05)
+
+func set_objective(text: String) -> void:
+	objective.text = ("Objective: " + text) if text != "" else ""
+
+func set_prompt(text: String) -> void:
+	prompt.text = text
+
+## Big line that fades in, holds, fades out.
+func show_banner(text: String, hold: float) -> void:
+	banner.text = text
+	var tw := create_tween()
+	tw.tween_property(banner, "modulate:a", 1.0, 0.6)
+	tw.tween_interval(hold)
+	tw.tween_property(banner, "modulate:a", 0.0, 1.2)
+
+## Quest marker target in world space (null hides it).
+func set_marker(target, cam: Camera3D) -> void:
+	marker.visible = target != null and cam != null and fade.color.a < 0.5 and cam.global_position.distance_to(target) > 5.0
+	if not marker.visible:
+		marker.queue_redraw()
+		return
+	var vs := marker.get_viewport_rect().size
+	var t: Vector3 = target
+	var behind := cam.is_position_behind(t)
+	var sp := cam.unproject_position(t)
+	if behind: sp = vs - sp
+	var margin := 40.0
+	var inside := not behind and sp.x > margin and sp.x < vs.x - margin and sp.y > margin and sp.y < vs.y - margin
+	marker.on_screen = inside
+	if not inside:
+		var c := vs * 0.5
+		var d := sp - c
+		var k := minf((vs.x * 0.5 - margin) / maxf(absf(d.x), 0.001), (vs.y * 0.5 - margin) / maxf(absf(d.y), 0.001))
+		sp = c + d * k
+		marker.angle = d.angle()
+	marker.screen_pos = sp
+	marker.dist = cam.global_position.distance_to(t)
+	marker.queue_redraw()
+
+## White flash (relic pickup).
+func flash_white() -> void:
+	var r := ColorRect.new()
+	r.color = Color(0.85, 0.95, 1.0, 0.85)
+	r.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(r)
+	var tw := create_tween()
+	tw.tween_property(r, "color:a", 0.0, 0.9)
+	tw.tween_callback(r.queue_free)
 
 ## Brief red flash when she is struck.
 func flash_hit() -> void:

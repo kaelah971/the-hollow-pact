@@ -18,6 +18,11 @@ const ZombieScript := preload("res://scripts/zombie.gd")
 const HITS_TO_KNOCKDOWN := 2
 var zombies: Array = []
 var hits_taken := 0
+const RelicScript := preload("res://scripts/relic.gd")
+const RELIC_REACH := 1.9
+var relic: Node3D               # on the pedestal (Ruins) until taken
+var carried_relic: Node3D       # on her back once held
+var _pickup_busy := false
 var _hit_heal_t := 0.0
 var world_map: CanvasLayer
 const ALTAR_REACH := 2.8
@@ -42,6 +47,7 @@ func _ready() -> void:
 	add_child(stalker)
 	stalker.caught.connect(_on_caught)
 	_spawn_zombies()
+	_setup_relic()
 	world.obstacles.anchors = [player, stalker] + zombies
 	heartbeat = AudioStreamPlayer.new()
 	heartbeat.stream = _make_heartbeat()
@@ -79,6 +85,123 @@ func _spawn_zombies() -> void:
 		z.hit_player.connect(_on_zombie_hit.bind(z))
 		zombies.append(z)
 	print("[game] zombies: %d" % zombies.size())
+
+# ---------- the relic ----------
+func _setup_relic() -> void:
+	if GameState.relic_held:
+		_attach_relic_to_back()
+	elif world.has_method("relic_position"):
+		var base: Vector3 = world.relic_position()
+		var ped := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.32; cm.bottom_radius = 0.45; cm.height = 1.05; cm.radial_segments = 10
+		ped.mesh = cm
+		ped.material_override = load("res://materials/stone.tres")
+		ped.position = base + Vector3(0, 0.52, 0)
+		ped.name = "Pedestal"
+		add_child(ped)
+		world.obstacles.add_cylinder(base.x, base.z, base.y - 0.2, 0.45, 1.25, Layers.WORLD)
+		relic = RelicScript.new()
+		relic.name = "Relic"
+		add_child(relic)
+		relic.global_position = base + Vector3(0, 1.35, 0)
+
+func _attach_relic_to_back() -> void:
+	var skel: Skeleton3D = player.model.find_child("GeneralSkeleton", true, false)
+	var ba := BoneAttachment3D.new()
+	ba.bone_name = "UpperChest"
+	skel.add_child(ba)
+	carried_relic = RelicScript.new()
+	carried_relic.set_carried(true)
+	carried_relic.position = Vector3(0.0, 0.08, -0.2)   # model faces +Z, so her back is -Z
+	ba.add_child(carried_relic)
+
+func _relic_distance() -> float:
+	if relic == null: return INF
+	return Vector2(player.global_position.x - relic.global_position.x, player.global_position.z - relic.global_position.z).length()
+
+func _update_relic_prompt() -> void:
+	var near := relic != null and not _pickup_busy and not busy and _relic_distance() < RELIC_REACH
+	hud.set_prompt("E   Take the relic" if near else "")
+
+## E near the pedestal: she reaches out, the relic flies to her hand in a burst of light, then rides on her back.
+func take_relic() -> void:
+	if relic == null or _pickup_busy or busy or _relic_distance() > RELIC_REACH: return
+	_pickup_busy = true
+	print("[game] relic taken")
+	player.controls_enabled = false
+	player.auto_input = Vector2.ZERO
+	var to := relic.global_position - player.global_position
+	player.model.rotation.y = atan2(to.x, to.z)
+	player.play_override("pickup", 1.5)
+	await get_tree().create_timer(0.55).timeout
+	var hand: Vector3 = player.global_position + Vector3(0, 1.0, 0) + player.model.global_transform.basis.z * 0.35
+	var tw := create_tween()
+	tw.tween_property(relic, "global_position", hand, 0.35).set_trans(Tween.TRANS_SINE)
+	await tw.finished
+	_relic_burst(hand)
+	hud.flash_white()
+	relic.queue_free()
+	relic = null
+	GameState.relic_held = true
+	_attach_relic_to_back()
+	save_progress()
+	hud.show_banner("THE RELIC IS YOURS. RETURN IT TO THE ALTAR.", 5.0)
+	# the dead stir: every zombie comes to see what woke them
+	for z in zombies:
+		z.state = z.INVESTIGATE
+		z.last_known = world.relic_position()
+		z._target = z.last_known
+		z._lost_t = 0.0
+	await get_tree().create_timer(0.7).timeout
+	player.clear_override()
+	player.controls_enabled = true
+	_pickup_busy = false
+
+func _relic_burst(at: Vector3) -> void:
+	var p := CPUParticles3D.new()
+	p.one_shot = true; p.amount = 48; p.lifetime = 1.1; p.explosiveness = 0.95
+	var qm := QuadMesh.new(); qm.size = Vector2(0.05, 0.05)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Color(0.7, 0.92, 1.0)
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	qm.material = m
+	p.mesh = qm
+	p.direction = Vector3.UP; p.spread = 180.0
+	p.initial_velocity_min = 1.5; p.initial_velocity_max = 3.5
+	p.gravity = Vector3(0, -1.5, 0)
+	p.scale_amount_min = 0.6; p.scale_amount_max = 1.4
+	var grad := Gradient.new()
+	grad.set_color(0, Color(1, 1, 1, 1)); grad.set_color(1, Color(0.5, 0.8, 1.0, 0))
+	p.color_ramp = grad
+	add_child(p)
+	p.global_position = at
+	p.emitting = true
+	get_tree().create_timer(1.6).timeout.connect(p.queue_free)
+
+# ---------- objective + quest marker ----------
+func _update_objective() -> void:
+	var text := ""
+	var target = null
+	if won:
+		text = ""
+	elif not GameState.relic_held:
+		text = "Find the relic in the Ruins."
+		if area_id == "ruins":
+			target = world.relic_position() + Vector3(0, 1.4, 0)
+		else:
+			text += "   (M: map)"
+	else:
+		text = "Return the relic to the altar in the Forest."
+		if world.has_method("altar_position"):
+			target = world.ground_point(world.altar_position()) + Vector3(0, 1.2, 0)
+		else:
+			text += "   (M: map)"
+	hud.set_objective(text)
+	hud.set_marker(target, player.camera)
 
 ## A zombie's blow landed: stagger + red flash; the second hit knocks her down.
 func _on_zombie_hit(z: Node3D) -> void:
@@ -193,6 +316,8 @@ func _process(delta: float) -> void:
 	_update_danger(delta)
 	_update_altar()
 	hud.set_hidden(player_hidden())
+	_update_relic_prompt()
+	_update_objective()
 	if hits_taken > 0:
 		_hit_heal_t -= delta
 		if _hit_heal_t <= 0.0: hits_taken = 0
@@ -357,6 +482,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			restart()
 		elif event.physical_keycode == KEY_M and not won:
 			open_map()
+		elif event.physical_keycode == KEY_E:
+			take_relic()
 
 func restart() -> void:
 	print("[game] restart")
@@ -493,6 +620,14 @@ func _shot_setup() -> void:
 		player.teleport(world.ground_point(c + Vector2(0, -8)) + Vector3(0, 0.2, 0))
 		player.yaw = -PI * 0.5; player.model.rotation.y = player.yaw + PI   # camera looks +X: D/A strafe along the road
 		player.yaw = PI * 0.75
+	if has_meta("relic") and relic:  # stand in front of the pedestal, facing it
+		var rp: Vector3 = relic.global_position
+		player.teleport(world.ground_point(Vector2(rp.x, rp.z + 1.4)) + Vector3(0, 0.2, 0))
+		player.yaw = 0.0; player.model.rotation.y = PI
+	if has_meta("take"): take_relic()
+	if has_meta("held"):
+		GameState.relic_held = true
+		if carried_relic == null: _attach_relic_to_back()
 	if has_meta("map"): open_map()
 	if has_meta("travel"):
 		open_map()
