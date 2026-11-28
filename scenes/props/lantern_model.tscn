@@ -6,7 +6,7 @@
 [node name="lantern_model" type="Node3D"]
 
 [node name="model" parent="." instance=ExtResource("1")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.286, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.286, 0)
 
 [node name="Mesh_0" parent="model" index="0"]
 surface_material_override/0 = ExtResource("2")
