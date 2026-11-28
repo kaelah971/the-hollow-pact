@@ -1,0 +1,92 @@
+extends Node
+## Day/night cycle: six phases looping every CYCLE seconds. Each phase is a keyframe; values blend
+## smoothly toward the next phase across the phase's duration. One DirectionalLight is the sun by day
+## and the moon by night.
+
+signal phase_changed(index: int, phase_name: String)
+
+const CYCLE := 720.0  # 12 minutes
+const NAMES := ["Dawn", "Morning", "Afternoon", "Twilight", "Night", "Midnight"]
+# per phase: light color, light energy, light elevation (deg), sky top, sky horizon, fog color, fog density, ambient color, ambient energy
+const KEYS := [
+	[Color(0.95, 0.72, 0.58), 0.5, 8.0,  Color(0.2, 0.22, 0.32), Color(0.5, 0.42, 0.42), Color(0.34, 0.32, 0.35), 0.032, Color(0.46, 0.43, 0.47), 0.7],
+	[Color(0.95, 0.92, 0.85), 0.95, 35.0, Color(0.32, 0.4, 0.5),   Color(0.55, 0.58, 0.6),  Color(0.42, 0.45, 0.47), 0.026, Color(0.5, 0.52, 0.56), 0.75],
+	[Color(1.0, 0.88, 0.72), 0.85, 55.0, Color(0.3, 0.36, 0.45),  Color(0.55, 0.53, 0.5),  Color(0.4, 0.4, 0.4), 0.027, Color(0.5, 0.49, 0.47), 0.72],
+	[Color(0.85, 0.5, 0.42), 0.36, 6.0,  Color(0.1, 0.09, 0.18),  Color(0.34, 0.22, 0.27), Color(0.2, 0.17, 0.23), 0.036, Color(0.32, 0.28, 0.38), 0.6],
+	[Color(0.55, 0.65, 0.9), 0.32, 40.0, Color(0.02, 0.03, 0.06), Color(0.07, 0.09, 0.14), Color(0.08, 0.1, 0.15), 0.042, Color(0.25, 0.3, 0.45), 0.55],
+	[Color(0.5, 0.6, 0.9), 0.26, 65.0,   Color(0.01, 0.015, 0.035), Color(0.05, 0.06, 0.1), Color(0.06, 0.075, 0.115), 0.048, Color(0.22, 0.26, 0.4), 0.5],
+]
+
+@export var env_path: NodePath
+@export var light_path: NodePath
+var env: Environment
+var light: DirectionalLight3D
+var sky_mat: ProceduralSkyMaterial
+var castle_mat: ShaderMaterial
+var night_light: OmniLight3D  # faint cool fill around the player so she reads at night
+
+var time := 120.0  # seconds into the cycle; start of Morning
+var speed := 1.0
+var phase := -1
+
+func _ready() -> void:
+	env = (get_node(env_path) as WorldEnvironment).environment
+	light = get_node(light_path)
+	sky_mat = env.sky.sky_material
+	castle_mat = load("res://materials/castle_silhouette.tres")
+	_apply()
+
+func phase_name() -> String:
+	return NAMES[max(phase, 0)]
+
+func is_dark() -> bool:  # twilight -> (until) dawn
+	return phase >= 3
+
+func phase_progress() -> float:
+	var pl := CYCLE / NAMES.size()
+	return fmod(time, pl) / pl
+
+func set_phase(i: int) -> void:
+	time = float(i) * CYCLE / NAMES.size() + 0.01
+	_apply()
+
+func skip_phase() -> void:
+	set_phase((phase + 1) % NAMES.size())
+
+var _since_apply := 0.0
+
+func _process(delta: float) -> void:
+	time = fmod(time + delta * speed, CYCLE)
+	_since_apply += delta
+	# Environment/sky changes re-render the sky, so apply at 4 Hz (blends are slow anyway).
+	if _since_apply >= 0.25 or int(time / (CYCLE / NAMES.size())) != phase:
+		_since_apply = 0.0
+		_apply()
+
+func _apply() -> void:
+	var pl := CYCLE / NAMES.size()
+	var i := int(time / pl) % NAMES.size()
+	var t := smoothstep(0.55, 1.0, fmod(time, pl) / pl)  # hold the phase look, then blend in the last 45%
+	var a: Array = KEYS[i]; var b: Array = KEYS[(i + 1) % NAMES.size()]
+	light.light_color = (a[0] as Color).lerp(b[0], t)
+	light.light_energy = lerpf(a[1], b[1], t)
+	var elev := lerpf(a[2], b[2], t)
+	var az := -40.0 + 260.0 * (time / CYCLE)  # slow drift of sun/moon across the sky
+	light.rotation_degrees = Vector3(-elev, az, 0)
+	sky_mat.sky_top_color = (a[3] as Color).lerp(b[3], t)
+	sky_mat.sky_horizon_color = (a[4] as Color).lerp(b[4], t)
+	sky_mat.ground_horizon_color = sky_mat.sky_horizon_color
+	sky_mat.ground_bottom_color = sky_mat.sky_horizon_color * 0.3
+	env.fog_light_color = (a[5] as Color).lerp(b[5], t)
+	env.fog_density = lerpf(a[6], b[6], t)
+	env.ambient_light_color = (a[7] as Color).lerp(b[7], t)
+	env.ambient_light_energy = lerpf(a[8], b[8], t)
+	if castle_mat:
+		castle_mat.set_shader_parameter("tint", env.fog_light_color * 0.55)
+	if night_light:
+		var dark := clampf(1.0 - (light.light_energy - 0.25) / 0.4, 0.0, 1.0) if phase >= 3 or i >= 3 else 0.0
+		night_light.light_energy = 0.55 * dark
+		night_light.visible = night_light.light_energy > 0.01
+	if i != phase:
+		phase = i
+		phase_changed.emit(i, NAMES[i])

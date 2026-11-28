@@ -4,9 +4,22 @@ extends Node3D
 @onready var world: Node3D = $World
 @onready var player: CharacterBody3D = $Player
 @onready var hud: CanvasLayer = $HUD
+@onready var day_night: Node = $DayNight
 
 func _ready() -> void:
 	player.teleport(world.ground_point(world.SPAWN) + Vector3(0, 0.2, 0))
+	var fill := OmniLight3D.new()  # faint cool fill so the player stays readable at night
+	fill.light_color = Color(0.6, 0.7, 1.0); fill.omni_range = 7.0; fill.light_energy = 0.0
+	fill.position = Vector3(0, 2.2, 0.6); fill.shadow_enabled = false
+	player.add_child(fill)
+	day_night.night_light = fill
+
+func _process(_delta: float) -> void:
+	hud.set_phase(day_night.phase_name(), day_night.phase_progress())
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_T:
+		day_night.skip_phase()  # debug/test: jump to the next phase
 
 # ---- automated screenshot hooks (tools/shot.gd sets metas) ----
 func _shot_setup() -> void:
@@ -14,6 +27,7 @@ func _shot_setup() -> void:
 	if pos != "":
 		var v := pos.split(",")
 		player.teleport(world.ground_point(Vector2(float(v[0]), float(v[1]))) + Vector3(0, 0.2, 0))
+	if has_meta("phase"): day_night.set_phase(int(get_meta("phase")))
 	if has_meta("yaw"): player.yaw = deg_to_rad(float(get_meta("yaw")))
 	if has_meta("pitch"): player.pitch = deg_to_rad(float(get_meta("pitch")))
 	if has_meta("walk"): player.auto_input = Vector2(0, -1)
