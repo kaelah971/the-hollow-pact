@@ -93,17 +93,22 @@ func _init() -> void:
 	dn.set_phase(0)
 	await _wait(0.3)
 	_check("stalker gone at dawn", not st.active)
-	# --- altar: daylight does nothing, night wins ---
+	# --- altar: daylight does nothing; at night it needs the relic; with it, the ending ---
+	GameState.relic_held = false
 	dn.set_phase(2)
 	pl.teleport(w.ground_point(w.ALTAR_POS + Vector2(0, 2.0)) + Vector3(0, 0.2, 0))
 	await _wait(1.0)
 	_check("no win in daylight", not game.won)
 	_check("daylight hint shown", game.hud.hint_label.text == "It only answers in the dark." and game.hud.hint_label.modulate.a > 0.5)
 	dn.set_phase(4)
+	await _wait(1.0)
+	_check("night without the relic: no win", not game.won)
+	_check("night hint: it needs what was taken", game.hud.hint_label.text == "It needs what was taken.")
+	GameState.relic_held = true
 	await _wait(0.5)
-	_check("altar remembers at night", game.won and not pl.controls_enabled)
-	await _wait(3.0)
-	_check("win card text", game.hud.title.text == "THE ALTAR REMEMBERS YOU" and game.hud.subtitle.text == "Press R to restart")
+	_check("with the relic at night: the ending starts", game.won and not pl.controls_enabled)
+	await _wait(12.0)
+	_check("ending card text", game.hud.title.text == "THE ALTAR REMEMBERS YOU" and game.hud.subtitle.text == "CHAPTER II — THE HOWLING (coming soon)", "%s / %s" % [game.hud.title.text, game.hud.subtitle.text])
 	print("RESULT: %d failure(s)" % fails)
 	Engine.time_scale = 1.0
 	quit(fails)

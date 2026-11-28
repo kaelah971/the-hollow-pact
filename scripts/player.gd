@@ -48,8 +48,8 @@ func _ready() -> void:
 	floor_snap_length = 0.35
 	var skel: Skeleton3D = model.find_child("GeneralSkeleton", true, false)
 	anim.add_animation_library("", AnimUtil.build_library(anim, skel,
-		["idle", "walk", "sprint", "crouch_idle", "crouch_fwd", "jump_start", "jump_loop", "jump_land", "hit", "death", "pickup"],
-		["jump_start", "jump_land", "hit", "death", "pickup"]))
+		["idle", "walk", "sprint", "crouch_idle", "crouch_fwd", "jump_start", "jump_loop", "jump_land", "hit", "death", "pickup", "interact"],
+		["jump_start", "jump_land", "hit", "death", "pickup", "interact"]))
 	spring.add_excluded_object(get_rid())
 	spring.collision_mask = Layers.WORLD
 	_play("idle")

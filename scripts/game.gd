@@ -340,10 +340,15 @@ func _update_altar() -> void:
 	if won or not world.has_method("altar_position"): return
 	var d := _altar_distance()
 	var day: bool = not day_night.is_dark()
-	hud.set_hint("It only answers in the dark.", 1.0 if (day and d < ALTAR_HINT_RANGE and not busy) else 0.0)
-	if not day and not busy and d < ALTAR_REACH:
+	var hint := ""
+	if d < ALTAR_HINT_RANGE and not busy:
+		if day: hint = "It only answers in the dark."
+		elif not GameState.relic_held: hint = "It needs what was taken."
+	hud.set_hint(hint, 1.0 if hint != "" else 0.0)
+	if not day and not busy and d < ALTAR_REACH and GameState.relic_held:
 		_win()
 
+## The ending: the relic leaves her back and settles on the altar, light rises, the world fades.
 func _win() -> void:
 	won = true
 	busy = true
@@ -351,10 +356,79 @@ func _win() -> void:
 	player.controls_enabled = false
 	player.auto_input = Vector2.ZERO
 	stalker.set_active(false)
+	for z in zombies: z.set_physics_process(false)
 	hud.set_hint("", 0.0)
+	hud.set_objective("")
 	GameState.clear()
 	GameState.won = true
-	await hud.show_card("THE ALTAR REMEMBERS YOU", "Press R to restart", 2.0).finished
+	var altar_top: Vector3 = world.ground_point(world.altar_position()) + Vector3(0, 1.45, 0)
+	# face the altar
+	var to := altar_top - player.global_position
+	player.model.rotation.y = atan2(to.x, to.z)
+	player.play_override("interact", 0.8)
+	# the relic drifts from her back onto the altar
+	var r: Node3D = RelicScript.new()
+	add_child(r)
+	r.global_position = carried_relic.global_position if carried_relic else player.global_position + Vector3(0, 1.4, 0)
+	if carried_relic: carried_relic.visible = false
+	r.set_process(false)
+	var tw := create_tween()
+	tw.tween_property(r, "global_position", altar_top, 1.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	await tw.finished
+	r.set_process(true)
+	r.position = altar_top
+	var beam := _altar_beam(altar_top - Vector3(0, 0.6, 0))
+	var rise := create_tween().set_parallel(true)
+	rise.tween_method(func(v): beam.material_override.set_shader_parameter("rise", v), 0.0, 1.0, 3.2)
+	rise.tween_property(beam, "scale", Vector3(1.6, 1.0, 1.6), 3.2)
+	await get_tree().create_timer(2.6).timeout
+	var white := ColorRect.new()
+	white.color = Color(0.9, 0.95, 1.0, 0.0)
+	white.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	white.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(white)
+	hud.move_child(white, hud.fade.get_index())
+	var wt := create_tween()
+	wt.tween_property(white, "color:a", 1.0, 1.6)
+	await wt.finished
+	hud.fade.color = Color(0, 0, 0, 0)
+	await hud.show_card("THE ALTAR REMEMBERS YOU", "CHAPTER II \u2014 THE HOWLING (coming soon)", 1.8).finished
+	hud.show_footer("Press R to restart")
+
+## A column of pale light that climbs out of the altar into the sky (additive, ignores fog).
+func _altar_beam(base: Vector3) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 1.4; cm.bottom_radius = 0.55; cm.height = 60.0; cm.radial_segments = 24; cm.cap_top = false; cm.cap_bottom = false
+	mi.mesh = cm
+	var sm := ShaderMaterial.new()
+	var sh := Shader.new()
+	sh.code = "shader_type spatial;\nrender_mode unshaded, blend_add, cull_disabled, depth_draw_never, fog_disabled;\nuniform float rise = 0.0;\nvoid fragment() {\n\tfloat h = 1.0 - UV.y;\n\tfloat front = smoothstep(rise + 0.02, rise - 0.08, h);\n\tfloat fall = pow(1.0 - h, 1.6);\n\tfloat edge = pow(1.0 - abs(dot(NORMAL, VIEW)), 2.0);\n\tfloat flick = 0.85 + 0.15 * sin(TIME * 9.0 + UV.y * 40.0);\n\tALBEDO = vec3(0.65, 0.85, 1.0) * (0.25 + 0.75 * (1.0 - edge)) * flick;\n\tALPHA = front * fall * 0.9;\n}"
+	sm.shader = sh
+	mi.material_override = sm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	mi.global_position = base + Vector3(0, 30.0, 0)
+	# motes rising with it
+	var p := CPUParticles3D.new()
+	p.amount = 90; p.lifetime = 3.5
+	var qm := QuadMesh.new(); qm.size = Vector2(0.06, 0.06)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.albedo_color = Color(0.75, 0.9, 1.0)
+	qm.material = m
+	p.mesh = qm
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 1.2
+	p.direction = Vector3.UP; p.spread = 12.0
+	p.initial_velocity_min = 2.0; p.initial_velocity_max = 5.0
+	p.gravity = Vector3(0, 1.0, 0)
+	add_child(p)
+	p.global_position = base
+	return mi
 
 # ---------- senses: can a monster notice the player? ----------
 var _ray := PhysicsRayQueryParameters3D.new()

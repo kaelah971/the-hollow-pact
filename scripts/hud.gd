@@ -180,6 +180,15 @@ func set_marker(target, cam: Camera3D) -> void:
 	marker.dist = cam.global_position.distance_to(t)
 	marker.queue_redraw()
 
+## Small line under the title card (e.g. restart hint).
+func show_footer(text: String) -> void:
+	var l := _label(20, Vector2.ZERO)
+	_center(l, 120)
+	l.text = text
+	l.modulate = Color(0.8, 0.8, 0.8, 0.0)
+	var tw := create_tween()
+	tw.tween_property(l, "modulate:a", 1.0, 1.0)
+
 ## White flash (relic pickup).
 func flash_white() -> void:
 	var r := ColorRect.new()
