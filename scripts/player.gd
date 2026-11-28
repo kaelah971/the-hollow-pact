@@ -1,40 +1,75 @@
 extends CharacterBody3D
-## Third-person player: WASD + mouse look, Shift sprint, idle/walk/run animations retargeted from Mixamo clips.
+## Third-person player: WASD + mouse, Shift sprint, Ctrl/C crouch, Space jump.
+## Animations are Mixamo / Quaternius clips retargeted to the humanoid profile (AnimUtil).
 
 const WALK_SPEED := 2.2
 const RUN_SPEED := 5.6
+const CROUCH_SPEED := 1.25
 const ACCEL := 10.0
+const AIR_ACCEL := 3.0
 const MOUSE_SENS := 0.0025
 const GRAVITY := 18.0
+const JUMP_VELOCITY := 5.4       # ~0.8 m apex: logs, rubble, low walls; never a tree
+const COYOTE := 0.12
+const STAND_HEIGHT := 1.7
+const CROUCH_HEIGHT := 1.1
+const CAM_STAND := 1.55
+const CAM_CROUCH := 1.0
 
 @onready var model: Node3D = $Model
 @onready var anim: AnimationPlayer = $AnimationPlayer
 @onready var cam_pivot: Node3D = $CamPivot
 @onready var spring: SpringArm3D = $CamPivot/SpringArm3D
 @onready var camera: Camera3D = $CamPivot/SpringArm3D/Camera3D
+@onready var collision: CollisionShape3D = $Collision
 
 var yaw := 0.0
 var pitch := -0.15
 var controls_enabled := true
-var auto_input := Vector2.ZERO  # used by automated screenshot runs
+var auto_input := Vector2.ZERO   # automated test runs
 var auto_sprint := false
+var auto_crouch := false
+var auto_jump := false
+var crouched := false
+var sprinting := false
 var _cur_anim := ""
+var _air_time := 0.0
+var _since_jump := 9.0
+var _land_lock := 0.0
+var _jump_held := false
+var jump_count := 0
+var anim_override := ""          # cutscenes (intro, pickup) drive the animation directly
 
 func _ready() -> void:
-	_setup_animations()
+	collision_layer = Layers.PLAYER
+	collision_mask = Layers.WORLD | Layers.LOW
+	floor_max_angle = deg_to_rad(40)
+	floor_snap_length = 0.35
+	var skel: Skeleton3D = model.find_child("GeneralSkeleton", true, false)
+	anim.add_animation_library("", AnimUtil.build_library(anim, skel,
+		["idle", "walk", "sprint", "crouch_idle", "crouch_fwd", "jump_start", "jump_loop", "jump_land", "hit", "death", "pickup"],
+		["jump_start", "jump_land", "hit", "death", "pickup"]))
 	spring.add_excluded_object(get_rid())
+	spring.collision_mask = Layers.WORLD
 	_play("idle")
 	model.rotation.y = PI  # face away from the camera (forward, -Z) at spawn
 
-func _setup_animations() -> void:
-	var skel: Skeleton3D = model.find_child("GeneralSkeleton", true, false)
-	anim.add_animation_library("", AnimUtil.build_library(anim, skel, ["idle", "walk", "sprint"]))
+func play_override(n: String, speed := 1.0, from_end := false) -> void:
+	anim_override = n
+	_cur_anim = n
+	anim.speed_scale = 1.0
+	if from_end: anim.play_backwards(n, 0.0)
+	else: anim.play(n, 0.15, speed)
 
-func _play(n: String, speed := 1.0) -> void:
+func clear_override() -> void:
+	anim_override = ""
+	_cur_anim = ""
+
+func _play(n: String, speed := 1.0, blend := 0.25) -> void:
 	anim.speed_scale = speed
 	if _cur_anim != n:
 		_cur_anim = n
-		anim.play(n, 0.25)
+		anim.play(n, blend)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and controls_enabled:
@@ -45,33 +80,94 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
+## How far her movement can be heard (metres). Zombies use it; crouching is silent.
+func noise_radius() -> float:
+	var hv := Vector2(velocity.x, velocity.z).length()
+	if crouched or hv < 0.3: return 0.0
+	if not is_on_floor(): return 4.0
+	return 22.0 if sprinting else 6.0
+
+func chest_position() -> Vector3:
+	return global_position + Vector3(0, 0.75 if crouched else 1.3, 0)
+
+func _set_crouch(on: bool) -> void:
+	if on == crouched: return
+	crouched = on
+	var cap := collision.shape as CapsuleShape3D
+	cap.height = CROUCH_HEIGHT if on else STAND_HEIGHT
+	collision.position.y = cap.height * 0.5
+
 func _physics_process(delta: float) -> void:
 	var input := Vector2.ZERO
-	var sprint := false
+	var want_sprint := false
+	var want_crouch := false
+	var want_jump := false
 	if controls_enabled:
 		input = Vector2(
 			float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),
 			float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W)))
-		sprint = Input.is_physical_key_pressed(KEY_SHIFT)
-		if auto_input != Vector2.ZERO:
-			input = auto_input; sprint = auto_sprint
+		want_sprint = Input.is_physical_key_pressed(KEY_SHIFT)
+		want_crouch = Input.is_physical_key_pressed(KEY_CTRL) or Input.is_physical_key_pressed(KEY_C)
+		var jump_key := Input.is_physical_key_pressed(KEY_SPACE)
+		want_jump = jump_key and not _jump_held
+		_jump_held = jump_key
+		if auto_input != Vector2.ZERO or auto_crouch or auto_jump:
+			input = auto_input; want_sprint = auto_sprint; want_crouch = auto_crouch
+			want_jump = auto_jump; auto_jump = false
 	input = input.limit_length(1.0)
+	var on_floor := is_on_floor()
+	_air_time = 0.0 if on_floor else _air_time + delta
+	_since_jump += delta
+	_land_lock = maxf(_land_lock - delta, 0.0)
+	# crouch (standing up is automatic when the key is released; jumping stands her up)
+	_set_crouch(want_crouch and on_floor and not want_jump)
+	sprinting = want_sprint and not crouched and input.length() > 0.1
+	# camera
 	cam_pivot.rotation = Vector3(pitch, yaw, 0)
-	var dir := (Basis(Vector3.UP, yaw) * Vector3(input.x, 0, input.y))
-	var target_speed := (RUN_SPEED if sprint else WALK_SPEED) * input.length()
-	var hv := Vector3(velocity.x, 0, velocity.z).lerp(dir * target_speed, clamp(ACCEL * delta, 0, 1))
+	cam_pivot.position.y = lerpf(cam_pivot.position.y, CAM_CROUCH if crouched else CAM_STAND, clampf(8.0 * delta, 0.0, 1.0))
+	# horizontal movement
+	var dir := Basis(Vector3.UP, yaw) * Vector3(input.x, 0, input.y)
+	var max_speed := CROUCH_SPEED if crouched else (RUN_SPEED if sprinting else WALK_SPEED)
+	if _land_lock > 0.0: max_speed *= 0.5
+	var accel := ACCEL if on_floor else AIR_ACCEL
+	var hv := Vector3(velocity.x, 0, velocity.z).lerp(dir * max_speed * input.length(), clampf(accel * delta, 0.0, 1.0))
 	velocity.x = hv.x; velocity.z = hv.z
-	velocity.y = 0.0 if is_on_floor() else velocity.y - GRAVITY * delta
-	move_and_slide()
-	var speed := hv.length()
-	if speed > 0.2:
-		model.rotation.y = lerp_angle(model.rotation.y, atan2(hv.x, hv.z), clamp(10.0 * delta, 0, 1))
-	if speed < 0.3:
-		_play("idle")
-	elif speed < (WALK_SPEED + RUN_SPEED) * 0.5:
-		_play("walk", speed / WALK_SPEED * 0.95)
+	# vertical: jump with a little coyote time
+	if want_jump and _air_time < COYOTE and _since_jump > 0.3 and controls_enabled:
+		velocity.y = JUMP_VELOCITY
+		_since_jump = 0.0
+		jump_count += 1
+		_play("jump_start", 1.8, 0.1)
+		floor_snap_length = 0.0
+	elif on_floor:
+		velocity.y = 0.0
+		floor_snap_length = 0.35
 	else:
-		_play("sprint", speed / RUN_SPEED)
+		velocity.y -= GRAVITY * delta
+	var was_air := _air_time > 0.25
+	move_and_slide()
+	if is_on_floor() and was_air and anim_override == "":
+		_land_lock = 0.3
+		_play("jump_land", 1.6, 0.08)
+	# facing
+	var speed := Vector2(velocity.x, velocity.z).length()
+	if speed > 0.2 and input.length() > 0.05:
+		model.rotation.y = lerp_angle(model.rotation.y, atan2(dir.x, dir.z), clampf(10.0 * delta, 0.0, 1.0))
+	_animate(speed)
+
+func _animate(speed: float) -> void:
+	if anim_override != "": return
+	if not is_on_floor() and _air_time > 0.05:
+		if _since_jump < 0.35: return               # jump_start plays out
+		if _air_time > 0.12: _play("jump_loop", 1.0, 0.2)
+		return
+	if _land_lock > 0.0: return
+	if crouched:
+		if speed < 0.2: _play("crouch_idle")
+		else: _play("crouch_fwd", speed / CROUCH_SPEED * 0.9)
+	elif speed < 0.3: _play("idle")
+	elif speed < (WALK_SPEED + RUN_SPEED) * 0.5: _play("walk", speed / WALK_SPEED * 0.95)
+	else: _play("sprint", speed / RUN_SPEED)
 
 func teleport(pos: Vector3) -> void:
 	global_position = pos

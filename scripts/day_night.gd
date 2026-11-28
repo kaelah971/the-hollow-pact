@@ -87,6 +87,8 @@ func _apply() -> void:
 		var dark := clampf(1.0 - (light.light_energy - 0.25) / 0.4, 0.0, 1.0) if phase >= 3 or i >= 3 else 0.0
 		night_light.light_energy = 0.55 * dark
 		night_light.visible = night_light.light_energy > 0.01
+	# moonlight is dim: no directional shadow at night/midnight (saves a full shadow pass on the web)
+	light.shadow_enabled = not (i == 4 or i == 5)
 	if i != phase:
 		phase = i
 		phase_changed.emit(i, NAMES[i])

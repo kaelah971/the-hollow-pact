@@ -9,6 +9,23 @@ var fade: ColorRect
 var title: Label
 var subtitle: Label
 var _vig_mat: ShaderMaterial
+var eye: Control
+
+## Small "hidden" eye: a closed, lidded eye with a slash, drawn so the web font is not needed.
+class EyeIcon extends Control:
+	func _draw() -> void:
+		var c := size * 0.5
+		var col := Color(0.8, 0.85, 0.9, 0.85)
+		var pts := PackedVector2Array()
+		for i in 25:
+			var a := PI * float(i) / 24.0
+			pts.append(c + Vector2(cos(a) * -20.0, sin(a) * 9.0))
+		for i in 25:
+			var a := PI * float(i) / 24.0
+			pts.append(c + Vector2(cos(a) * 20.0, -sin(a) * 9.0))
+		draw_polyline(pts, col, 2.0, true)
+		draw_circle(c, 4.0, col)
+		draw_line(c + Vector2(-16, 12), c + Vector2(16, -12), col, 2.5, true)
 
 const VIGNETTE_SHADER := "shader_type canvas_item;
 uniform float intensity = 0.0;
@@ -35,6 +52,12 @@ func _ready() -> void:
 	hint_label.offset_left = -400; hint_label.offset_right = 400; hint_label.offset_top = -120; hint_label.offset_bottom = -80
 	hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint_label.modulate.a = 0.0
+	eye = EyeIcon.new()
+	eye.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	eye.offset_left = -24; eye.offset_right = 24; eye.offset_top = -64; eye.offset_bottom = -34
+	eye.modulate.a = 0.0
+	eye.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(eye)
 	vignette = ColorRect.new()
 	vignette.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -68,6 +91,9 @@ func _center(l: Label, y: float) -> void:
 func set_phase(phase_name: String, progress: float) -> void:
 	var left := int((1.0 - progress) * 120.0)  # 2-minute phases; ASCII only (web font has no block glyphs)
 	phase_label.text = "%s   %d:%02d" % [phase_name.to_upper(), left / 60, left % 60]
+
+func set_hidden(on: bool) -> void:
+	eye.modulate.a = move_toward(eye.modulate.a, 0.85 if on else 0.0, 0.08)
 
 func set_hint(text: String, visible_amount: float) -> void:
 	hint_label.text = text

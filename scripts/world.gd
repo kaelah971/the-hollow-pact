@@ -25,6 +25,8 @@ var noise := FastNoiseLite.new()
 var trail: PackedVector2Array            # dense samples along the trail (~1 m)
 var _mask: PackedFloat32Array            # distance-to-trail grid (1 m cells, clamped)
 var _mask_n := 0
+var obstacles: ObstacleField
+var trail_logs: Array = []               # [Vector2 centre, yaw] of the logs lying across the trail
 
 func _ready() -> void:
 	noise.seed = SEED
@@ -33,8 +35,11 @@ func _ready() -> void:
 	_build_trail()
 	_build_terrain()
 	_build_trail_mesh()
+	obstacles = ObstacleField.new(); obstacles.name = "Obstacles"; add_child(obstacles)
 	_build_trees()
+	_build_debris()
 	_build_props()
+	obstacles.build_nav(Vector2(-HALF, -HALF), Vector2(HALF, HALF), 0.45)
 	_build_walls()
 
 # ---------- queries ----------
@@ -81,41 +86,14 @@ func _build_trail() -> void:
 
 # ---------- terrain ----------
 func _build_terrain() -> void:
-	var n := int(EXT * 2 / GRID) + 1
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var heights := PackedFloat32Array(); heights.resize(n * n)
-	for iz in n:
-		for ix in n:
-			var x := -EXT + ix * GRID; var z := -EXT + iz * GRID
-			var h := height(x, z)
-			heights[iz * n + ix] = h
-			var td := _trail_dist(x, z)
-			var dirt := 1.0 - clampf((td - TRAIL_W) / 2.5, 0.0, 1.0)
-			var clear := 1.0 - clampf((Vector2(x, z).distance_to(ALTAR_POS) - 8.0) / 8.0, 0.0, 1.0)
-			var moss := Color(0.16, 0.19, 0.12).lerp(Color(0.11, 0.12, 0.09), noise.get_noise_2d(x * 3.0, z * 3.0) * 0.5 + 0.5)
-			var c := moss.lerp(Color(0.24, 0.2, 0.16), max(dirt, clear * 0.6))
-			st.set_color(c)
-			st.set_uv(Vector2(x, z) * 0.25)
-			st.add_vertex(Vector3(x, h, z))
-	for iz in n - 1:
-		for ix in n - 1:
-			var a := iz * n + ix
-			st.add_index(a); st.add_index(a + 1); st.add_index(a + n)
-			st.add_index(a + 1); st.add_index(a + n + 1); st.add_index(a + n)
-	st.generate_normals()
-	var mi := MeshInstance3D.new()
-	mi.name = "Terrain"
-	mi.mesh = st.commit()
-	mi.material_override = load("res://materials/ground.tres")
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mi)
-	var body := StaticBody3D.new(); body.name = "TerrainBody"
-	var shape := HeightMapShape3D.new()
-	shape.map_width = n; shape.map_depth = n; shape.map_data = heights
-	var cs := CollisionShape3D.new(); cs.shape = shape
-	cs.scale = Vector3(GRID, 1, GRID)
-	body.add_child(cs); add_child(body)
+	TerrainBuilder.build(self, EXT, GRID, 14, height, _ground_color, load("res://materials/ground.tres"))
+
+func _ground_color(x: float, z: float) -> Color:
+	var td := _trail_dist(x, z)
+	var dirt := 1.0 - clampf((td - TRAIL_W) / 2.5, 0.0, 1.0)
+	var clear := 1.0 - clampf((Vector2(x, z).distance_to(ALTAR_POS) - 8.0) / 8.0, 0.0, 1.0)
+	var moss := Color(0.16, 0.19, 0.12).lerp(Color(0.11, 0.12, 0.09), noise.get_noise_2d(x * 3.0, z * 3.0) * 0.5 + 0.5)
+	return moss.lerp(Color(0.24, 0.2, 0.16), maxf(dirt, clear * 0.6))
 
 func _build_trail_mesh() -> void:
 	var st := SurfaceTool.new()
@@ -159,38 +137,54 @@ func _decimate(mesh: Mesh, tris: int) -> ArrayMesh:
 
 func _build_trees() -> void:
 	var kinds := [_tree_mesh("res://scenes/props/tree_dark_2.tscn", "res://materials/bark.tres"), _tree_mesh("res://scenes/props/tree_dark_1.tscn", "res://materials/bark.tres"), _tree_mesh("res://scenes/props/tree_dead.tscn", "res://materials/deadwood.tres")]
-	var radius := [0.55, 0.9, 0.45]
+	var radius := [0.85, 3.2, 0.45]  # measured trunk radius at chest height (tools/trunk_radius.gd)
 	var rng := RandomNumberGenerator.new(); rng.seed = SEED
-	var buckets := {}  # chunk key -> [ [xforms kind0], [kind1], [kind2] ]
 	var holder := Node3D.new(); holder.name = "Trees"; add_child(holder)
-	var body := StaticBody3D.new(); body.name = "TreeBodies"; holder.add_child(body)
+	# pass 1: candidates on a jittered grid
+	var cand: Array = []  # [x, z, kind, yaw, scale]
 	var cells := int((EXT - 8.0) * 2 / CELL)
-	var count := 0
 	for gz in cells:
 		for gx in cells:
 			var x := -EXT + 8.0 + (gx + 0.5) * CELL + rng.randf_range(-1.3, 1.3)
 			var z := -EXT + 8.0 + (gz + 0.5) * CELL + rng.randf_range(-1.3, 1.3)
 			var r := rng.randf()
 			var yaw := rng.randf() * TAU
-			var s := rng.randf_range(0.8, 1.25)
+			var s := rng.randf_range(0.8, 1.2)
 			var td := _trail_dist(x, z)
-			var ad := Vector2(x, z).distance_to(ALTAR_POS)
-			var sd := Vector2(x, z).distance_to(SPAWN)
-			if td < TRAIL_W + 2.2 or ad < CLEARING_R or sd < 6.0: continue
-			if r < 0.12 and td > 8.0: continue  # a few natural gaps away from the trail
-			var kind := 0 if r < 0.55 else (1 if r < 0.72 else 2)
-			if kind == 1 and td < 7.0: kind = 0  # the root-spread giant stays off the trail edge
-			var key := Vector2i(int((x + EXT) / CHUNK), int((z + EXT) / CHUNK))
-			if not buckets.has(key): buckets[key] = [[], [], []]
-			var base := Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * s), Vector3(x, height(x, z) - 0.15, z))
-			buckets[key][kind].append(base * (kinds[kind][1] as Transform3D))
-			count += 1
-			if absf(x) < HALF + 2 and absf(z) < HALF + 2:
-				var cs := CollisionShape3D.new()
-				var cyl := CylinderShape3D.new(); cyl.radius = radius[kind] * s; cyl.height = 6.0
-				cs.shape = cyl; cs.position = Vector3(x, height(x, z) + 3.0, z)
-				body.add_child(cs)
-	# HLOD: per chunk, a full-detail MultiMesh up close and a decimated one further out.
+			if td < TRAIL_W + 2.2 or Vector2(x, z).distance_to(ALTAR_POS) < CLEARING_R or Vector2(x, z).distance_to(SPAWN) < 6.0: continue
+			if r < 0.12 and td > 8.0: continue  # natural gaps
+			var kind := 0 if r < 0.62 else (1 if r < 0.72 else 2)
+			if kind == 1 and (td < 3.2 * s + TRAIL_W + 2.0 or Vector2(x, z).distance_to(ALTAR_POS) < CLEARING_R + 4.0): kind = 0
+			cand.append([x, z, kind, yaw, s])
+	# pass 2: the giant trunks claim their space; drop anything that would grow inside one
+	var giants: Array = []
+	for c in cand:
+		if c[2] != 1: continue
+		var ok := true
+		for g in giants:
+			if Vector2(c[0], c[1]).distance_to(Vector2(g[0], g[1])) < 3.2 * (c[4] + g[4]) + 1.0: ok = false; break
+		if ok: giants.append(c)
+		else: c[2] = 0
+	var placed: Array = []
+	for c in cand:
+		if c[2] == 1:
+			if giants.has(c): placed.append(c)
+			continue
+		var ok := true
+		for g in giants:
+			if Vector2(c[0], c[1]).distance_to(Vector2(g[0], g[1])) < 3.2 * g[4] + radius[c[2]] * c[4] + 0.8: ok = false; break
+		if ok: placed.append(c)
+	# build MultiMesh buckets + trunk obstacles
+	var buckets := {}
+	for c in placed:
+		var x: float = c[0]; var z: float = c[1]; var kind: int = c[2]; var s: float = c[4]
+		var key := Vector2i(int((x + EXT) / CHUNK), int((z + EXT) / CHUNK))
+		if not buckets.has(key): buckets[key] = [[], [], []]
+		var base := Transform3D(Basis(Vector3.UP, c[3]).scaled(Vector3.ONE * s), Vector3(x, height(x, z) - 0.15, z))
+		buckets[key][kind].append(base * (kinds[kind][1] as Transform3D))
+		if absf(x) < HALF + 6 and absf(z) < HALF + 6:
+			obstacles.add_cylinder(x, z, height(x, z) - 0.5, radius[kind] * s, 9.0, Layers.WORLD)
+	# HLOD: per chunk, full detail up close, then two decimated levels.
 	var lods := []
 	for k in 3: lods.append([kinds[k][0], _decimate(kinds[k][0], 1900), _decimate(kinds[k][0], 600)])
 	var ranges := [[0.0, NEAR_RANGE], [NEAR_RANGE, MID_RANGE], [MID_RANGE, FAR_RANGE]]
@@ -212,7 +206,48 @@ func _build_trees() -> void:
 				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				mmi.lod_bias = 0.2
 				holder.add_child(mmi)
-	print("[world] trees: ", count, " chunks: ", buckets.size())
+	print("[world] trees: ", placed.size(), " (giants ", giants.size(), ") chunks: ", buckets.size())
+
+## Fallen logs (some across the trail, to jump) and boulders. Fixed seed.
+func _build_debris() -> void:
+	var rng := RandomNumberGenerator.new(); rng.seed = SEED + 7
+	var bark: Material = load("res://materials/bark.tres")
+	var stone: Material = load("res://materials/stone.tres")
+	var holder := Node3D.new(); holder.name = "Debris"; add_child(holder)
+	# logs across the trail at fixed fractions, plus scattered ones in the woods
+	var spots: Array = []
+	for f in [0.06, 0.3, 0.55, 0.8]:
+		var i := int(f * (trail.size() - 1))
+		var fwd := (trail[i + 1] - trail[i - 1]).normalized()
+		spots.append([trail[i], atan2(fwd.x, fwd.y) + rng.randf_range(-0.25, 0.25), 6.0])  # local X is across the trail
+		trail_logs.append(trail[i])
+	for n in 40:
+		var p := Vector2(rng.randf_range(-HALF + 5, HALF - 5), rng.randf_range(-HALF + 5, HALF - 5))
+		if _trail_dist(p.x, p.y) < 4.0 or obstacles.is_blocked(p, 3.0) or p.distance_to(ALTAR_POS) < CLEARING_R: continue
+		spots.append([p, rng.randf() * TAU, rng.randf_range(3.5, 6.0)])
+	for sp in spots:
+		var p: Vector2 = sp[0]; var yaw: float = sp[1]; var length: float = sp[2]
+		var rad := 0.24
+		var lg := MeshInstance3D.new(); var cm := CylinderMesh.new()
+		cm.top_radius = rad * 0.85; cm.bottom_radius = rad; cm.height = length; cm.radial_segments = 10; cm.rings = 1
+		lg.mesh = cm; lg.material_override = bark
+		var y := height(p.x, p.y) + rad * 0.55
+		var xf := Transform3D(Basis(Vector3.UP, yaw) * Basis(Vector3.FORWARD, PI * 0.5), Vector3(p.x, y, p.y))
+		lg.transform = xf
+		holder.add_child(lg)
+		var shape := BoxShape3D.new(); shape.size = Vector3(rad * 1.8, length, rad * 1.8)  # flat sides: a log must be jumped, not climbed
+		obstacles.add_static(shape, xf, Layers.LOW)
+	for n in 70:
+		var p := Vector2(rng.randf_range(-HALF + 3, HALF - 3), rng.randf_range(-HALF + 3, HALF - 3))
+		if _trail_dist(p.x, p.y) < 3.5 or obstacles.is_blocked(p, 1.5) or p.distance_to(SPAWN) < 8.0: continue
+		var r := rng.randf_range(0.5, 1.3)
+		var rock := MeshInstance3D.new(); var sm := SphereMesh.new()
+		sm.radius = r; sm.height = r * 1.3; sm.radial_segments = 9; sm.rings = 5
+		rock.mesh = sm; rock.material_override = stone
+		rock.position = Vector3(p.x, height(p.x, p.y) + r * 0.25, p.y)
+		rock.rotation.y = rng.randf() * TAU; rock.scale = Vector3(1.0, 1.0, rng.randf_range(0.7, 1.2))
+		holder.add_child(rock)
+		obstacles.add_cylinder(p.x, p.y, height(p.x, p.y) - 0.3, r * 0.85, r * 0.9 + 0.3, Layers.WORLD)
 
 # ---------- props ----------
 func _build_props() -> void:

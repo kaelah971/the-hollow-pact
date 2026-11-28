@@ -42,6 +42,8 @@ func _ready() -> void:
 	stalker.game = self; stalker.world = world; stalker.player = player; stalker.camera = player.camera
 	add_child(stalker)
 	stalker.caught.connect(_on_caught)
+	world.obstacles.anchors = [player, stalker]
+	world.obstacles.refresh()
 	heartbeat = AudioStreamPlayer.new()
 	heartbeat.stream = _make_heartbeat()
 	add_child(heartbeat)
@@ -105,6 +107,7 @@ func respawn_point() -> Vector3:
 	return world.ground_point(Vector2(p.x, p.z)) + Vector3(0, 0.2, 0)
 
 func _update_lanterns() -> void:
+	if has_meta("_nolights"): return
 	var pp := player.global_position
 	var lit_sorted: Array = []
 	for l in lanterns:
@@ -123,6 +126,8 @@ func _process(delta: float) -> void:
 	_update_lanterns()
 	_update_danger(delta)
 	_update_altar()
+	hud.set_hidden(player_hidden())
+	if _trace_on: _trace(delta)
 	_save_timer += delta
 	if _save_timer > 20.0: save_progress()
 
@@ -178,6 +183,54 @@ func _win() -> void:
 	hud.set_hint("", 0.0)
 	clear_progress()
 	await hud.show_card("THE ALTAR REMEMBERS YOU", "Press R to restart", 2.0).finished
+
+# ---------- senses: can a monster notice the player? ----------
+var _ray := PhysicsRayQueryParameters3D.new()
+
+## Concealment multiplier on sight range: crouching helps, crouching in the dark (no lantern) helps more.
+func concealment() -> float:
+	if not player.crouched: return 1.0
+	if day_night.is_dark() and not _in_lantern_light(player.global_position): return 0.3
+	return 0.55
+
+func _in_lantern_light(p: Vector3) -> bool:
+	for l in lanterns:
+		if l.lit and Vector2(p.x - l.global_position.x, p.z - l.global_position.z).length() < l.SAFE_RADIUS + 3.0: return true
+	return false
+
+## True if the monster hears her (noise radius) or sees her (range x concealment, unobstructed ray to her chest;
+## standing she is also seen over low cover via a head ray). A hunter (the stalker) senses a standing player
+## anywhere in range without line of sight; only crouching in cover or darkness hides her from it.
+func monster_detects(monster: Node3D, sight_range: float, hear_scale := 1.0, hunter := false) -> bool:
+	if busy: return false
+	var eye: Vector3 = monster.eye_position()
+	var chest: Vector3 = player.chest_position()
+	var d := eye.distance_to(chest)
+	if d < 2.0: return true
+	if d < player.noise_radius() * hear_scale: return true
+	if d > sight_range * concealment(): return false
+	if hunter and not player.crouched: return true
+	if _clear_line(eye, chest, monster): return true
+	if not player.crouched and _clear_line(eye, player.global_position + Vector3(0, 1.6, 0), monster): return true
+	return false
+
+func _clear_line(a: Vector3, b: Vector3, monster: Node3D) -> bool:
+	_ray.from = a; _ray.to = b
+	_ray.collision_mask = Layers.SIGHT
+	_ray.exclude = [monster.get_rid(), player.get_rid()]
+	return get_world_3d().direct_space_state.intersect_ray(_ray).is_empty()
+
+## Hidden = crouched and no active monster can sense her.
+func player_hidden() -> bool:
+	if not player.crouched: return false
+	for m in monsters():
+		if m.detects: return false
+	return true
+
+func monsters() -> Array:
+	var out: Array = []
+	if stalker and stalker.active: out.append(stalker)
+	return out
 
 # ---------- danger feedback: vignette + heartbeat ----------
 func danger_level() -> float:
@@ -245,6 +298,59 @@ func restart() -> void:
 	clear_progress()  # a fresh run after the ending
 	get_tree().reload_current_scene()
 
+# ---- test scenes for browser checks (Step 0) ----
+var _trace_on := false
+var _trace_t := 0.0
+var _peak_y := 0.0
+var _test_trunk := Vector3.ZERO
+var _test_log := Vector2.ZERO
+var _test_dir := Vector2.ZERO
+
+func _test_scene(which: String) -> void:
+	var tr: PackedVector2Array = world.trail
+	var tp := tr[int(tr.size() * 0.42)]
+	for o in world.obstacles.query(tp, 12.0):
+		if o.z > 0.6 and o.z < 1.1: _test_trunk = o; break
+	var tc: Vector3 = world.ground_point(Vector2(_test_trunk.x, _test_trunk.y))
+	var out := Vector3(tp.x - tc.x, 0, tp.y - tc.z).normalized()
+	match which:
+		"trunk":
+			var s := tc + out * (_test_trunk.z + 2.5)
+			player.teleport(world.ground_point(Vector2(s.x, s.z)) + Vector3(0, 0.2, 0))
+			var d := tc - s
+			player.yaw = atan2(-d.x, -d.z); player.model.rotation.y = player.yaw + PI
+		"log":
+			_test_log = world.trail_logs[1]
+			var li := 0
+			for i in tr.size():
+				if tr[i].distance_to(_test_log) < 0.6: li = i; break
+			_test_dir = (tr[li + 4] - tr[li - 4]).normalized()
+			player.teleport(world.ground_point(tr[li - 5]) + Vector3(0, 0.2, 0))
+			var f := tr[li + 6] - tr[li - 5]
+			player.yaw = atan2(-f.x, -f.y); player.model.rotation.y = player.yaw + PI
+		"hide":
+			var h := tc + out * (_test_trunk.z + 0.7)
+			player.teleport(world.ground_point(Vector2(h.x, h.z)) + Vector3(0, 0.2, 0))
+			player.yaw = atan2(-out.x, -out.z) + PI * 0.75
+			player.model.rotation.y = atan2(out.x, out.z) + PI
+			var sp := tc - out * (_test_trunk.z + 14.0)
+			stalker.global_position = world.ground_point(Vector2(sp.x, sp.z)) + Vector3(0, 0.1, 0)
+			stalker.grace = 9999.0
+			stalker.state = stalker.HUNT
+
+func _trace(delta: float) -> void:
+	_peak_y = maxf(_peak_y, player.global_position.y - world.height(player.global_position.x, player.global_position.z))
+	_trace_t -= delta
+	if _trace_t > 0.0: return
+	_trace_t = 0.1
+	var pp := player.global_position
+	var trunk_d := Vector2(pp.x - _test_trunk.x, pp.z - _test_trunk.y).length()
+	var log_p := 0.0
+	if _test_dir != Vector2.ZERO: log_p = (Vector2(pp.x, pp.z) - _test_log).dot(_test_dir)
+	print("[trace] peak=%.2f jumps=%d trunk_d=%.2f trunk_r=%.2f log_prog=%.2f y=%.2f crouch=%s hidden=%s st_state=%d st_detects=%s st_dist=%.1f" % [
+		_peak_y, player.jump_count, trunk_d, _test_trunk.z, log_p, pp.y - world.height(pp.x, pp.z), player.crouched, player_hidden(),
+		stalker.state, stalker.detects, stalker.distance_to_player()])
+
 # ---- automated screenshot hooks (tools/shot.gd sets metas) ----
 func _shot_setup() -> void:
 	var pos := String(get_meta("pos", ""))
@@ -271,6 +377,18 @@ func _shot_setup() -> void:
 		stalker.global_position = world.ground_point(Vector2(sp.x, sp.z))
 		stalker.rotation.y = atan2(-f.x, -f.z)
 	if has_meta("caught"): _on_caught()
+	if has_meta("scene"): _test_scene(String(get_meta("scene")))
+	if has_meta("trace"): _trace_on = true
+	if has_meta("perf"):  # perf experiments: comma list of nolights,noshadow,nostalker,novig,nofill
+		var f := String(get_meta("perf"))
+		if "nolights" in f:
+			for l in lanterns: l.light.visible = false; l.set_process(false)
+			set_meta("_nolights", true)
+		if "noshadow" in f: $Sun.shadow_enabled = false
+		if "nostalker" in f: stalker.visible = false
+		if "noai" in f: stalker.set_physics_process(false)
+		if "novig" in f: hud.vignette.visible = false
+		if "nofill" in f: day_night.night_light.visible = false; day_night.night_light = null
 	if has_meta("altar"):  # stand d metres south of the altar, facing it
 		var d := float(get_meta("altar"))
 		player.teleport(world.ground_point(world.ALTAR_POS + Vector2(0, d)) + Vector3(0, 0.2, 0))
