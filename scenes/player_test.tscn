@@ -1,0 +1,38 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/player.tscn" id="1"]
+[ext_resource type="Script" path="res://scenes/player_test.gd" id="2"]
+
+[sub_resource type="PlaneMesh" id="pm"]
+size = Vector2(200, 200)
+[sub_resource type="StandardMaterial3D" id="gm"]
+albedo_color = Color(0.13, 0.14, 0.11, 1)
+[sub_resource type="BoxShape3D" id="bs"]
+size = Vector3(200, 1, 200)
+[sub_resource type="Environment" id="env"]
+background_mode = 1
+background_color = Color(0.3, 0.32, 0.36, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.5, 0.5, 0.55, 1)
+
+[node name="PlayerTest" type="Node3D"]
+script = ExtResource("2")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("env")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866, -0.354, 0.354, 0, 0.707, 0.707, -0.5, -0.612, 0.612, 0, 10, 0)
+shadow_enabled = true
+
+[node name="Ground" type="StaticBody3D" parent="."]
+
+[node name="Mesh" type="MeshInstance3D" parent="Ground"]
+mesh = SubResource("pm")
+surface_material_override/0 = SubResource("gm")
+
+[node name="Shape" type="CollisionShape3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+shape = SubResource("bs")
+
+[node name="Player" parent="." instance=ExtResource("1")]
