@@ -62,6 +62,21 @@ func _nearest_free(p: Vector2) -> Vector2i:
 		if best_d < INF: return best
 	return c
 
+## Opens a walkway (e.g. a doorway the footprint sampling closed): frees nav cells and drops steering circles
+## whose centres lie inside [lo, hi].
+func carve(lo: Vector2, hi: Vector2) -> void:
+	var r := Rect2(lo, hi - lo)
+	for key in _grid:
+		var keep: Array = []
+		for o in _grid[key]:
+			if not r.has_point(Vector2(o.x, o.y)): keep.append(o)
+		_grid[key] = keep
+	if nav == null: return
+	var c0 := _to_cell(lo); var c1 := _to_cell(hi)
+	for cy in range(c0.y, c1.y + 1):
+		for cx in range(c0.x, c1.x + 1):
+			if nav.is_in_boundsv(Vector2i(cx, cy)): nav.set_point_solid(Vector2i(cx, cy), false)
+
 ## World-space waypoints (x, z) from a to b around obstacles; empty if no grid.
 func find_path(a: Vector2, b: Vector2) -> PackedVector2Array:
 	var out := PackedVector2Array()

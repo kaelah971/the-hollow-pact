@@ -61,7 +61,9 @@ func _ready() -> void:
 	_on_phase_changed(day_night.phase, day_night.phase_name())
 	if GameState.arrival == "travel": _arrival_card()
 	elif not GameState.intro_done and area_id == "forest": play_intro()
-	if test_hooks_enabled(): _apply_url_params()
+	if test_hooks_enabled():
+		_apply_url_params()
+		_setup_js_commands()
 
 func _arrival_card() -> void:
 	var t: String = GameState.AREAS[area_id]["title"].to_upper()
@@ -130,6 +132,7 @@ func take_relic() -> void:
 	if relic == null or _pickup_busy or busy or _relic_distance() > RELIC_REACH: return
 	_pickup_busy = true
 	print("[game] relic taken")
+	event("relic taken")
 	player.controls_enabled = false
 	player.auto_input = Vector2.ZERO
 	var to := relic.global_position - player.global_position
@@ -260,6 +263,7 @@ func play_intro() -> void:
 	player.cam_height_override = -1.0
 	GameState.intro_done = true
 	print("[intro] done")
+	event("intro done")
 	if test_hooks_enabled() and OS.has_feature("web"): JavaScriptBridge.eval("window.__intro_done = true")
 	save_progress()
 	hud.show_banner("Find the relic in the Ruins.", 3.5)
@@ -372,6 +376,8 @@ func _process(delta: float) -> void:
 		_hit_heal_t -= delta
 		if _hit_heal_t <= 0.0: hits_taken = 0
 	if _trace_on: _trace(delta)
+	if _js_cb != null: _publish_status(delta)
+	if player.pilot_target != null: _pilot_evade()
 	_save_timer += delta
 	if _save_timer > 20.0: save_progress()
 
@@ -403,6 +409,7 @@ func _win() -> void:
 	won = true
 	busy = true
 	print("[game] the altar remembers you")
+	event("won")
 	player.controls_enabled = false
 	player.auto_input = Vector2.ZERO
 	stalker.set_active(false)
@@ -577,6 +584,7 @@ func knock_down(title: String) -> void:
 	if busy: return
 	busy = true
 	print("[game] %s (deaths=%d)" % [title.to_lower(), GameState.deaths + 1])
+	event("knocked down: " + title.to_lower())
 	player.controls_enabled = false
 	player.auto_input = Vector2.ZERO
 	await hud.show_card(title, "", 1.0).finished
@@ -612,6 +620,94 @@ func _unhandled_input(event: InputEvent) -> void:
 func restart() -> void:
 	print("[game] restart")
 	GameState.new_game()
+
+# ---- test-build JS bridge: window.__cmd("...") drives the autopilot, window.__status / __events report state ----
+var _js_cb
+var _status_t := 0.0
+
+func _setup_js_commands() -> void:
+	if not OS.has_feature("web"): return
+	_js_cb = JavaScriptBridge.create_callback(_on_js_cmd)
+	var win = JavaScriptBridge.get_interface("window")
+	win.__cmd = _js_cb
+	JavaScriptBridge.eval("window.__events = window.__events || []")
+	event("ready " + area_id)
+
+## Test builds: record a milestone for the browser harness (and print it).
+func event(msg: String) -> void:
+	print("[event] " + msg)
+	if test_hooks_enabled() and OS.has_feature("web"):
+		JavaScriptBridge.eval("(window.__events = window.__events || []).push(%s)" % JSON.stringify(msg))
+
+func _on_js_cmd(args: Array) -> void:
+	var parts := String(args[0]).split(" ", false)
+	if parts.is_empty(): return
+	match parts[0]:
+		"pilot":
+			var tgt := Vector3.ZERO
+			match parts[1]:
+				"relic": tgt = world.relic_position() + Vector3(0, 0, 1.3)
+				"entrance": tgt = world.entrance()[0]
+				"altar": tgt = world.ground_point(world.altar_position() + Vector2(0, 1.5))
+				_:
+					var v := parts[1].split(",")
+					tgt = world.ground_point(Vector2(float(v[0]), float(v[1])))
+			player.pilot_field = world.obstacles
+			player.pilot_crouch = parts.has("crouch")
+			player.pilot_sprint = parts.has("sprint")
+			player.pilot_hold = _pilot_should_hold if parts.has("careful") else Callable()
+			_pilot_goal = null
+			player._pilot_steer.reset()
+			player.pilot_target = tgt
+			if not player.pilot_arrived.is_connected(_on_pilot_arrived): player.pilot_arrived.connect(_on_pilot_arrived)
+		"stop": player.pilot_target = null
+		"tscale": day_night.speed = float(parts[1])
+
+## Careful autopilot (sneaking like a player would): hold still while a zombie within 9 m faces her.
+func _pilot_should_hold() -> bool:
+	for z in zombies:
+		var to: Vector3 = player.global_position - z.global_position; to.y = 0
+		var d := to.length()
+		if d > 7.5 or d < 0.01: continue
+		var facing := Vector3(sin(z.rotation.y), 0, cos(z.rotation.y))
+		if facing.dot(to / d) > 0.1: return true
+	return false
+
+## Careful autopilot: a zombie wandering within 4.5 m -> back away from it, then resume the goal.
+var _pilot_goal = null
+func _pilot_evade() -> void:
+	if not player.pilot_hold.is_valid() or player.pilot_target == null: return
+	if _pilot_goal != null: return
+	for z in zombies:
+		var to: Vector3 = player.global_position - z.global_position; to.y = 0
+		var d := to.length()
+		if d < 4.5 and d > 0.01:
+			_pilot_goal = player.pilot_target
+			var away: Vector3 = player.global_position + to / d * 9.0
+			if world.obstacles.is_blocked(Vector2(away.x, away.z), 0.5):
+				away = player.global_position + (to / d).rotated(Vector3.UP, PI * 0.5) * 9.0
+			player._pilot_steer.reset()
+			player.pilot_target = world.ground_point(Vector2(away.x, away.z))
+			return
+
+func _on_pilot_arrived() -> void:
+	if _pilot_goal != null:
+		player.pilot_target = _pilot_goal  # evaded: resume the goal
+		_pilot_goal = null
+		player._pilot_steer.reset()
+		return
+	event("arrived")
+
+func _publish_status(delta: float) -> void:
+	_status_t -= delta
+	if _status_t > 0.0 or not OS.has_feature("web"): return
+	_status_t = 0.25
+	var pp := player.global_position
+	var s := {"area": area_id, "phase": day_night.phase_name(), "relic": GameState.relic_held, "busy": busy, "won": won,
+		"x": snappedf(pp.x, 0.1), "z": snappedf(pp.z, 0.1), "hits": hits_taken, "deaths": GameState.deaths,
+		"pilot": player.pilot_target != null, "stalker": snappedf(stalker.distance_to_player(), 0.1) if stalker.active else -1.0,
+		"danger": snappedf(danger_level(), 0.01), "hidden": player_hidden()}
+	JavaScriptBridge.eval("window.__status = %s" % JSON.stringify(s))
 
 # ---- test scenes for browser checks (Step 0) ----
 var _trace_on := false

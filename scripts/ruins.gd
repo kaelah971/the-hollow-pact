@@ -44,6 +44,8 @@ func _ready() -> void:
 	_build_grass()
 	_build_bounds()
 	obstacles.build_nav(Vector2(-HALF, -HALF), Vector2(HALF, HALF), 0.45)
+	# the tower doorway (south side): keep a clear walkway from outside to the pedestal
+	obstacles.carve(TOWER_POS + Vector2(-0.9, 1.2), TOWER_POS + Vector2(0.9, 8.0))
 	print("[world] built in %d ms" % (Time.get_ticks_msec() - _t0))
 
 # ---------- area interface ----------
@@ -66,9 +68,10 @@ func relic_position() -> Vector3:
 func zombie_spawns() -> Array:
 	var out: Array = []
 	var rng := RandomNumberGenerator.new(); rng.seed = SEED + 3
+	# spread over the plaza but leave the southern approach (road -> doorway, +Z) open enough to sneak
 	for i in 7:
-		var a := TAU * i / 7.0 + rng.randf_range(-0.3, 0.3)
-		var r := rng.randf_range(10.0, 26.0)
+		var a := deg_to_rad(90.0 + 35.0 + (360.0 - 70.0) * (i + 0.5) / 7.0) + rng.randf_range(-0.15, 0.15)
+		var r := rng.randf_range(12.0, 24.0)
 		var p := TOWER_POS + Vector2(cos(a), sin(a)) * r
 		if obstacles.is_blocked(p, 0.8): p = TOWER_POS + Vector2(cos(a), sin(a)) * (r + 3.0)
 		out.append(p)

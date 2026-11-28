@@ -73,6 +73,7 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_layout)
 	_layout()
 	print("[map] open; screen positions: %s" % _screen_positions())
+	if game: game.event("map " + _screen_positions())
 
 func _layout() -> void:
 	var vs := get_viewport().get_visible_rect().size
@@ -255,6 +256,7 @@ func try_travel(k: String) -> bool:
 	_travel_t = 0.0
 	_hint.text = "Travelling to %s..." % PLACES[k]["label"]
 	print("[map] travel %s -> %s" % [current, k])
+	if game: game.event("travel " + k)
 	return true
 
 func _process(delta: float) -> void:

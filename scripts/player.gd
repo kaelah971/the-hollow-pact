@@ -39,6 +39,14 @@ var _since_jump := 9.0
 var _land_lock := 0.0
 var _jump_held := false
 var jump_count := 0
+var pilot_target = null          # test autopilot: Vector3 to walk to (null = off)
+var pilot_crouch := false
+var pilot_sprint := false
+var pilot_field: ObstacleField
+var pilot_hold: Callable          # careful mode: returns true while she should stay still (a monster is looking)
+var _pilot_steer := Steering.new()
+var _pilot_stuck := 0.0
+signal pilot_arrived
 var anim_override := ""          # cutscenes (intro, pickup) drive the animation directly
 var cam_height_override := -1.0  # cutscenes move the camera pivot (>= 0 overrides)
 
@@ -116,6 +124,23 @@ func _physics_process(delta: float) -> void:
 		if auto_input != Vector2.ZERO or auto_crouch or auto_jump:
 			input = auto_input; want_sprint = auto_sprint; want_crouch = auto_crouch
 			want_jump = auto_jump; auto_jump = false
+		if pilot_target != null and pilot_field != null:
+			var tgt: Vector3 = pilot_target
+			if Vector2(tgt.x - global_position.x, tgt.z - global_position.z).length() < 1.0:
+				pilot_target = null
+				pilot_arrived.emit()
+			else:
+				var hs := Vector2(velocity.x, velocity.z).length()
+				var holding: bool = pilot_hold.is_valid() and pilot_hold.call()
+				var d := _pilot_steer.direction(global_position, tgt, pilot_field, 0.35, delta, hs, 2.0)
+				if d.length() > 0.01: yaw = atan2(-d.x, -d.z)
+				input = Vector2.ZERO if holding else Vector2(0, -1)
+				want_sprint = pilot_sprint; want_crouch = pilot_crouch
+				# blocked by something low (a log, rubble): jump it
+				_pilot_stuck = _pilot_stuck + delta if (is_on_wall() and hs < 0.6) else 0.0
+				if _pilot_stuck > 0.35:
+					_pilot_stuck = 0.0
+					want_crouch = false; want_jump = true
 	input = input.limit_length(1.0)
 	var on_floor := is_on_floor()
 	_air_time = 0.0 if on_floor else _air_time + delta
