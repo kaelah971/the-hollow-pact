@@ -9,9 +9,10 @@ func _init() -> void:
 	for i in a.size() - 3:
 		var kv: PackedStringArray = a[3 + i].split("=")
 		sc.set_meta(kv[0], kv[1])
+	await process_frame
 	if sc.has_method("_shot_setup"): sc.call("_shot_setup")
 	for i in frames: await process_frame
 	var img := root.get_texture().get_image()
 	img.save_png(a[1])
-	print("saved ", a[1], " fps=", Engine.get_frames_per_second())
+	print("saved ", a[1], " fps=", Engine.get_frames_per_second(), " prims=", Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME), " draws=", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), " objs=", Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME))
 	quit()
