@@ -14,6 +14,11 @@ const REAL_LIGHTS := 0          # nearest lit lanterns that get a real OmniLight
 const LanternScript := preload("res://scripts/lantern.gd")
 const StalkerScript := preload("res://scripts/stalker.gd")
 const WorldMapScript := preload("res://scripts/world_map.gd")
+const ZombieScript := preload("res://scripts/zombie.gd")
+const HITS_TO_KNOCKDOWN := 2
+var zombies: Array = []
+var hits_taken := 0
+var _hit_heal_t := 0.0
 var world_map: CanvasLayer
 const ALTAR_REACH := 2.8
 const ALTAR_HINT_RANGE := 14.0
@@ -36,7 +41,8 @@ func _ready() -> void:
 	stalker.game = self; stalker.world = world; stalker.player = player; stalker.camera = player.camera
 	add_child(stalker)
 	stalker.caught.connect(_on_caught)
-	world.obstacles.anchors = [player, stalker]
+	_spawn_zombies()
+	world.obstacles.anchors = [player, stalker] + zombies
 	heartbeat = AudioStreamPlayer.new()
 	heartbeat.stream = _make_heartbeat()
 	add_child(heartbeat)
@@ -60,6 +66,32 @@ func _arrival_card() -> void:
 	tw.tween_property(hud.fade, "color:a", 0.0, 1.2)
 	tw.tween_interval(1.0)
 	tw.tween_property(hud.title, "modulate:a", 0.0, 1.0)
+
+func _spawn_zombies() -> void:
+	if not world.has_method("zombie_spawns"): return
+	var holder := Node3D.new(); holder.name = "Zombies"; add_child(holder)
+	for p in world.zombie_spawns():
+		var z: CharacterBody3D = ZombieScript.new()
+		z.game = self; z.world = world; z.player = player
+		z.position = world.ground_point(p) + Vector3(0, 0.1, 0)
+		z.rotation.y = randf() * TAU
+		holder.add_child(z)
+		z.hit_player.connect(_on_zombie_hit.bind(z))
+		zombies.append(z)
+	print("[game] zombies: %d" % zombies.size())
+
+## A zombie's blow landed: stagger + red flash; the second hit knocks her down.
+func _on_zombie_hit(z: Node3D) -> void:
+	if busy: return
+	hits_taken += 1
+	_hit_heal_t = 25.0
+	print("[game] zombie hit (%d/%d)" % [hits_taken, HITS_TO_KNOCKDOWN])
+	hud.flash_hit()
+	player.take_hit(z.global_position)
+	if hits_taken >= HITS_TO_KNOCKDOWN:
+		hits_taken = 0
+		await get_tree().create_timer(0.5).timeout
+		knock_down("THEY DRAGGED YOU DOWN")
 
 ## M: open the parchment world map (pauses the game).
 func open_map() -> void:
@@ -161,6 +193,9 @@ func _process(delta: float) -> void:
 	_update_danger(delta)
 	_update_altar()
 	hud.set_hidden(player_hidden())
+	if hits_taken > 0:
+		_hit_heal_t -= delta
+		if _hit_heal_t <= 0.0: hits_taken = 0
 	if _trace_on: _trace(delta)
 	_save_timer += delta
 	if _save_timer > 20.0: save_progress()
@@ -243,6 +278,7 @@ func player_hidden() -> bool:
 func monsters() -> Array:
 	var out: Array = []
 	if stalker and stalker.active: out.append(stalker)
+	out.append_array(zombies)
 	return out
 
 # ---------- danger feedback: vignette + heartbeat ----------
@@ -308,9 +344,10 @@ func knock_down(title: String) -> void:
 	player.controls_enabled = true
 	busy = false
 
-## Area hook after a respawn (zombies reset, etc.).
+## After a respawn the zombies shamble back to their posts.
 func _after_respawn() -> void:
-	pass
+	hits_taken = 0
+	for z in zombies: z.reset_home()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -379,9 +416,11 @@ func _trace(delta: float) -> void:
 		area_id, _peak_y, player.jump_count, trunk_d, _test_trunk.z, log_p, pp.y - world.height(pp.x, pp.z), player.crouched, player_hidden(),
 		stalker.state, stalker.detects, stalker.distance_to_player(), pp.x, pp.z, _trace_extra()])
 
-## Areas append their own fields to the trace line.
+## Extra trace fields: the first zombie's state/distance and hits taken.
 func _trace_extra() -> String:
-	return ""
+	if zombies.is_empty(): return ""
+	var z: Node3D = zombies[0]
+	return " z_state=%d z_detects=%s z_dist=%.1f hits=%d busy=%s" % [z.state, z.detects, z.distance_to_player(), hits_taken, busy]
 
 # ---- automated screenshot hooks (tools/shot.gd sets metas; web URL params in test builds) ----
 func _shot_setup() -> void:
@@ -434,6 +473,26 @@ func _shot_setup() -> void:
 		c.look_at(Vector3(float(o[3]), float(o[4]), float(o[5])))
 		c.far = 900.0; c.current = true
 	if has_meta("nofog"): $WorldEnvironment.environment.fog_enabled = false
+	if has_meta("zombie") and zombies.size() > 0:  # pose check: zombie 0 at d metres in front, walking in place
+		var d := float(get_meta("zombie"))
+		var f: Vector3 = -player.camera.global_transform.basis.z; f.y = 0; f = f.normalized()
+		var z: CharacterBody3D = zombies[0]
+		var zp: Vector3 = player.global_position + f * d
+		z.global_position = world.ground_point(Vector2(zp.x, zp.z))
+		z.rotation.y = atan2(-f.x, -f.z) + float(get_meta("zyaw", "0"))
+		z.set_physics_process(false)
+		z._sleeping = false; z.anim.active = true
+		z.anim.play("walk"); z.anim.speed_scale = 0.6
+		z.set_process(true)
+	if has_meta("zscene") and zombies.size() > 0:  # sneak test: zombie 0 alone on open road, player 8 m behind it
+		var tr: PackedVector2Array = world.road
+		var c: Vector2 = tr[int(tr.size() * 0.7)]
+		for o in zombies.slice(1): o.global_position = Vector3(90, 0, 90); o.set_physics_process(false); o.visible = false
+		var z: CharacterBody3D = zombies[0]
+		z.home = world.ground_point(c); z.reset_home(); z.rotation.y = 0.0
+		player.teleport(world.ground_point(c + Vector2(0, -8)) + Vector3(0, 0.2, 0))
+		player.yaw = -PI * 0.5; player.model.rotation.y = player.yaw + PI   # camera looks +X: D/A strafe along the road
+		player.yaw = PI * 0.75
 	if has_meta("map"): open_map()
 	if has_meta("travel"):
 		open_map()

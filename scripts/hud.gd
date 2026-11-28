@@ -99,6 +99,13 @@ func set_hint(text: String, visible_amount: float) -> void:
 	hint_label.text = text
 	hint_label.modulate.a = move_toward(hint_label.modulate.a, visible_amount, 0.05)
 
+## Brief red flash when she is struck.
+func flash_hit() -> void:
+	var r := ColorRect.new(); r.color = Color(0.6, 0.0, 0.0, 0.45)
+	r.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(r)
+	var tw := create_tween(); tw.tween_property(r, "color:a", 0.0, 0.45); tw.tween_callback(r.queue_free)
+
 func set_danger(amount: float, pulse: float) -> void:
 	_vig_mat.set_shader_parameter("intensity", amount)
 	_vig_mat.set_shader_parameter("pulse", pulse)

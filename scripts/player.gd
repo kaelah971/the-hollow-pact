@@ -43,7 +43,7 @@ var anim_override := ""          # cutscenes (intro, pickup) drive the animation
 
 func _ready() -> void:
 	collision_layer = Layers.PLAYER
-	collision_mask = Layers.WORLD | Layers.LOW
+	collision_mask = Layers.WORLD | Layers.LOW | Layers.MONSTER
 	floor_max_angle = deg_to_rad(40)
 	floor_snap_length = 0.35
 	var skel: Skeleton3D = model.find_child("GeneralSkeleton", true, false)
@@ -129,6 +129,9 @@ func _physics_process(delta: float) -> void:
 	# horizontal movement
 	var dir := Basis(Vector3.UP, yaw) * Vector3(input.x, 0, input.y)
 	var max_speed := CROUCH_SPEED if crouched else (RUN_SPEED if sprinting else WALK_SPEED)
+	if _stagger > 0.0:
+		_stagger -= delta
+		input = Vector2.ZERO
 	if _land_lock > 0.0: max_speed *= 0.5
 	var accel := ACCEL if on_floor else AIR_ACCEL
 	var hv := Vector3(velocity.x, 0, velocity.z).lerp(dir * max_speed * input.length(), clampf(accel * delta, 0.0, 1.0))
@@ -170,6 +173,17 @@ func _animate(speed: float) -> void:
 	elif speed < 0.3: _play("idle")
 	elif speed < (WALK_SPEED + RUN_SPEED) * 0.5: _play("walk", speed / WALK_SPEED * 0.95)
 	else: _play("sprint", speed / RUN_SPEED)
+
+var _stagger := 0.0
+
+## Struck by a monster: stagger back a step with the hit reaction.
+func take_hit(from: Vector3) -> void:
+	var away := global_position - from; away.y = 0
+	away = away.normalized() if away.length() > 0.01 else -global_transform.basis.z
+	velocity.x = away.x * 4.0; velocity.z = away.z * 4.0
+	_stagger = 0.45
+	play_override("hit", 1.4)
+	get_tree().create_timer(0.55).timeout.connect(func(): if anim_override == "hit": clear_override())
 
 func teleport(pos: Vector3) -> void:
 	global_position = pos
