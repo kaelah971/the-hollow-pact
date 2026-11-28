@@ -46,7 +46,7 @@ await sleep(3500); await shot("4_ruins");
 const f = await fps(); check("fps in the ruins after travel", f.avg >= 55, JSON.stringify(f));
 // reload with no params: the save must bring her back to the Ruins
 logs = [];
-await send("Page.navigate", { url: base });
+await send("Page.navigate", { url: base + "?autostart=1" });
 const loaded = await waitLog(/\[save\] loaded: area=ruins/, 30000);
 check("reload restores the Ruins from the save", !!loaded, loaded || "");
 check("ruins scene after reload", !!(await waitLog(/\[game\] ruins lanterns/, 30000)));

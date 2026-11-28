@@ -60,6 +60,7 @@ func _ready() -> void:
 	day_night.phase_changed.connect(_on_phase_changed)
 	_on_phase_changed(day_night.phase, day_night.phase_name())
 	if GameState.arrival == "travel": _arrival_card()
+	elif not GameState.intro_done and area_id == "forest": play_intro()
 	if test_hooks_enabled(): _apply_url_params()
 
 func _arrival_card() -> void:
@@ -186,7 +187,7 @@ func _relic_burst(at: Vector3) -> void:
 func _update_objective() -> void:
 	var text := ""
 	var target = null
-	if won:
+	if won or busy:
 		text = ""
 	elif not GameState.relic_held:
 		text = "Find the relic in the Ruins."
@@ -215,6 +216,55 @@ func _on_zombie_hit(z: Node3D) -> void:
 		hits_taken = 0
 		await get_tree().create_timer(0.5).timeout
 		knock_down("THEY DRAGGED YOU DOWN")
+
+## New game: black screen, a line of text, then she wakes on the forest floor and stands as the camera rises.
+func play_intro() -> void:
+	busy = true
+	print("[game] intro")
+	player.controls_enabled = false
+	player.auto_input = Vector2.ZERO
+	hud.fade.color = Color(0, 0, 0, 1)
+	hud.title.modulate.a = 0.0
+	hud.subtitle.modulate.a = 0.0
+	# she lies on the forest floor: the fall clip held on its last frame
+	player.play_override("death", 1.0)
+	player.anim.seek(player.anim.current_animation_length, true)
+	player.anim.pause()
+	player.cam_height_override = 0.45
+	player.spring.spring_length = 1.6
+	player.pitch = -1.05
+	player.yaw = player.model.rotation.y + PI * 0.85
+	await get_tree().create_timer(1.5).timeout
+	print("[intro] text")
+	hud.subtitle.text = "You don't remember how you got here."
+	var tw := create_tween()
+	tw.tween_property(hud.subtitle, "modulate:a", 1.0, 1.2)
+	tw.tween_interval(2.4)
+	tw.tween_property(hud.subtitle, "modulate:a", 0.0, 1.0)
+	await tw.finished
+	# fade in on her lying there, then she stands while the camera rises behind her
+	var fade_in := create_tween()
+	fade_in.tween_property(hud.fade, "color:a", 0.0, 2.2)
+	await get_tree().create_timer(1.4).timeout
+	print("[intro] stand")
+	player.anim.play_backwards("death")
+	var stand_time: float = player.anim.current_animation_length
+	var cam := create_tween().set_parallel(true).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	cam.tween_property(player, "cam_height_override", player.CAM_STAND, stand_time + 0.6)
+	cam.tween_property(player.spring, "spring_length", 2.5, stand_time + 0.6)
+	cam.tween_property(player, "pitch", -0.15, stand_time + 0.6)
+	cam.tween_property(player, "yaw", player.model.rotation.y + PI, stand_time + 0.6)
+	await get_tree().create_timer(stand_time).timeout
+	player.clear_override()
+	await cam.finished
+	player.cam_height_override = -1.0
+	GameState.intro_done = true
+	print("[intro] done")
+	if test_hooks_enabled() and OS.has_feature("web"): JavaScriptBridge.eval("window.__intro_done = true")
+	save_progress()
+	hud.show_banner("Find the relic in the Ruins.", 3.5)
+	player.controls_enabled = true
+	busy = false
 
 ## M: open the parchment world map (pauses the game).
 func open_map() -> void:
@@ -702,6 +752,7 @@ func _shot_setup() -> void:
 	if has_meta("held"):
 		GameState.relic_held = true
 		if carried_relic == null: _attach_relic_to_back()
+	if has_meta("intro"): play_intro()
 	if has_meta("map"): open_map()
 	if has_meta("travel"):
 		open_map()

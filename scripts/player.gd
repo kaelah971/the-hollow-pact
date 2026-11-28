@@ -40,6 +40,7 @@ var _land_lock := 0.0
 var _jump_held := false
 var jump_count := 0
 var anim_override := ""          # cutscenes (intro, pickup) drive the animation directly
+var cam_height_override := -1.0  # cutscenes move the camera pivot (>= 0 overrides)
 
 func _ready() -> void:
 	collision_layer = Layers.PLAYER
@@ -125,7 +126,8 @@ func _physics_process(delta: float) -> void:
 	sprinting = want_sprint and not crouched and input.length() > 0.1
 	# camera
 	cam_pivot.rotation = Vector3(pitch, yaw, 0)
-	cam_pivot.position.y = lerpf(cam_pivot.position.y, CAM_CROUCH if crouched else CAM_STAND, clampf(8.0 * delta, 0.0, 1.0))
+	if cam_height_override >= 0.0: cam_pivot.position.y = cam_height_override
+	else: cam_pivot.position.y = lerpf(cam_pivot.position.y, CAM_CROUCH if crouched else CAM_STAND, clampf(8.0 * delta, 0.0, 1.0))
 	# horizontal movement
 	var dir := Basis(Vector3.UP, yaw) * Vector3(input.x, 0, input.y)
 	var max_speed := CROUCH_SPEED if crouched else (RUN_SPEED if sprinting else WALK_SPEED)

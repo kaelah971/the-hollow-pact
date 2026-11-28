@@ -9,7 +9,7 @@ func _wait(s: float) -> void:
 	await create_timer(s, true, false, true).timeout
 
 func _init() -> void:
-	GameState.clear(); GameState.reset()
+	GameState.clear(); GameState.reset(); GameState.intro_done = true
 	change_scene_to_file("res://scenes/main.tscn")
 	await _wait(1.5)
 	var g: Node = current_scene

@@ -26,6 +26,7 @@ var _road_mask := {}                  # Vector2i(1 m) -> distance to road (<= 8)
 var _house_plan: Array = []           # [Vector2 pos, yaw, scale]
 
 func _ready() -> void:
+	var _t0 := Time.get_ticks_msec()
 	noise.seed = SEED
 	noise.frequency = 0.02
 	noise.fractal_octaves = 3
@@ -43,6 +44,7 @@ func _ready() -> void:
 	_build_grass()
 	_build_bounds()
 	obstacles.build_nav(Vector2(-HALF, -HALF), Vector2(HALF, HALF), 0.45)
+	print("[world] built in %d ms" % (Time.get_ticks_msec() - _t0))
 
 # ---------- area interface ----------
 func entrance() -> Array:
@@ -151,8 +153,13 @@ func _place_model(path: String, p: Vector2, yaw: float, scale_f: float, layer :=
 	root.transform = Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * scale_f), Vector3(p.x, y, p.y))
 	add_child(root)
 	var xf: Transform3D = root.global_transform * mi.transform
-	obstacles._add_shape(mi.mesh.create_trimesh_shape(), xf, layer)
-	_footprint(mi.mesh, xf, aabb.position.y)
+	if not _shape_cache.has(path):
+		_shape_cache[path] = mi.mesh.create_trimesh_shape()
+		_foot_cache[path] = _footprint_local(mi.mesh, aabb.position.y, scale_f)
+	obstacles._add_shape(_shape_cache[path], xf, layer)   # one shared concave shape per model (uniform scale)
+	for lp in _foot_cache[path]:
+		var w: Vector3 = xf * Vector3(lp.x, 0.0, lp.y)
+		obstacles._add_circle(w.x, w.z, 0.45)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	return root
 
@@ -171,21 +178,29 @@ func _stone_material(key: String, src: Material) -> Material:
 	return m
 
 ## Marks steering circles wherever the mesh has surface between 0.2 and 1.8 m above its base.
-func _footprint(mesh: Mesh, xf: Transform3D, base_local_y: float) -> void:
+var _shape_cache := {}   # model path -> ConcavePolygonShape3D (built once)
+var _foot_cache := {}    # model path -> PackedVector2Array of footprint cell centres in mesh-local x/z
+
+## Mesh-local footprint: cell centres (0.7 m at the reference scale) where the mesh has surface 0.25-1.8 m above
+## its base. Computed once per model, then transformed per instance.
+func _footprint_local(mesh: Mesh, base_local_y: float, ref_scale: float) -> PackedVector2Array:
 	var arr := mesh.surface_get_arrays(0)
 	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 	var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
-	var base := (xf * Vector3(0, base_local_y, 0)).y
+	var cell := 0.7 / ref_scale
+	var lo := base_local_y + 0.25 / ref_scale
+	var hi := base_local_y + 1.8 / ref_scale
 	var cells := {}
+	var ws := [Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0.34, 0.33, 0.33), Vector3(0.5, 0.5, 0), Vector3(0, 0.5, 0.5), Vector3(0.5, 0, 0.5)]
 	for t in range(0, idx.size(), 3):
-		var a := xf * v[idx[t]]; var b := xf * v[idx[t + 1]]; var c := xf * v[idx[t + 2]]
-		for w in [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [0.34, 0.33, 0.33], [0.5, 0.5, 0.0], [0.0, 0.5, 0.5], [0.5, 0.0, 0.5]]:
-			var q: Vector3 = a * w[0] + b * w[1] + c * w[2]
-			var hy := q.y - base
-			if hy < 0.25 or hy > 1.8: continue
-			cells[Vector2i(int(floor(q.x / 0.7)), int(floor(q.z / 0.7)))] = true
-	for k in cells:
-		obstacles._add_circle((k.x + 0.5) * 0.7, (k.y + 0.5) * 0.7, 0.45)
+		var a := v[idx[t]]; var b := v[idx[t + 1]]; var c := v[idx[t + 2]]
+		for w: Vector3 in ws:
+			var q: Vector3 = a * w.x + b * w.y + c * w.z
+			if q.y < lo or q.y > hi: continue
+			cells[Vector2i(int(floor(q.x / cell)), int(floor(q.z / cell)))] = true
+	var out := PackedVector2Array()
+	for k in cells: out.append(Vector2((k.x + 0.5) * cell, (k.y + 0.5) * cell))
+	return out
 
 func _build_tower() -> void:
 	# doorway faces south, toward the road

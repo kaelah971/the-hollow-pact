@@ -31,7 +31,7 @@ await sleep(950); await shot("2_burst");
 await sleep(900); await shot("3_banner");
 await sleep(6000); await shot("4_on_her_back");
 const f = await fps(); check("fps in the tower at night", f.avg >= 55, JSON.stringify(f));
-logs = []; await send("Page.navigate", { url: base });
+logs = []; await send("Page.navigate", { url: base + "?autostart=1" });
 check("reload keeps the relic (saved)", await waitLog(/\[save\] loaded: area=ruins .* relic=true/, 30000));
 console.log(JSON.stringify({ pass: res.filter(r => r.ok).length, fail: res.filter(r => !r.ok).length }));
 ws.close(); proc.kill(); process.exit(0);

@@ -11,24 +11,25 @@ const AREAS := {
 }
 
 static var area := "forest"
-static var time := 120.0                 # seconds into the 12-minute cycle (start of Morning)
+static var time := 30.0                  # seconds into the 12-minute cycle (a new game wakes at dawn)
 static var relic_held := false
 static var intro_done := false
 static var deaths := 0
 static var won := false
 static var unlocked: Array = ["forest", "ruins"]
 static var respawn := {"forest": -1, "ruins": -1}   # lantern index per area, -1 = area entrance
-static var arrival := ""                 # how we entered the current scene: "load", "travel", "new"
+static var arrival := ""
+static var saving_disabled := false     # test hook                 # how we entered the current scene: "load", "travel", "new"
 
 static func reset() -> void:
-	area = "forest"; time = 120.0; relic_held = false; intro_done = false; deaths = 0; won = false
+	area = "forest"; time = 30.0; relic_held = false; intro_done = false; deaths = 0; won = false
 	unlocked = ["forest", "ruins"]; respawn = {"forest": -1, "ruins": -1}
 
 static func has_save() -> bool:
 	return FileAccess.file_exists(SAVE_PATH)
 
 static func save() -> void:
-	if won: return
+	if won or saving_disabled: return
 	var data := {"version": SAVE_VERSION, "area": area, "time": time, "relic": relic_held, "intro_done": intro_done,
 		"deaths": deaths, "unlocked": unlocked, "respawn": respawn, "saved_at": Time.get_unix_time_from_system()}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)

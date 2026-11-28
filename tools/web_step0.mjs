@@ -25,7 +25,7 @@ const trace = () => {
   const o = {}; for (const kv of l.slice(8).split(" ")) { const [k, v] = kv.split("="); o[k] = isNaN(+v) ? v : +v; } return o;
 };
 const load = async q => {
-  logs = []; await send("Page.navigate", { url: base + "?" + q });
+  logs = []; await send("Page.navigate", { url: base + "?autostart=1&" + q });
   for (let i = 0; i < 300 && !trace(); i++) await sleep(100);
   await sleep(800);
   for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: 640, y: 400, button: "left", clickCount: 1 });

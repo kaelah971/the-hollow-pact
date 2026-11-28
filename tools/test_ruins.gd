@@ -9,7 +9,7 @@ func _wait(s: float) -> void:
 
 func _init() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save.json"))
-	GameState.reset()
+	GameState.reset(); GameState.intro_done = true
 	var g: Node = (load("res://scenes/ruins.tscn") as PackedScene).instantiate()
 	root.add_child(g)
 	await process_frame

@@ -32,7 +32,7 @@ func _isolate(z: CharacterBody3D, at: Vector3, facing: float) -> void:
 	z.rotation.y = facing
 
 func _init() -> void:
-	GameState.clear(); GameState.reset()
+	GameState.clear(); GameState.reset(); GameState.intro_done = true
 	g = (load("res://scenes/ruins.tscn") as PackedScene).instantiate()
 	root.add_child(g)
 	await process_frame

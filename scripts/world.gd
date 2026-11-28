@@ -29,6 +29,7 @@ var obstacles: ObstacleField
 var trail_logs: Array = []               # [Vector2 centre, yaw] of the logs lying across the trail
 
 func _ready() -> void:
+	var _t0 := Time.get_ticks_msec()
 	noise.seed = SEED
 	noise.frequency = 0.012
 	noise.fractal_octaves = 3
@@ -40,6 +41,7 @@ func _ready() -> void:
 	_build_debris()
 	_build_props()
 	obstacles.build_nav(Vector2(-HALF, -HALF), Vector2(HALF, HALF), 0.45)
+	print("[world] built in %d ms" % (Time.get_ticks_msec() - _t0))
 	_build_walls()
 
 # ---------- area interface (used by game.gd) ----------
