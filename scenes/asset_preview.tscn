@@ -1,0 +1,35 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scenes/asset_preview.gd" id="1"]
+
+[sub_resource type="PlaneMesh" id="pm"]
+size = Vector2(200, 200)
+[sub_resource type="StandardMaterial3D" id="gm"]
+albedo_color = Color(0.1, 0.11, 0.08, 1)
+[sub_resource type="Environment" id="env"]
+background_mode = 1
+background_color = Color(0.35, 0.37, 0.42, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.45, 0.45, 0.5, 1)
+fog_enabled = true
+fog_light_color = Color(0.35, 0.37, 0.42, 1)
+fog_density = 0.004
+
+[node name="AssetPreview" type="Node3D"]
+script = ExtResource("1")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("env")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866, -0.354, 0.354, 0, 0.707, 0.707, -0.5, -0.612, 0.612, 0, 10, 0)
+light_energy = 1.2
+shadow_enabled = true
+
+[node name="Ground" type="MeshInstance3D" parent="."]
+mesh = SubResource("pm")
+surface_material_override/0 = SubResource("gm")
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(0.94, 0, -0.34, 0.06, 0.985, 0.17, 0.335, -0.17, 0.926, 1.5, 3.2, 12)
+fov = 70.0
