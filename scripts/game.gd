@@ -701,7 +701,7 @@ func danger_level() -> float:
 	if survival:
 		for a in survival.animals:
 			var r: float = a.danger_range()
-			if r > 0.0: best = maxf(best, clampf(1.0 - (a.distance_to_player() - 2.0) / r, 0.0, 1.0) * 0.7)
+			if r > 0.0: best = maxf(best, clampf(1.0 - (a.distance_to_player() - 2.0) / r, 0.0, 1.0) * 0.45)
 	return best
 
 func _update_danger(delta: float) -> void:
@@ -1025,6 +1025,7 @@ func _shot_setup() -> void:
 			var p := kv.split(":")
 			survival.test_cmd(["give", p[0], p[1] if p.size() > 1 else "1"])
 	if has_meta("herd"): survival.test_cmd(["herd", get_meta("herd")])
+	if has_meta("carry"): survival.test_cmd(["carrynow"])
 	if has_meta("pack"): survival.test_cmd(["pack", get_meta("pack")])
 	if has_meta("travel"):
 		open_map()

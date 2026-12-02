@@ -28,7 +28,7 @@ python tools/serve.py 8061 web_test  # test    -> http://127.0.0.1:8061/index.ht
 Headless (Godot, no window):
 
 ```sh
-for t in test_step0 test_gameplay test_save test_ruins test_travel test_zombies test_relic test_intro test_pilot; do
+for t in test_step0 test_gameplay test_save test_ruins test_travel test_zombies test_relic test_intro test_pilot test_survival; do
   "$G" --headless --path . -s tools/$t.gd
 done
 ```
@@ -44,6 +44,7 @@ done
 | test_relic | prompt, E pickup, banner, carried, zombies stir, saved, objective + marker to the altar |
 | test_intro | new game intro sequence, first objective, not replayed |
 | test_pilot | test autopilot: forest trail to the altar, sneaking to the relic |
+| test_survival | backpack + stacking, forage pickup, pigs/hyenas spawn, sneak kill, carry, campfire build/butcher/light/cook/eat, add wood, sit + heal + faster time, hunger, hyena pack at night + pack breaks, save/reload (inventory, health, fire) |
 
 Browser (Chrome over CDP, real key/mouse input, Web (test) build on 8061):
 
@@ -55,6 +56,7 @@ node tools/web_relic.mjs      http://127.0.0.1:8061/index.html screenshots/s4   
 node tools/web_ending.mjs     http://127.0.0.1:8061/index.html screenshots/s5_web
 node tools/web_intro.mjs      http://127.0.0.1:8061/index.html screenshots/s6
 node tools/web_playthrough.mjs http://127.0.0.1:8061/index.html screenshots/s7  # the whole chapter
+node tools/web_survival.mjs   http://127.0.0.1:8061/index.html screenshots/a/a  # Phase A: gather, hunt, carry, fire, cook, eat, sit, hyenas, save
 node tools/browser_check.mjs  "http://127.0.0.1:8061/index.html?area=ruins&fresh=1&phase=4" out.png 16   # quick fps
 ```
 
@@ -68,3 +70,13 @@ URL parameters (test builds): `area=forest|ruins`, `fresh=1`, `autostart=1`, `ph
 
 WASD move, mouse look (click to capture), Shift sprint, Ctrl/C crouch, Space jump, E use, M map, R restart after the
 ending, Esc release the mouse. (T skips a day phase in test builds only.)
+
+## Survival assets and test switches
+
+- Animals: Meshy text-to-3D (meshy-6-lite preview + refine), sources in `assets/animals/src/` (ignored by Godot,
+  not exported). `tools/bake_animals.gd` bakes them to `assets/animals/*_mesh.res` + 512 px albedo PNGs.
+  They are not rigged (Meshy auto-rigging is humanoid-only): legs swing in a vertex shader (`animal.gd`).
+- Extra player clips (slash, sit_enter/idle/exit, kneel) come from the Quaternius pack via `tools/extract_clips.gd`.
+- URL params (test build): `give=stick:3,raw_meat:1`, `herd=12`, `pack=14`, `carry=1`;
+  `perf=nosurv|noanimals|noforage` for fps A/B. `window.__cmd("surv <cmd>")`: give, herd, pack, behind, tobody,
+  tofire, toforage, away, stats, face, carrynow.

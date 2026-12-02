@@ -438,7 +438,7 @@ func _place_carried() -> void:
 	var mb: Basis = player.model.global_transform.basis
 	var back := -mb.z.normalized()
 	var s: float = float(carrying.def["scale"]) / 0.62
-	carrying.global_position = player.global_position + Vector3(0, (1.05 if not player.crouched else 0.7) - 0.05 * s, 0) + back * (0.22 + 0.06 * s)
+	carrying.global_position = player.global_position + Vector3(0, (1.3 if not player.crouched else 0.9) - 0.08 * s, 0) + back * (0.16 + 0.06 * s)
 	carrying.global_transform.basis = mb.orthonormalized() * Basis(Vector3.UP, PI * 0.5)
 
 func _drop_carried() -> void:
@@ -844,6 +844,16 @@ func test_cmd(parts: Array) -> void:
 					if not world.obstacles.is_blocked(Vector2(p.x, p.z), 1.5):
 						player.teleport(world.ground_point(Vector2(p.x, p.z)) + Vector3(0, 0.2, 0))
 						break
+		"carrynow":   # a pig killed and on her back at once (screenshot checks)
+			test_cmd(["herd", "3"])
+			for a in animals:
+				if a.kind == "pig" and not a.is_dead():
+					a.take_damage(9, player.global_position)
+					carrying = a; a.carried = true; a.set_physics_process(false)
+					(a.get_node("Shape") as CollisionShape3D).disabled = true
+					a.model.rotation.z = PI * 0.5
+					_update_knife()
+					break
 		"stats":
 			GameState.health = float(parts[1]); GameState.hunger = float(parts[2])
 		"face":    # turn the camera to look at the nearest live animal of a kind
