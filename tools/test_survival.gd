@@ -117,7 +117,7 @@ func _init() -> void:
 	var hy: Node = sv.animals.filter(func(a): return a.kind == "hyena" and not a.is_dead() and a.state != a.FLEE)[0]
 	hy.take_damage(3, g.player.global_position)
 	await _wait(0.3)
-	_check("pack flees when one dies", sv.animals.filter(func(a): return a.kind == "hyena" and not a.is_dead() and a.group_id == hy.group_id and a.state == a.FLEE).size() >= 1)
+	_check("pack breaks when one dies", sv.animals.filter(func(a): return a.kind == "hyena" and not a.is_dead() and a.group_id == hy.group_id and a.state == a.FLEE).size() >= 1)
 	# --- hyenas keep out of fire light
 	# --- save + reload
 	Inventory.add("stick", 2)

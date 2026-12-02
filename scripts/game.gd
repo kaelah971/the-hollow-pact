@@ -971,6 +971,13 @@ func _shot_setup() -> void:
 		if "nostalker" in f: stalker.visible = false
 		if "noai" in f: stalker.set_physics_process(false)
 		if "novig" in f: hud.vignette.visible = false
+		if "nosurv" in f:
+			survival.process_mode = Node.PROCESS_MODE_DISABLED; survival.visible = false
+		if "noanimals" in f:
+			for a in survival.animals: a.process_mode = Node.PROCESS_MODE_DISABLED; a.visible = false
+		if "noforage" in f:
+			for c in survival.get_children():
+				if c is MultiMeshInstance3D: c.visible = false
 		if "nofill" in f: day_night.night_light.visible = false; day_night.night_light = null
 	if has_meta("altar") and world.has_method("altar_position"):  # stand d metres south of the altar, facing it
 		var d := float(get_meta("altar"))

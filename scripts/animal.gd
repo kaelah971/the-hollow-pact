@@ -40,6 +40,7 @@ void vertex() {
 }
 void fragment() {
 	vec3 c = texture(albedo_tex, UV).rgb;
+	c = mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 0.6) * 0.72;   // Meshy colours are loud for this grey forest
 	c = mix(c, vec3(0.9, 0.12, 0.08), hit * 0.6);
 	ALBEDO = c * (1.0 - dead * 0.35);
 	ROUGHNESS = 0.95;
@@ -75,6 +76,7 @@ var _circle_a := randf() * TAU
 var _bob_t := 0.0
 var _knock := Vector3.ZERO
 var _dead_t := 0.0
+var _recover := 0.0
 
 static var _shader: Shader
 static var _scenes := {}
@@ -146,10 +148,12 @@ func take_damage(dmg: int, from: Vector3) -> void:
 	else:
 		state = RETREAT
 		_timer = 1.6
+		_recover = 0.0
 		_retreat_target()
 		if hp <= 1:
 			_flee_from(from, 25.0)
 		alarmed.emit()
+		survival.pack_hurt(group_id, from)
 
 func _die() -> void:
 	state = DEAD
@@ -279,7 +283,7 @@ func _state_speed() -> float:
 		FLEE: return def["run"] if _timer > 2.0 else def["run"] * 0.65
 		CIRCLE: return 3.0
 		DART: return def["run"]
-		RETREAT: return 4.0
+		RETREAT: return 0.0 if _recover > 0.0 else 4.0
 	return 0.0
 
 func _arrived(r := 1.0) -> bool:
@@ -358,7 +362,11 @@ func _think_hyena(dt: float, dist: float) -> void:
 				state = RETREAT; _timer = 1.2; _retreat_target()
 		RETREAT:
 			_timer -= dt
-			if _timer <= 0.0 or _arrived(1.2):
+			if _recover > 0.0:
+				_recover -= dt
+				_target = global_position
+				if _recover <= 0.0: _retreat_target()
+			elif _timer <= 0.0 or _arrived(1.2):
 				state = CIRCLE
 		FLEE:
 			_timer -= dt
@@ -368,9 +376,11 @@ func _think_hyena(dt: float, dist: float) -> void:
 				_target = home
 				hp = maxi(hp, 2)
 
+## Bite, then a moment standing at her side (her chance to strike back), then back off to the circle.
 func _bite() -> void:
 	state = RETREAT
-	_timer = 1.4
-	_retreat_target()
+	_timer = 2.2
+	_recover = 0.75
+	_target = global_position
 	_attack_cd = randf_range(3.5, 6.0) * (1.0 if _night() else 1.6)
 	bite.emit(12.0 if _night() else 8.0)

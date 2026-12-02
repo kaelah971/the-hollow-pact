@@ -17,6 +17,7 @@ const ANIMAL_RESPAWN := 200.0
 const HUNGER_DRAIN := 100.0 / 840.0   # full -> empty in ~14 minutes
 const CARRY_SPEED := 0.62
 const SLASH_RANGE := 2.1
+const FIRE_REAL_LIGHT := false    # an omni light costs a pass per lit object on the web: glow pool + warm fill instead
 
 var game: Node
 var world: Node3D
@@ -271,12 +272,25 @@ func _on_animal_died(a: Node3D) -> void:
 	hud.popup("The %s is dead" % a.display_name(), Color(0.95, 0.85, 0.6))
 	groups[a.group_id]["respawn"] = ANIMAL_RESPAWN
 	if a.kind == "hyena":
-		# losing one breaks the pack: the rest run
-		for o in animals:
-			if o != a and o.group_id == a.group_id and not o.is_dead():
-				o._flee_from(player.global_position, 40.0)
+		_break_pack(a.group_id, player.global_position)   # losing one breaks the pack
 	else:
 		_on_alarmed(a)
+
+var _pack_hits := {}
+## Pack morale: three knife wounds (or a death) and the whole pack breaks and runs.
+func pack_hurt(gi: int, from: Vector3) -> void:
+	_pack_hits[gi] = int(_pack_hits.get(gi, 0)) + 1
+	if _pack_hits[gi] >= 3: _break_pack(gi, from)
+
+func _break_pack(gi: int, from: Vector3) -> void:
+	_pack_hits[gi] = 0
+	var any := false
+	for o in animals:
+		if o.group_id == gi and not o.is_dead() and o.state != o.FLEE:
+			o._flee_from(from, 40.0); any = true
+	if any:
+		hud.popup("The pack breaks and runs", Color(0.95, 0.85, 0.6))
+		game.event("pack breaks")
 
 ## Only one hyena of a pack darts at a time.
 func pack_can_dart(gi: int) -> bool:
@@ -572,7 +586,7 @@ func _update_fire_lights() -> void:
 	for c in fires:
 		var d := Vector2(pp.x - c.global_position.x, pp.z - c.global_position.z).length()
 		if c.level > 0.02 and d < bd: bd = d; best = c
-	for c in fires: c.set_real_light(c == best)
+	for c in fires: c.set_real_light(FIRE_REAL_LIGHT and c == best)
 
 # =====================================================================================================  eat + rest
 func eat(id: String) -> void:
@@ -723,8 +737,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_X:
 				toggle_sit()
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-			slash()
+		slash()   # UI (backpack, map) consumes its own clicks before they get here
 
 # =====================================================================================================  warm-up + tests
 ## Loading screen: draw an animal of each kind, a burning fire with steam and the forage in front, then undo.
@@ -741,7 +754,7 @@ func warm_begin(at: Vector3) -> Callable:
 	var c: Node3D = CampfireScript.new()
 	add_child(c)
 	c.global_position = at + Vector3(0, 0, 1.5)
-	c.lit = true; c.fuel = 100.0; c.level = 1.0; c.real_light = true
+	c.lit = true; c.fuel = 100.0; c.level = 1.0; c.real_light = FIRE_REAL_LIGHT
 	c.start_cooking()
 	c.ignite()
 	made.append(c)
@@ -821,6 +834,16 @@ func test_cmd(parts: Array) -> void:
 				player.teleport(world.ground_point(Vector2(p.x, p.z)) + Vector3(0, 0.2, 0))
 				player.yaw = atan2(-to.x, -to.z); player.model.rotation.y = player.yaw + PI
 				player.pitch = -0.45
+		"away":   # step d metres away from the nearest fire
+			var c := nearest_fire(400.0)
+			var d := float(parts[1]) if parts.size() > 1 else 30.0
+			if c:
+				for k in 12:
+					var a := TAU * k / 12.0
+					var p: Vector3 = c.global_position + Vector3(cos(a), 0, sin(a)) * d
+					if not world.obstacles.is_blocked(Vector2(p.x, p.z), 1.5):
+						player.teleport(world.ground_point(Vector2(p.x, p.z)) + Vector3(0, 0.2, 0))
+						break
 		"stats":
 			GameState.health = float(parts[1]); GameState.hunger = float(parts[2])
 		"face":    # turn the camera to look at the nearest live animal of a kind
