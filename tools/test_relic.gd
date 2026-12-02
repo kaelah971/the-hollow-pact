@@ -14,8 +14,10 @@ func _init() -> void:
 	await _wait(1.0)
 	var g: Node = current_scene
 	g.day_night.set_phase(2)
+	await process_frame
+	await process_frame
 	_check("relic on its pedestal in the tower", g.relic != null and Vector2(g.relic.global_position.x, g.relic.global_position.z).distance_to(g.world.TOWER_POS) < 1.5)
-	_check("objective: find the relic", g.hud.objective.text.contains("Find the relic"))
+	_check("objective: find the relic", g.hud.objective.text.contains("Find the relic"), "%s busy=%s won=%s" % [g.hud.objective.text, g.busy, g.won])
 	_check("marker points at the relic", g.hud.marker.visible)
 	g.take_relic()
 	_check("E does nothing from afar", not GameState.relic_held)

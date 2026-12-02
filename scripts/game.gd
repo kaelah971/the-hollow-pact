@@ -19,6 +19,8 @@ const HITS_TO_KNOCKDOWN := 2
 var zombies: Array = []
 var hits_taken := 0
 const RelicScript := preload("res://scripts/relic.gd")
+const SurvivalScript := preload("res://scripts/survival.gd")
+var survival: Node3D
 const RELIC_REACH := 1.9
 var relic: Node3D               # on the pedestal (Ruins) until taken
 var carried_relic: Node3D       # on her back once held
@@ -56,7 +58,11 @@ func _ready() -> void:
 	stalker.caught.connect(_on_caught)
 	_spawn_zombies()
 	_setup_relic()
-	world.obstacles.anchors = [player, stalker] + zombies
+	survival = SurvivalScript.new()
+	survival.name = "Survival"
+	survival.game = self; survival.world = world; survival.player = player; survival.hud = hud
+	add_child(survival)
+	world.obstacles.anchors = [player, stalker] + zombies   # animals sleep beyond 45 m, inside the player's 40 m + chunk radius
 	heartbeat = AudioStreamPlayer.new()
 	heartbeat.stream = _make_heartbeat()
 	add_child(heartbeat)
@@ -97,7 +103,7 @@ func activate() -> void:
 func _warmup() -> void:
 	warming = true
 	busy = true
-	var frozen: Array = [world, player, stalker, day_night]
+	var frozen: Array = [world, player, stalker, day_night, survival]
 	frozen.append_array(zombies)
 	var modes := {}
 	for n in frozen:
@@ -159,6 +165,8 @@ func _warmup() -> void:
 		for i in range(before, get_child_count()): made.append(get_child(i))
 		for n in made: n.reparent(rig)
 	, func(): rig.queue_free()])
+	var surv_undo := [Callable()]
+	steps.append([func(): surv_undo[0] = survival.warm_begin(front.call(3.5)), func(): if surv_undo[0].is_valid(): surv_undo[0].call()])
 	var sun: DirectionalLight3D = $Sun
 	var shadow_was: bool = sun.shadow_enabled
 	steps.append([func(): sun.shadow_enabled = not shadow_was, func(): sun.shadow_enabled = shadow_was])
@@ -261,7 +269,7 @@ func _relic_distance() -> float:
 
 func _update_relic_prompt() -> void:
 	var near := relic != null and not _pickup_busy and not busy and _relic_distance() < RELIC_REACH
-	hud.set_prompt("E   Take the relic" if near else "")
+	hud.set_prompt("E   Take the relic" if near else (survival.prompt_text if survival and not busy else ""))
 
 ## E near the pedestal: she reaches out, the relic flies to her hand in a burst of light, then rides on her back.
 func take_relic() -> void:
@@ -351,6 +359,8 @@ func _on_zombie_hit(z: Node3D) -> void:
 	print("[game] zombie hit (%d/%d)" % [hits_taken, HITS_TO_KNOCKDOWN])
 	hud.flash_hit()
 	player.take_hit(z.global_position)
+	survival.damage(20.0)
+	if busy: return
 	if hits_taken >= HITS_TO_KNOCKDOWN:
 		hits_taken = 0
 		await get_tree().create_timer(0.5).timeout
@@ -463,7 +473,7 @@ func _on_phase_changed(i: int, _n: String) -> void:
 func is_in_safe_zone(p: Vector3) -> bool:
 	for l in lanterns:
 		if l.is_safe(p): return true
-	return false
+	return survival != null and survival.is_safe(p)
 
 func respawn_point() -> Vector3:
 	var idx: int = GameState.respawn.get(area_id, -1)
@@ -497,6 +507,7 @@ func _update_lanterns() -> void:
 	# no real lantern lights (each omni costs ~10 fps on the web): warm the player's own fill light instead
 	var warm := 0.0
 	if lit_sorted.size() > 0: warm = clampf(1.0 - (lit_sorted[0][0] - 3.0) / 5.0, 0.0, 1.0)
+	if survival: warm = maxf(warm, survival.fire_warmth())
 	day_night.lantern_warmth = warm
 
 func _process(delta: float) -> void:
@@ -521,6 +532,7 @@ func save_progress() -> void:
 	_save_timer = 0.0
 	if not is_inside_tree() or won: return
 	GameState.time = day_night.time
+	if survival: survival.sync_state()
 	GameState.save()
 
 # ---------- the altar (forest only) ----------
@@ -686,6 +698,10 @@ func danger_level() -> float:
 	for m in monsters():
 		var d: float = m.distance_to_player()
 		best = maxf(best, clampf(1.0 - (d - 2.0) / m.danger_range(), 0.0, 1.0))
+	if survival:
+		for a in survival.animals:
+			var r: float = a.danger_range()
+			if r > 0.0: best = maxf(best, clampf(1.0 - (a.distance_to_player() - 2.0) / r, 0.0, 1.0) * 0.7)
 	return best
 
 func _update_danger(delta: float) -> void:
@@ -739,6 +755,7 @@ func knock_down(title: String) -> void:
 		stalker.relocate(stalker.SPAWN_DIST)
 		stalker.grace = 8.0
 	_after_respawn()
+	survival.on_respawn()
 	await hud.hide_card(1.2).finished
 	player.controls_enabled = true
 	busy = false
@@ -757,7 +774,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.physical_keycode == KEY_M and not won:
 			open_map()
 		elif event.physical_keycode == KEY_E:
-			take_relic()
+			if relic != null and _relic_distance() < RELIC_REACH: take_relic()
+			elif not busy: survival.interact()
 
 func restart() -> void:
 	print("[game] restart")
@@ -803,6 +821,8 @@ func _on_js_cmd(args: Array) -> void:
 			player.pilot_target = tgt
 			if not player.pilot_arrived.is_connected(_on_pilot_arrived): player.pilot_arrived.connect(_on_pilot_arrived)
 		"stop": player.pilot_target = null
+		"surv": survival.test_cmd(parts.slice(1))
+		"save": save_progress()
 		"tscale": day_night.speed = float(parts[1])
 
 ## Careful autopilot (sneaking like a player would): hold still while a zombie within 9 m faces her.
@@ -849,6 +869,7 @@ func _publish_status(delta: float) -> void:
 		"x": snappedf(pp.x, 0.1), "z": snappedf(pp.z, 0.1), "hits": hits_taken, "deaths": GameState.deaths,
 		"pilot": player.pilot_target != null, "stalker": snappedf(stalker.distance_to_player(), 0.1) if stalker.active else -1.0,
 		"danger": snappedf(danger_level(), 0.01), "hidden": player_hidden()}
+	s.merge(survival.status())
 	JavaScriptBridge.eval("window.__status = %s" % JSON.stringify(s))
 
 # ---- test scenes for browser checks (Step 0) ----
@@ -992,6 +1013,12 @@ func _shot_setup() -> void:
 		if carried_relic == null: _attach_relic_to_back()
 	if has_meta("intro"): play_intro()
 	if has_meta("map"): open_map()
+	if has_meta("give"):
+		for kv in String(get_meta("give")).split(","):
+			var p := kv.split(":")
+			survival.test_cmd(["give", p[0], p[1] if p.size() > 1 else "1"])
+	if has_meta("herd"): survival.test_cmd(["herd", get_meta("herd")])
+	if has_meta("pack"): survival.test_cmd(["pack", get_meta("pack")])
 	if has_meta("travel"):
 		open_map()
 		world_map.try_travel(String(get_meta("travel")))

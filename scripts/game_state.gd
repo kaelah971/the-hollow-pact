@@ -4,7 +4,7 @@ extends RefCounted
 ## save file in user:// (IndexedDB on the web). All state is static, so it survives scene changes without an autoload.
 
 const SAVE_PATH := "user://save.json"
-const SAVE_VERSION := 2
+const SAVE_VERSION := 3
 const AREAS := {
 	"forest": {"scene": "res://scenes/main.tscn", "title": "The Forest"},
 	"ruins": {"scene": "res://scenes/ruins.tscn", "title": "The Ruins"},
@@ -20,11 +20,24 @@ static var unlocked: Array = ["forest", "ruins"]
 static var respawn := {"forest": -1, "ruins": -1}   # lantern index per area, -1 = area entrance
 static var arrival := ""
 static var t_begin := 0                 # ticks when the player pressed Begin (load-time measurement)
-static var saving_disabled := false     # test hook                 # how we entered the current scene: "load", "travel", "new"
+static var saving_disabled := false     # test hook
+# survival (v3)
+static var inventory: Array = fresh_inventory()       # SLOTS entries: {"id": String, "n": int} or null
+static var hand := "knife"               # item in hand
+static var health := 100.0
+static var hunger := 100.0               # 100 = full
+static var campfires: Array = []         # forest campfires: {"x", "z", "fuel", "lit"}
+
+static func fresh_inventory() -> Array:
+	var inv: Array = []
+	inv.resize(Items.SLOTS)
+	inv[0] = {"id": "knife", "n": 1}
+	return inv
 
 static func reset() -> void:
 	area = "forest"; time = 30.0; relic_held = false; intro_done = false; deaths = 0; won = false
 	unlocked = ["forest", "ruins"]; respawn = {"forest": -1, "ruins": -1}
+	inventory = fresh_inventory(); hand = "knife"; health = 100.0; hunger = 100.0; campfires = []
 
 static func has_save() -> bool:
 	return FileAccess.file_exists(SAVE_PATH)
@@ -32,7 +45,8 @@ static func has_save() -> bool:
 static func save() -> void:
 	if won or saving_disabled: return
 	var data := {"version": SAVE_VERSION, "area": area, "time": time, "relic": relic_held, "intro_done": intro_done,
-		"deaths": deaths, "unlocked": unlocked, "respawn": respawn, "saved_at": Time.get_unix_time_from_system()}
+		"deaths": deaths, "unlocked": unlocked, "respawn": respawn,
+		"inventory": inventory, "hand": hand, "health": health, "hunger": hunger, "campfires": campfires, "saved_at": Time.get_unix_time_from_system()}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(data))
@@ -58,7 +72,17 @@ static func load_save() -> bool:
 		unlocked = d.get("unlocked", unlocked)
 		var r: Dictionary = d.get("respawn", {})
 		for k in r: respawn[k] = int(r[k])
-	print("[save] loaded: area=%s lantern=%d time=%.0f relic=%s deaths=%d" % [area, respawn.get(area, -1), time, relic_held, deaths])
+	if d.has("inventory"):   # v3 survival
+		var inv: Array = d["inventory"]
+		inventory = fresh_inventory()
+		inventory[0] = null
+		for i in mini(inv.size(), Items.SLOTS):
+			if typeof(inv[i]) == TYPE_DICTIONARY and Items.DEFS.has(String(inv[i].get("id", ""))):
+				inventory[i] = {"id": String(inv[i]["id"]), "n": int(inv[i].get("n", 1))}
+		hand = String(d.get("hand", "knife"))
+		health = float(d.get("health", 100.0)); hunger = float(d.get("hunger", 100.0))
+		campfires = d.get("campfires", [])
+	print("[save] loaded: area=%s lantern=%d time=%.0f relic=%s deaths=%d health=%.0f hunger=%.0f items=%s fires=%d" % [area, respawn.get(area, -1), time, relic_held, deaths, health, hunger, Inventory.summary(), campfires.size()])
 	return true
 
 static func clear() -> void:

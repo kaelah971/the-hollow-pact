@@ -18,6 +18,46 @@ var _loading_fill: ColorRect
 var prompt: Label
 var banner: Label
 var marker: Control
+var stats: Control
+var hand_box: Control
+var _popups: Array = []
+
+## Health and hunger bars (bottom left).
+class StatBars extends Control:
+	var health := 100.0
+	var hunger := 100.0
+	var resting := false
+	var sitting := false
+	var _t := 0.0
+	func _bar(y: float, label: String, v: float, col: Color, low: bool) -> void:
+		var f := ThemeDB.fallback_font
+		draw_string(f, Vector2(0, y + 11), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.85, 0.82, 0.74, 0.85))
+		var r := Rect2(70, y, 200, 12)
+		draw_rect(r.grow(2), Color(0, 0, 0, 0.55))
+		draw_rect(Rect2(r.position, Vector2(r.size.x * clampf(v / 100.0, 0, 1), r.size.y)), col if not low or fmod(_t, 0.8) < 0.5 else col.lightened(0.4))
+		draw_rect(r.grow(2), Color(0.55, 0.48, 0.36, 0.8), false, 1.0)
+	func _draw() -> void:
+		_bar(0, "HEALTH", health, Color(0.72, 0.16, 0.14), health < 25)
+		_bar(20, "HUNGER", hunger, Color(0.78, 0.55, 0.2), hunger < 20)
+		var note := ""
+		if resting: note = "resting by the fire: healing fast, time passes quicker"
+		elif sitting: note = "resting"
+		if note != "":
+			draw_string(ThemeDB.fallback_font, Vector2(280, 30), note, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(1.0, 0.8, 0.5, 0.85))
+	func _process(d: float) -> void:
+		_t += d
+		if health < 25 or hunger < 20: queue_redraw()
+
+## What she holds (bottom right): icon + name.
+class HandBox extends Control:
+	var id := "knife"
+	func _draw() -> void:
+		draw_rect(Rect2(Vector2.ZERO, Vector2(56, 56)), Color(0.07, 0.065, 0.055, 0.75))
+		draw_rect(Rect2(Vector2.ZERO, Vector2(56, 56)), Color(0.62, 0.52, 0.36, 0.9), false, 1.5)
+		if id != "": Items.draw_icon(self, id, Vector2(4, 4), 48)
+		var f := ThemeDB.fallback_font
+		draw_string(f, Vector2(64, 22), "IN HAND", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.85, 0.82, 0.74, 0.6))
+		draw_string(f, Vector2(64, 44), Items.item_name(id) if id != "" else "Bare hands", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.95, 0.9, 0.8))
 
 ## Screen-space quest marker: a diamond with the distance; clamps to the screen edge with an arrow when off-screen.
 class QuestMarker extends Control:
@@ -93,7 +133,7 @@ func _ready() -> void:
 	legend = _label(14, Vector2.ZERO)
 	legend.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	legend.offset_left = 12; legend.offset_top = -30; legend.offset_right = 900; legend.offset_bottom = -8
-	legend.text = "WASD move   Shift sprint   Ctrl/C crouch   Space jump   E use   M map   R restart (after the ending)"
+	legend.text = "WASD move   Shift sprint   Ctrl/C crouch   Space jump   E interact   LMB attack   Tab/I backpack   X sit   M map"
 	legend.modulate = Color(0.8, 0.8, 0.8, 0.55)
 	objective = _label(17, Vector2(12, 34))
 	objective.modulate = Color(0.92, 0.88, 0.75)
@@ -106,6 +146,16 @@ func _ready() -> void:
 	banner.offset_left = -700; banner.offset_right = 700; banner.offset_top = 110; banner.offset_bottom = 160
 	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	banner.modulate = Color(0.75, 0.92, 1.0, 0.0)
+	stats = StatBars.new()
+	stats.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	stats.offset_left = 14; stats.offset_top = -86; stats.offset_right = 700; stats.offset_bottom = -40
+	stats.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(stats)
+	hand_box = HandBox.new()
+	hand_box.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	hand_box.offset_left = -230; hand_box.offset_top = -76; hand_box.offset_right = -14; hand_box.offset_bottom = -14
+	hand_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(hand_box)
 	marker = QuestMarker.new()
 	marker.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -269,3 +319,28 @@ func hide_card(fade_time := 1.0) -> Tween:
 	tw.parallel().tween_property(subtitle, "modulate:a", 0.0, 0.5)
 	tw.tween_property(fade, "color:a", 0.0, fade_time)
 	return tw
+
+func set_stats(health: float, hunger: float, resting: bool, sitting: bool) -> void:
+	if absf(stats.health - health) > 0.05 or absf(stats.hunger - hunger) > 0.05 or stats.resting != resting or stats.sitting != sitting:
+		stats.health = health; stats.hunger = hunger; stats.resting = resting; stats.sitting = sitting
+		stats.queue_redraw()
+
+func set_hand(id: String) -> void:
+	hand_box.id = id
+	hand_box.queue_redraw()
+
+## A short line ("+1 stick") that rises from just above the prompt and fades.
+func popup(text: String, col := Color(0.95, 0.92, 0.8)) -> void:
+	var l := _label(20, Vector2.ZERO)
+	l.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	var k := _popups.size()
+	l.offset_left = -300; l.offset_right = 300; l.offset_top = 20 - 28 * k; l.offset_bottom = 50 - 28 * k
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.text = text
+	l.modulate = col
+	_popups.append(l)
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(l, "offset_top", l.offset_top - 40, 1.6)
+	tw.tween_property(l, "offset_bottom", l.offset_bottom - 40, 1.6)
+	tw.tween_property(l, "modulate:a", 0.0, 0.7).set_delay(1.0)
+	tw.chain().tween_callback(func(): _popups.erase(l); l.queue_free())

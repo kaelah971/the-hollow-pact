@@ -49,6 +49,7 @@ var _pilot_stuck := 0.0
 signal pilot_arrived
 var anim_override := ""          # cutscenes (intro, pickup) drive the animation directly
 var cam_height_override := -1.0  # cutscenes move the camera pivot (>= 0 overrides)
+var speed_mult := 1.0            # carrying a kill slows her; actions (slash, pick up) hold her still
 
 func _ready() -> void:
 	collision_layer = Layers.PLAYER
@@ -57,8 +58,9 @@ func _ready() -> void:
 	floor_snap_length = 0.35
 	var skel: Skeleton3D = model.find_child("GeneralSkeleton", true, false)
 	anim.add_animation_library("", AnimUtil.build_library(anim, skel,
-		["idle", "walk", "sprint", "crouch_idle", "crouch_fwd", "jump_start", "jump_loop", "jump_land", "hit", "death", "pickup", "interact"],
-		["jump_start", "jump_land", "hit", "death", "pickup", "interact"]))
+		["idle", "walk", "sprint", "crouch_idle", "crouch_fwd", "jump_start", "jump_loop", "jump_land", "hit", "death", "pickup", "interact",
+		"slash", "sit_enter", "sit_idle", "sit_exit", "kneel"],
+		["jump_start", "jump_land", "hit", "death", "pickup", "interact", "slash", "sit_enter", "sit_exit"]))
 	spring.add_excluded_object(get_rid())
 	spring.collision_mask = Layers.WORLD
 	_play("idle")
@@ -160,6 +162,7 @@ func _physics_process(delta: float) -> void:
 		_stagger -= delta
 		input = Vector2.ZERO
 	if _land_lock > 0.0: max_speed *= 0.5
+	max_speed *= speed_mult
 	var accel := ACCEL if on_floor else AIR_ACCEL
 	var hv := Vector3(velocity.x, 0, velocity.z).lerp(dir * max_speed * input.length(), clampf(accel * delta, 0.0, 1.0))
 	velocity.x = hv.x; velocity.z = hv.z
@@ -189,6 +192,9 @@ func _physics_process(delta: float) -> void:
 
 func _animate(speed: float) -> void:
 	if anim_override != "": return
+	if speed_mult < 0.9 and speed_mult > 0.0 and speed > 0.3 and is_on_floor() and not crouched:
+		_play("walk", speed / WALK_SPEED * 0.95)   # laden: no sprint gait
+		return
 	if not is_on_floor() and _air_time > 0.05:
 		if _since_jump < 0.35: return               # jump_start plays out
 		if _air_time > 0.12: _play("jump_loop", 1.0, 0.2)

@@ -224,6 +224,104 @@
           "thumbnail_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a2229f-ed06-74a7-8a66-2d944c45f03b/output/preview.png?Expires=4949424000&Signature=AhOjWHR4DEAmATLD7-UeCMS02oRRqGtA4TELFvff~94MlpeCdW~-5jjEcSKJODUS8-Bkpr7Mk1urZOO2L6gqlxsMjXWdMITPSeXxnuXAL-Y3iCfHgKnQQy7iKwwfKrf~L-Qa8R~fUVm8v73KKSsI5jw5MJAVeEnGCamNdyJdzGX3aaeyI7nSWwonEpU57JG0wS~h2IzcLrUobn10miLhKhi2aODR0NX0mS-MWAjkDheBvv1EPrIYXKqhR00dcNXAKmYyB~zDW8I3poxKgRYH6bECe1dhbMrA-TO4Kdz7HoPt3377Tw38uxK3mFLzzvcWhX2RJyzA0xQs6ZnI3liH1g__&Key-Pair-Id=K1VGYTHIYLM9UM"
         }
       }
+    },
+    "bushpig": {
+      "preview": {
+        "task_id": "01a2361d-9c0f-74a9-a2ba-bcf74aa29474",
+        "submitted": "2026-12-02T10:37:20",
+        "request": {
+          "mode": "preview",
+          "prompt": "a wild African bush pig, red-brown bristly fur, white facial stripes, tufted ears, small tusks, four legs standing straight, side view, game asset, low poly, standing on all fours",
+          "ai_model": "meshy-6-lite",
+          "should_remesh": true,
+          "topology": "triangle",
+          "target_polycount": 4000,
+          "target_formats": [
+            "glb"
+          ]
+        },
+        "est_cost": 5,
+        "status": "SUCCEEDED",
+        "consumed_credits": 5,
+        "result": {
+          "model_urls": {
+            "glb": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a2361d-9c0f-74a9-a2ba-bcf74aa29474/output/model.glb?Expires=4949769600&Signature=jU8j4KqmTR4ULHpDoptuNdGslfynlIzw-xLSbIU3XWxlaLG0eQvlwuwT01L8XwJFpGEes9yVE54jDOV3WKE5mBkerDqmT-Dg9pJ95CYPRJ9s8AyHXMw-FHng2T8Kyg8ZttNGZk7O3K8ijtzB03YUENZgeUJGZL93fe5hsyQZZ-5HaV8Bg7AgQhMsdZJBbWUgtvV6SwRMxxiMzSMTPOvcI9MLBhERnX6rHRxZQV0LYTNTS~5ttJMcbiYCgt1EifwAXNxBMoZoDvHvbqUNQgLadvT06otmN8wyJJ2Mm5hrOOzzLzMASzbKaeURTJ91u~ZSFi20x68uUOoZ1x5seuLODA__&Key-Pair-Id=K1VGYTHIYLM9UM"
+          },
+          "thumbnail_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a2361d-9c0f-74a9-a2ba-bcf74aa29474/output/preview.png?Expires=4949769600&Signature=FckJGesU8Rc-Si-2JzFhUM4DZD7WORzfkcbaGFwMUk-6YM2ogz8OaCJHWu7w9VSwStjSo3fVsX6bBHQvZD3jJtjxpoHInaLZojnpd02HFjXDq1wdAPD8GCGRof8NUw~Qy~CM1wLPBSRTjGuSl4ckq-Tm~YaoHQKHHcDi0Yl4ZUDO-LAakCcT2-q8TUIO68NdNC79E2eyrdBV~VL67sphXTPcmlQxrbfq50ekH-7cyLoSSNCI33cqUxw~G2ITCXqaa3OL8iZf3QzjJUZVchSzeRYNdfCw3RPDVIRIHmYHBjhnMNpqiLpfms7GspfR8ZGrrkSuYaUjVXyZ2huFxw7jBw__&Key-Pair-Id=K1VGYTHIYLM9UM"
+        }
+      },
+      "refine": {
+        "task_id": "01a2361e-4ef2-71cd-9edc-eb2ed3d69fdc",
+        "submitted": "2026-12-02T10:38:06",
+        "request": {
+          "mode": "refine",
+          "preview_task_id": "01a2361d-9c0f-74a9-a2ba-bcf74aa29474",
+          "enable_pbr": true,
+          "texture_prompt": "realistic bush pig, red-brown bristly fur, white stripes on face, dark legs",
+          "texture_resolution": "2k",
+          "target_formats": [
+            "glb"
+          ]
+        },
+        "est_cost": 10,
+        "status": "SUCCEEDED",
+        "consumed_credits": 10,
+        "result": {
+          "model_urls": {
+            "glb": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a2361e-4ef2-71cd-9edc-eb2ed3d69fdc/output/model.glb?Expires=4949769600&Signature=gEz6JjK2btKs2770Tq5cGZ7NtmjiuHy1y7v2-BG5xBkyU-ZI4DHpSbnVWhYgAw5QhmsZCyyW7vZ-TW5-CWiyPmjitOF7JyYz4cGKJuCP14zlohygbJoyoylOfNpduA2k8qlv4fKIXZcOrJFpvWjOgBCPEQbkNd2VPioBZB-vRMfHWzmm-1gEj9K6LubKdrxDabpnEqB4pUwl6soonz3JXoJSq82T91aaZcZHUUPhX97G8Lty5j13djQ2x-GyyxxK212nxuoreg9P9vR6iMLUt2rDqlH6r-7E9mP8W1GotKQbh9zKNf0VOJD9lAHN4P8RpRlJwjuphKDhymderOo1Lg__&Key-Pair-Id=K1VGYTHIYLM9UM"
+          },
+          "thumbnail_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a2361e-4ef2-71cd-9edc-eb2ed3d69fdc/output/preview.png?Expires=4949769600&Signature=gkd3T~Axicemb6DAvNA54yHw2~acrWScamrGfhWZhhqPN8ZPaSMibTHOd-w~g3aGNdrkTnUJ1No4yo4AqQOetJ7SxsEhqe9UwcV6iprbwGmBSJbQ8fRffyEp0LbboOVErs7mUfhywPgSrIqNXQz6DUblDDy2mrhu6ZYvnABiZx3PP6yquYnd5BBARmbD0K8vJKee2EJdfXOyT0FWP5gvea2AfB46sgeaBIQLWpguxigDq~doGFfWM2IWppPr4In4-qb~jJhovYvp-JeX0IfhQg0BNJDP~kok~u55Z548Lw1TM1k8Kr5G5i6m9DRY6E8m5c2sLDYyElo2AGVDJpDBhA__&Key-Pair-Id=K1VGYTHIYLM9UM"
+        }
+      }
+    },
+    "hyena": {
+      "preview": {
+        "task_id": "01a2361d-abed-75cb-ae22-179803f28fb0",
+        "submitted": "2026-12-02T10:37:24",
+        "request": {
+          "mode": "preview",
+          "prompt": "a spotted hyena, sandy fur with dark spots, sloping back, big round ears, dark muzzle, four legs standing straight, game asset, low poly, standing on all fours",
+          "ai_model": "meshy-6-lite",
+          "should_remesh": true,
+          "topology": "triangle",
+          "target_polycount": 4000,
+          "target_formats": [
+            "glb"
+          ]
+        },
+        "est_cost": 5,
+        "status": "SUCCEEDED",
+        "consumed_credits": 5,
+        "result": {
+          "model_urls": {
+            "glb": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a2361d-abed-75cb-ae22-179803f28fb0/output/model.glb?Expires=4949769600&Signature=flEKCDhJoZxdDz1ANtIB5NhtGQHs4gvz47vIZK9ONMCT4Cnz6fBdSMVi1RT4SrLC70vkmztRF-L4BcD10I22AOVMEPjos0iWcP1R3U3pqgek9MzN35QY12z5wYC3-OWPSnyuQB9QGARBIQn1UNtYiNOHxiHqZumYi3yY~hKXfdB8qP-maOLGyrieMQCrAeGuLyu9vqF0dOpNfO-TcFWutE~MgLPGI0nGG9nSUYNQBzMbUVhUGPgb59rLA~1I111Yp0YLaGZVO3GgD~mRkYIc-ymENH5jGw7C-CuxbLjOWtEchlf4hrIEd5Fy0RN4yNr-2PMM1DnCzjyZLhPakJLaYQ__&Key-Pair-Id=K1VGYTHIYLM9UM"
+          },
+          "thumbnail_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a2361d-abed-75cb-ae22-179803f28fb0/output/preview.png?Expires=4949769600&Signature=bV7LV2IrbDjSPC0~bMBoCes2JxQlv6KXsoceEC3krqEq~hIAu1J-Z0~TAolOQetgJ1Ft4F3DWGtBRMoP-b4yMD5EajF9u-wUycxCTqqpK7mtsv4UAoZEwxi-bFKdL9Xf21vkTMHE4US0ZEBiQMizzl2aGY2ji6PNNPLTS~bYEO1Eksf7I3Cib0VjEyKPhmH6~CwtdEWYuOVwyQpCetTdiO1Zh8PFnfOmHay0wrBs5mT4odWUDfACwhkFIjcyd37eF6STCxy-U2qZcilzfZnsVPd9U6bIovsqyJjwydH4cBSq1pwwb~OFfy4MvBIQYCofhYTHGjiEwPZW9cLtsOINzw__&Key-Pair-Id=K1VGYTHIYLM9UM"
+        }
+      },
+      "refine": {
+        "task_id": "01a2361e-f1f8-700a-837c-927f2455eb83",
+        "submitted": "2026-12-02T10:38:47",
+        "request": {
+          "mode": "refine",
+          "preview_task_id": "01a2361d-abed-75cb-ae22-179803f28fb0",
+          "enable_pbr": true,
+          "texture_prompt": "realistic spotted hyena, sandy tan fur with dark brown spots, dark muzzle and legs",
+          "texture_resolution": "2k",
+          "target_formats": [
+            "glb"
+          ]
+        },
+        "est_cost": 10,
+        "status": "SUCCEEDED",
+        "consumed_credits": 10,
+        "result": {
+          "model_urls": {
+            "glb": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a2361e-f1f8-700a-837c-927f2455eb83/output/model.glb?Expires=4949769600&Signature=pGvCRlV-0iH1eYsNQ8ZwAl5YBaI539s4kRG3DbHm-zCRtRSK5p90JgcK4BMBcV2Rwibiccn8B5wGQO0mwYcpFI1eHV~lrBiSERafsf-WXpdnL8QK0G7vIusqOHHt52ZT9sgXArdIJ2nd7OEl7~WKlUBDkka8iUADq03F3G3tt~yFc9BTGgOCVfJpgddFNH~8qcji536bmm9zU2fgrjtpAkVK1AlhfIIakh69vIfkOLv24Z-UExf2LH37of3dsbT-b0esy9mUCyN4Ejp0gtTYCfVE-pKUTeH6tWKc2xuVmUFK-jsAns47UcsolAg7M8WwHqSFUgnwY4pZVQbXK5078w__&Key-Pair-Id=K1VGYTHIYLM9UM"
+          },
+          "thumbnail_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a2361e-f1f8-700a-837c-927f2455eb83/output/preview.png?Expires=4949769600&Signature=hUQvL3LilvYYKKEoFLaHFfP8BM7FllR46M4QW8EHwh3rpMuHUZy4iGWLLAWBEYUs3LDPN1pDg-X5gwIlaJXinfGB-pKw00nMywPS8XLzjjiZ8bnwxeROs9TumuUucOhE2LQZIGfBRrab2G3vVTSF9EKGhiYNVJqK7bIttusmXyWJx3WnkH6BQp7is6n24~DWkfPO922VXCiExp8hvC8ng1HotWrLhRIlJCP2fJss0MtX8C6e8K~oZvkyvRtVkZhYeZ0XxF33ElkwUx3Nn2Oqae5HOYZOsEOmtyHKad~xOtz5ERsAmRABI3wytW9eRoHg1F8FEpQxT-ZRxNnA9te3cw__&Key-Pair-Id=K1VGYTHIYLM9UM"
+        }
+      }
     }
   },
   "balances": [
@@ -274,6 +372,26 @@
     {
       "at": "2026-11-28T18:30:53",
       "balance": 281
+    },
+    {
+      "at": "2026-12-02T10:37:09",
+      "balance": 281
+    },
+    {
+      "at": "2026-12-02T10:37:17",
+      "balance": 281
+    },
+    {
+      "at": "2026-12-02T10:37:21",
+      "balance": 276
+    },
+    {
+      "at": "2026-12-02T10:38:03",
+      "balance": 271
+    },
+    {
+      "at": "2026-12-02T10:38:45",
+      "balance": 261
     }
   ]
 }
