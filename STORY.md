@@ -1,41 +1,49 @@
 # THE FORGOTTEN — story
 
-## Prologue
+## The curse
 
-She wakes on wet ground under a dead canopy. The forest is silent in a way woods never are: no birds, no insects, only
-the wind moving through branches that have not carried leaves in years.
+The land was not always dead. Its relics — old stones of light that the first people set in the earth — kept the
+forest green, the water clear and the nights quiet. Then the relics were taken. Thieves carried them off and scattered
+them across the valley, and the land began to forget itself: leaves fell and never grew back, the animals thinned, the
+dead walked, and the moon grew teeth.
 
-Around her, ruins. Broken walls half-swallowed by moss, a road that once led somewhere, lanterns still standing at their
-posts — dry, unlit, waiting. Somebody built all of this. Somebody left in a hurry.
+## The heroine
 
-She does not remember arriving. She remembers only that she must keep moving, and that the dark is not empty.
+She lives in the forest now. She does not remember how she got here, only that she must survive: gather wood, hunt,
+build fires against the dark, cook, rest, and keep moving. A knife is all she starts with.
 
-## Chapter 1 — The relic and the altar
+Hidden across the land are the relics. She finds them one by one, protects them from the thieves who still want them,
+and carries each back to the altar in the clearing. **Every relic returned heals part of the land**: the grass turns
+greener, the light brighter, birds and animals return — until, with the last one, the whole land is whole again.
 
-The forest hides a relic, and the ruin field at its edge guards it. The dead walk there: slow, patient shapes between the
-broken walls, drawn to anything that still breathes.
+## The night
 
-Find the relic. Carry it back along the lantern trail to the altar in the clearing. Survive the cycle:
+- **Day** is for travel, gathering and hunting. Nothing hunts her with intent, but hyena packs roam the woods.
+- **Night** belongs to the stalker. It closes fast when she looks away and cannot enter the light of a lit lantern
+  or a burning campfire. Hyenas grow bolder in the dark.
+- **Midnight under the full moon**, the werewolves transform. On those nights, fire and lanterns are life.
+- The altar answers only in the dark.
 
-- **Day** is the only time to travel freely. The forest is still dangerous, but nothing hunts with intent.
-- **Night** belongs to the stalker. It keeps its distance while you look at it and closes fast when you turn away. It
-  cannot enter the light of a lit lantern — a lantern is a safe zone, and the trail is a chain of them.
-- The altar answers only in the dark. Bring the relic to it between dusk and dawn, and it remembers you.
+## Chapters
 
-Returning the relic ends Chapter 1. Something answers from beneath the altar — a voice that knows her name. The trail
-continues north, where the trees are torn down and the ground is clawed.
+1. **The first relic** — survive the forest, learn to live off it (wood, fire, hunting, cooking, rest), find the relic in
+   the Ruins and bring it to the altar. The first patch of the land heals.
+2. **The howling** — more relics, the full moon, werewolves.
+3. **Thieves** — people who stole the relics come back for them; a wandering trader who buys and sells.
+4. **The long road** — tents to make camp far from home, fishing in the healed rivers, and the first spells, woven from
+   the light of the returned relics.
+5. **The last relic** — the keep on the ridge, where the last relic is kept. Returning it heals the whole land.
 
-## Chapter 2 — The pack
+## Living in the forest (Chapter 1 survival)
 
-Beyond the ruin field the forest gives way to broken ground and long, low howls. Werewolves hunt in threes: one drives,
-two flank. They are faster than the stalker and they do not care about lantern light — but they will not cross running
-water, and they lose the scent in rain.
-
-## Chapter 3 — The keep
-
-At the ridge stands the keep that watches the whole valley — the silhouette she has been walking toward since the first
-night. Inside, the cold is wrong. Vampires do not stalk and do not howl; they wait, they speak, and they offer her the
-thing she came for. The last chapter is a choice, not a chase.
+| Need | How |
+|---|---|
+| Wood | sticks, branches and withered leaves on the forest floor (E to pick up, they slowly grow back) |
+| Food | hunt bush pigs (timid, flee in groups) with the knife; carry the body to camp (E), butcher it (E) into raw meat |
+| Fire | place a campfire from 3 firewood (inventory), E to light, add wood as it burns down; a lit fire is a safe zone |
+| Cooking | put raw meat on the fire (E), it steams and becomes cooked meat; eat it for health and hunger |
+| Rest | X to sit; by a fire she heals faster and time passes a little quicker |
+| Danger | hyena packs (2-3) circle and bite, more aggressive at night; health heals slowly when fed and resting |
 
 ## World map
 
