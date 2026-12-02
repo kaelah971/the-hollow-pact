@@ -854,6 +854,11 @@ func test_cmd(parts: Array) -> void:
 					a.model.rotation.z = PI * 0.5
 					_update_knife()
 					break
+		"litfire":   # a burning campfire right in front of her (fps checks)
+			var fwd: Vector3 = player.model.global_transform.basis.z; fwd.y = 0; fwd = fwd.normalized()
+			var p: Vector3 = player.global_position + fwd * 1.8
+			var c := _make_fire(world.ground_point(Vector2(p.x, p.z)))
+			c.add_wood(6); c.ignite(); c.level = 1.0
 		"stats":
 			GameState.health = float(parts[1]); GameState.hunger = float(parts[2])
 		"face":    # turn the camera to look at the nearest live animal of a kind
