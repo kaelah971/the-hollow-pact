@@ -158,6 +158,10 @@ func select(i: int) -> void:
 		var b := _button("Build campfire  (3 wood)", func():
 			if survival.build_campfire(): close())
 		b.disabled = Inventory.wood_total() < Items.FIRE_COST
+	if id == "branch" or id == "leaves":
+		var tb := _button("Build tent  (6 branches, 8 leaves)", func():
+			if survival.build_tent(): close())
+		tb.disabled = not survival.can_build_tent() or not GameState.tent.is_empty()
 	if id != "knife":
 		_button("Drop", func(): survival.drop_item(id, 1); _refresh())
 	_publish.call_deferred()

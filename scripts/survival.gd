@@ -8,6 +8,9 @@ const AnimalScript := preload("res://scripts/animal.gd")
 const CampfireScript := preload("res://scripts/campfire.gd")
 const InventoryUI := preload("res://scripts/inventory_ui.gd")
 const LootScript := preload("res://scripts/loot.gd")
+const TentScript := preload("res://scripts/tent.gd")
+const TENT_BRANCHES := 6
+const TENT_LEAVES := 8
 
 const REACH := 1.7               # E range for forage, drops and bodies
 const FIRE_REACH := 2.6
@@ -35,6 +38,7 @@ var prompt_text := ""
 var inventory_ui: CanvasLayer
 var action_busy := false          # a pickup / slash / light / butcher animation holds her
 var loot: Node3D
+var tent: Node3D
 
 var _forage: Array = []           # {"id", "pos": Vector3, "xf": Transform3D, "mm": MultiMesh, "i": int, "t": float}
 var _mm := {}                     # id -> MultiMesh
@@ -60,6 +64,7 @@ func _ready() -> void:
 	loot.game = game; loot.world = world; loot.player = player; loot.hud = hud; loot.survival = self
 	add_child(loot)
 	hud.set_coins(GameState.coins)
+	_restore_tent()
 	_update_knife()
 	print("[survival] ready in %d ms" % (Time.get_ticks_msec() - t0))
 
@@ -572,6 +577,7 @@ func _light_fire(c: Node3D) -> void:
 	action_busy = false
 
 func is_safe(p: Vector3) -> bool:
+	if tent and tent.is_safe(p): return true
 	for c in fires:
 		if c.is_safe(p): return true
 	return false
@@ -594,6 +600,111 @@ func _update_fire_lights() -> void:
 		var d := Vector2(pp.x - c.global_position.x, pp.z - c.global_position.z).length()
 		if c.level > 0.02 and d < bd: bd = d; best = c
 	for c in fires: c.set_real_light(FIRE_REAL_LIGHT and c == best)
+
+# =====================================================================================================  tent
+func _restore_tent() -> void:
+	var t: Dictionary = GameState.tent
+	if t.is_empty() or String(t.get("area", "")) != game.area_id: return
+	tent = TentScript.new()
+	tent.stage = 3.0
+	add_child(tent)
+	tent.global_position = world.ground_point(Vector2(float(t["x"]), float(t["z"])))
+	tent.rotation.y = float(t.get("yaw", 0.0))
+
+func can_build_tent() -> bool:
+	return Inventory.count("branch") >= TENT_BRANCHES and Inventory.count("leaves") >= TENT_LEAVES
+
+## From the backpack: 6 branches + 8 withered leaves -> a tent a few steps ahead, raised in stages while she works.
+func build_tent() -> bool:
+	if not GameState.tent.is_empty():
+		hud.popup("She already has a tent: pack it up first (Move tent)", Color(1.0, 0.6, 0.5)); return false
+	if not can_build_tent():
+		hud.popup("Need %d branches and %d withered leaves" % [TENT_BRANCHES, TENT_LEAVES], Color(1.0, 0.6, 0.5)); return false
+	var fwd0: Vector3 = player.model.global_transform.basis.z; fwd0.y = 0; fwd0 = fwd0.normalized()
+	var fwd := Vector3.ZERO
+	var v := Vector2.ZERO
+	for k in 8:   # in front of her if there is room, else the nearest free side
+		var f := fwd0.rotated(Vector3.UP, (k + 1) / 2 * (1 if k % 2 else -1) * PI / 4.0)
+		var p: Vector3 = player.global_position + f * 2.4
+		if _tent_spot_ok(Vector2(p.x, p.z)): fwd = f; v = Vector2(p.x, p.z); break
+	if fwd == Vector3.ZERO:
+		hud.popup("No room for a tent here", Color(1.0, 0.6, 0.5)); return false
+	Inventory.remove("branch", TENT_BRANCHES); Inventory.remove("leaves", TENT_LEAVES)
+	tent = TentScript.new()
+	add_child(tent)
+	tent.global_position = world.ground_point(v)
+	tent.rotation.y = atan2(-fwd.x, -fwd.z)   # door towards her
+	GameState.tent = {"area": game.area_id, "x": snappedf(v.x, 0.01), "z": snappedf(v.y, 0.01), "yaw": snappedf(tent.rotation.y, 0.001)}
+	_raise_tent()
+	return true
+
+func _tent_spot_ok(v: Vector2) -> bool:
+	if world.obstacles.is_blocked(v, 1.15): return false
+	if world.has_method("water_depth") and world.water_depth(Vector3(v.x, 0, v.y)) > 0.02: return false
+	for c in fires:
+		if Vector2(c.global_position.x, c.global_position.z).distance_to(v) < 2.6: return false
+	return true
+
+func _raise_tent() -> void:
+	action_busy = true
+	player.speed_mult = 0.0
+	_face(tent.global_position)
+	game.event("building tent")
+	var tw: Tween = tent.raise(4.2)
+	for i in 4:
+		player.play_override("kneel" if i % 2 == 0 else "interact", 1.2)
+		await get_tree().create_timer(1.05).timeout
+	if tw.is_running(): await tw.finished
+	player.clear_override()
+	player.speed_mult = _carry_mult()
+	action_busy = false
+	hud.popup("The tent stands", Color(0.9, 0.95, 0.8))
+	game.event("tent built")
+	game.save_progress()
+
+## E inside: fade out, sleep until dawn (at night) or dusk (by day), wake healed. The tent becomes her waking place.
+func sleep_in_tent() -> void:
+	if game.busy: return
+	game.busy = true
+	action_busy = true
+	player.controls_enabled = false
+	var to_dawn: bool = game.day_night.is_dark()
+	game.event("sleeping")
+	await hud.show_card("", "She sleeps until %s..." % ("dawn" if to_dawn else "dusk"), 1.2).finished
+	await get_tree().create_timer(1.4).timeout
+	game.day_night.set_phase(0 if to_dawn else 3)
+	GameState.health = 100.0
+	GameState.hunger = maxf(GameState.hunger - 18.0, 8.0)
+	GameState.respawn_tent = true
+	player.teleport(tent.bed_point() + Vector3(0, 0.2, 0))
+	game.save_progress()
+	await hud.hide_card(1.2).finished
+	player.controls_enabled = true
+	action_busy = false
+	game.busy = false
+	hud.popup("Rested  (health restored, the game is saved)", Color(0.8, 1.0, 0.8))
+	game.event("slept until " + ("dawn" if to_dawn else "dusk"))
+
+## E beside the empty tent: take it down; most of the materials come back.
+func pack_tent() -> void:
+	if tent == null: return
+	action_busy = true
+	player.speed_mult = 0.0
+	_face(tent.global_position)
+	player.play_override("kneel", 1.2)
+	game.event("packing tent")
+	var tw := create_tween(); tw.tween_method(tent.set_stage, 3.0, 0.0, 1.8)
+	await tw.finished
+	tent.queue_free(); tent = null
+	GameState.tent = {}
+	GameState.respawn_tent = false
+	var b := Inventory.add("branch", TENT_BRANCHES - 1); var l := Inventory.add("leaves", TENT_LEAVES - 2)
+	player.clear_override()
+	player.speed_mult = _carry_mult()
+	action_busy = false
+	hud.popup("Tent packed  (+%d branches, +%d leaves)" % [b, l], Color(0.9, 0.9, 0.8))
+	game.event("tent packed")
+	game.save_progress()
 
 # =====================================================================================================  eat + rest
 func eat(id: String) -> void:
@@ -694,6 +805,11 @@ func _interaction() -> Array:
 			var label := "E   Add wood to the fire   (%d s left)" % int(f.fuel) if f.lit else "E   Add wood   (fire is out)"
 			return [label, func(): Inventory.take_wood(1); f.add_wood(1); hud.popup("+1 wood on the fire", Color(1.0, 0.8, 0.5)); game.event("fed fire")]
 		if f.cooking > 0.0: return ["Cooking...  %d s" % int(ceil(f.cooking)), Callable()]
+	if tent and tent.stage >= 3.0:
+		if tent.inside(player.global_position):
+			return ["E   Sleep in the tent   (until %s)" % ("dawn" if game.day_night.is_dark() else "dusk"), sleep_in_tent]
+		if Vector2(player.global_position.x - tent.global_position.x, player.global_position.z - tent.global_position.z).length() < 2.6:
+			return ["E   Move tent   (pack it up)", pack_tent]
 	var lt: Array = loot.interaction()
 	if lt[1].is_valid(): return lt
 	var b := _nearest_body(REACH + 0.3)
@@ -777,7 +893,7 @@ func warm_begin(at: Vector3) -> Callable:
 func status() -> Dictionary:
 	var s := {"health": snappedf(GameState.health, 0.1), "hunger": snappedf(GameState.hunger, 0.1), "inv": Inventory.summary(),
 		"hand": GameState.hand, "carrying": carrying.kind if carrying else "", "sitting": sitting, "fires": fires.size(),
-		"fire_lit": fires.any(func(c): return c.is_burning()), "coins": GameState.coins, "prompt": prompt_text, "inv_open": inventory_ui != null}
+		"fire_lit": fires.any(func(c): return c.is_burning()), "coins": GameState.coins, "tent": tent.stage if tent else -1.0, "tent_respawn": GameState.respawn_tent, "prompt": prompt_text, "inv_open": inventory_ui != null}
 	var near := []
 	for a in animals:
 		if is_instance_valid(a) and a.distance_to_player() < 30.0:
@@ -877,6 +993,12 @@ func test_cmd(parts: Array) -> void:
 				player.teleport(world.ground_point(Vector2(p.x, p.z)) + Vector3(0, 0.2, 0))
 				player.yaw = atan2(-to.x, -to.z); player.model.rotation.y = player.yaw + PI
 				player.pitch = -0.4
+		"totent":   # stand inside the tent (or 2 m in front of it with "front")
+			if tent:
+				var p: Vector3 = tent.bed_point() if parts.size() < 2 else tent.global_transform * Vector3(0, 0, 2.0)
+				player.teleport(p + Vector3(0, 0.2, 0))
+				player.yaw = tent.rotation.y + (PI if parts.size() < 2 else 0.0); player.model.rotation.y = player.yaw + PI
+				player.pitch = -0.3
 		"coins":
 			GameState.coins = int(parts[1]); hud.set_coins(GameState.coins)
 		"stats":

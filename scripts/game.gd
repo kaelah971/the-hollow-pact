@@ -476,6 +476,8 @@ func is_in_safe_zone(p: Vector3) -> bool:
 	return survival != null and survival.is_safe(p)
 
 func respawn_point() -> Vector3:
+	if GameState.respawn_tent and survival and survival.tent:
+		return survival.tent.bed_point() + Vector3(0, 0.2, 0)
 	var idx: int = GameState.respawn.get(area_id, -1)
 	if idx < 0 or idx >= lanterns.size():
 		return world.entrance()[0] + Vector3(0, 0.2, 0)
@@ -485,6 +487,9 @@ func respawn_point() -> Vector3:
 	return world.ground_point(Vector2(p.x, p.z)) + Vector3(0, 0.2, 0)
 
 func _face_respawn() -> void:
+	if GameState.respawn_tent and survival and survival.tent:
+		player.yaw = survival.tent.rotation.y + PI; player.model.rotation.y = player.yaw + PI
+		return
 	var idx: int = GameState.respawn.get(area_id, -1)
 	var yaw: float = world.entrance()[1] if idx < 0 else lanterns[idx].rotation.y
 	player.yaw = yaw
@@ -498,6 +503,7 @@ func _update_lanterns() -> void:
 		var d := Vector2(pp.x - l.global_position.x, pp.z - l.global_position.z).length()
 		if d < LanternScript.SAFE_RADIUS and GameState.respawn.get(area_id, -1) != l.index and not busy:
 			GameState.respawn[area_id] = l.index  # touching a lantern makes it the respawn point
+			GameState.respawn_tent = false
 			save_progress()
 		if l.lit: lit_sorted.append([d, l])
 		else: l.set_real_light(false)

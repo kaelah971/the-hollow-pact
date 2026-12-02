@@ -360,6 +360,7 @@ func set_hand(id: String) -> void:
 
 ## A short line ("+1 stick") that rises from just above the prompt and fades.
 func popup(text: String, col := Color(0.95, 0.92, 0.8)) -> void:
+	print("[popup] " + text)
 	var l := _label(20, Vector2.ZERO)
 	l.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	var k := _popups.size()
