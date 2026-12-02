@@ -7,6 +7,7 @@ extends Node3D
 const AnimalScript := preload("res://scripts/animal.gd")
 const CampfireScript := preload("res://scripts/campfire.gd")
 const InventoryUI := preload("res://scripts/inventory_ui.gd")
+const LootScript := preload("res://scripts/loot.gd")
 
 const REACH := 1.7               # E range for forage, drops and bodies
 const FIRE_REACH := 2.6
@@ -33,6 +34,7 @@ var sitting := false
 var prompt_text := ""
 var inventory_ui: CanvasLayer
 var action_busy := false          # a pickup / slash / light / butcher animation holds her
+var loot: Node3D
 
 var _forage: Array = []           # {"id", "pos": Vector3, "xf": Transform3D, "mm": MultiMesh, "i": int, "t": float}
 var _mm := {}                     # id -> MultiMesh
@@ -54,6 +56,10 @@ func _ready() -> void:
 	if forage_on:
 		_build_forage()
 		_spawn_groups()
+	loot = LootScript.new(); loot.name = "Loot"
+	loot.game = game; loot.world = world; loot.player = player; loot.hud = hud; loot.survival = self
+	add_child(loot)
+	hud.set_coins(GameState.coins)
 	_update_knife()
 	print("[survival] ready in %d ms" % (Time.get_ticks_msec() - t0))
 
@@ -468,11 +474,12 @@ func _butcher() -> void:
 	await get_tree().create_timer(2.6).timeout
 	var n: int = a.def["meat"]
 	Inventory.add("raw_meat", n)
+	Inventory.add("hide", 1)
 	animals.erase(a)
 	a.queue_free()
 	player.clear_override()
 	player.speed_mult = 1.0
-	hud.popup("+%d raw meat" % n, Color(1.0, 0.75, 0.7))
+	hud.popup("+%d raw meat   +1 hide" % n, Color(1.0, 0.75, 0.7))
 	game.event("butchered")
 	_update_knife()
 	action_busy = false
@@ -591,8 +598,8 @@ func _update_fire_lights() -> void:
 # =====================================================================================================  eat + rest
 func eat(id: String) -> void:
 	if Inventory.remove(id, 1) == 0: return
-	if id == "cooked_meat":
-		GameState.hunger = minf(GameState.hunger + 40.0, 100.0)
+	if id == "cooked_meat" or id == "cooked_fish":
+		GameState.hunger = minf(GameState.hunger + (40.0 if id == "cooked_meat" else 32.0), 100.0)
 		GameState.health = minf(GameState.health + 20.0, 100.0)
 		hud.popup("Hot and good  (+hunger +health)", Color(0.8, 1.0, 0.7))
 	else:
@@ -687,6 +694,8 @@ func _interaction() -> Array:
 			var label := "E   Add wood to the fire   (%d s left)" % int(f.fuel) if f.lit else "E   Add wood   (fire is out)"
 			return [label, func(): Inventory.take_wood(1); f.add_wood(1); hud.popup("+1 wood on the fire", Color(1.0, 0.8, 0.5)); game.event("fed fire")]
 		if f.cooking > 0.0: return ["Cooking...  %d s" % int(ceil(f.cooking)), Callable()]
+	var lt: Array = loot.interaction()
+	if lt[1].is_valid(): return lt
 	var b := _nearest_body(REACH + 0.3)
 	if b: return ["E   Carry the %s" % b.display_name(), _pick_body.bind(b)]
 	var d := _nearest_drop(REACH)
@@ -768,7 +777,7 @@ func warm_begin(at: Vector3) -> Callable:
 func status() -> Dictionary:
 	var s := {"health": snappedf(GameState.health, 0.1), "hunger": snappedf(GameState.hunger, 0.1), "inv": Inventory.summary(),
 		"hand": GameState.hand, "carrying": carrying.kind if carrying else "", "sitting": sitting, "fires": fires.size(),
-		"fire_lit": fires.any(func(c): return c.is_burning()), "prompt": prompt_text, "inv_open": inventory_ui != null}
+		"fire_lit": fires.any(func(c): return c.is_burning()), "coins": GameState.coins, "prompt": prompt_text, "inv_open": inventory_ui != null}
 	var near := []
 	for a in animals:
 		if is_instance_valid(a) and a.distance_to_player() < 30.0:
@@ -859,6 +868,17 @@ func test_cmd(parts: Array) -> void:
 			var p: Vector3 = player.global_position + fwd * 1.8
 			var c := _make_fire(world.ground_point(Vector2(p.x, p.z)))
 			c.add_wood(6); c.ignite(); c.level = 1.0
+		"toloot":   # stand next to the nearest unsearched chest / body
+			var sp: Dictionary = loot.nearest(400.0)
+			if not sp.is_empty():
+				var q: Vector3 = sp["pos"]
+				var to: Vector3 = q - player.global_position; to.y = 0
+				var p: Vector3 = q - to.normalized() * 1.2
+				player.teleport(world.ground_point(Vector2(p.x, p.z)) + Vector3(0, 0.2, 0))
+				player.yaw = atan2(-to.x, -to.z); player.model.rotation.y = player.yaw + PI
+				player.pitch = -0.4
+		"coins":
+			GameState.coins = int(parts[1]); hud.set_coins(GameState.coins)
 		"stats":
 			GameState.health = float(parts[1]); GameState.hunger = float(parts[2])
 		"face":    # turn the camera to look at the nearest live animal of a kind

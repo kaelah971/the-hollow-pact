@@ -49,6 +49,14 @@ class Slot extends Control:
 			ui.select(idx)
 			accept_event()
 
+class CoinRow extends Control:
+	func _draw() -> void:
+		Items.draw_coin(self, Vector2(size.x - 14, 15), 11)
+		var f := ThemeDB.fallback_font
+		var t := "%d coins" % GameState.coins
+		var w := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+		draw_string(f, Vector2(size.x - 32 - w, 22), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1.0, 0.9, 0.6))
+
 class BigIcon extends Control:
 	var id := ""
 	func _draw() -> void:
@@ -106,8 +114,9 @@ func _ready() -> void:
 	_root.add_child(_buttons)
 	_hint = _label("", 14, Vector2(24, PANEL.y - 30))
 	_hint.modulate.a = 0.7
-	var hint_text := "Click a slot.   %d wood carried (3 make a campfire)." % Inventory.wood_total()
-	_hint.text = hint_text
+	_hint.text = _hint_text()
+	var coin := CoinRow.new(); coin.position = Vector2(PANEL.x - 300, 14); coin.size = Vector2(126, 30)
+	_root.add_child(coin)
 	# select the first non-empty slot
 	for i in Items.SLOTS:
 		if GameState.inventory[i] != null and GameState.inventory[i]["id"] == GameState.hand: selected = i; break
@@ -141,7 +150,7 @@ func select(i: int) -> void:
 	if GameState.hand != id:
 		_button("Hold in hand", func(): GameState.hand = id; select(selected))
 	if d.get("eat", false):
-		_button("Eat" if id == "cooked_meat" else "Eat raw", func(): survival.eat(id); _refresh())
+		_button("Eat" if id.begins_with("cooked") else "Eat raw", func(): survival.eat(id); _refresh())
 	if Items.is_wood(id):
 		if id != "firewood" or survival.nearest_fire(survival.FIRE_REACH + 1.0) != null:
 			var near: bool = survival.nearest_fire(survival.FIRE_REACH + 1.0) != null
@@ -154,8 +163,11 @@ func select(i: int) -> void:
 	_publish.call_deferred()
 
 func _refresh() -> void:
-	_hint.text = "Click a slot.   %d wood carried (3 make a campfire)." % Inventory.wood_total()
+	_hint.text = _hint_text()
 	select(selected)
+
+func _hint_text() -> String:
+	return "Click a slot.   %d wood carried (3 make a campfire)." % Inventory.wood_total()
 
 func _button(text: String, cb: Callable) -> Button:
 	var b := Button.new()

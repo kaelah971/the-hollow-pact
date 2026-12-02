@@ -4,7 +4,7 @@ extends RefCounted
 ## save file in user:// (IndexedDB on the web). All state is static, so it survives scene changes without an autoload.
 
 const SAVE_PATH := "user://save.json"
-const SAVE_VERSION := 3
+const SAVE_VERSION := 4
 const AREAS := {
 	"forest": {"scene": "res://scenes/main.tscn", "title": "The Forest"},
 	"ruins": {"scene": "res://scenes/ruins.tscn", "title": "The Ruins"},
@@ -27,6 +27,11 @@ static var hand := "knife"               # item in hand
 static var health := 100.0
 static var hunger := 100.0               # 100 = full
 static var campfires: Array = []         # forest campfires: {"x", "z", "fuel", "lit"}
+# tools and the world (v4)
+static var coins := 0
+static var looted: Array = []            # ids of searched chests / bodies ("forest:chest:2")
+static var tent := {}                    # {"area", "x", "z", "yaw"} or empty: the one pitched tent (also a respawn point)
+static var respawn_tent := false         # the last rest was in the tent: knock-downs wake her there
 
 static func fresh_inventory() -> Array:
 	var inv: Array = []
@@ -38,6 +43,7 @@ static func reset() -> void:
 	area = "forest"; time = 30.0; relic_held = false; intro_done = false; deaths = 0; won = false
 	unlocked = ["forest", "ruins"]; respawn = {"forest": -1, "ruins": -1}
 	inventory = fresh_inventory(); hand = "knife"; health = 100.0; hunger = 100.0; campfires = []
+	coins = 0; looted = []; tent = {}; respawn_tent = false
 
 static func has_save() -> bool:
 	return FileAccess.file_exists(SAVE_PATH)
@@ -46,7 +52,8 @@ static func save() -> void:
 	if won or saving_disabled: return
 	var data := {"version": SAVE_VERSION, "area": area, "time": time, "relic": relic_held, "intro_done": intro_done,
 		"deaths": deaths, "unlocked": unlocked, "respawn": respawn,
-		"inventory": inventory, "hand": hand, "health": health, "hunger": hunger, "campfires": campfires, "saved_at": Time.get_unix_time_from_system()}
+		"inventory": inventory, "hand": hand, "health": health, "hunger": hunger, "campfires": campfires,
+		"coins": coins, "looted": looted, "tent": tent, "respawn_tent": respawn_tent, "saved_at": Time.get_unix_time_from_system()}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(data))
@@ -82,7 +89,11 @@ static func load_save() -> bool:
 		hand = String(d.get("hand", "knife"))
 		health = float(d.get("health", 100.0)); hunger = float(d.get("hunger", 100.0))
 		campfires = d.get("campfires", [])
-	print("[save] loaded: area=%s lantern=%d time=%.0f relic=%s deaths=%d health=%.0f hunger=%.0f items=%s fires=%d" % [area, respawn.get(area, -1), time, relic_held, deaths, health, hunger, Inventory.summary(), campfires.size()])
+	coins = int(d.get("coins", 0))
+	looted = d.get("looted", [])
+	tent = d.get("tent", {})
+	respawn_tent = bool(d.get("respawn_tent", false)) and not tent.is_empty()
+	print("[save] loaded: area=%s lantern=%d time=%.0f relic=%s deaths=%d health=%.0f hunger=%.0f items=%s fires=%d coins=%d tent=%s" % [area, respawn.get(area, -1), time, relic_held, deaths, health, hunger, Inventory.summary(), campfires.size(), coins, not tent.is_empty()])
 	return true
 
 static func clear() -> void:

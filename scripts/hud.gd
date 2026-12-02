@@ -20,6 +20,7 @@ var banner: Label
 var marker: Control
 var stats: Control
 var hand_box: Control
+var coin_box: Control
 var _popups: Array = []
 
 ## Health and hunger bars (bottom left).
@@ -58,6 +59,20 @@ class HandBox extends Control:
 		var f := ThemeDB.fallback_font
 		draw_string(f, Vector2(64, 22), "IN HAND", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.85, 0.82, 0.74, 0.6))
 		draw_string(f, Vector2(64, 44), Items.item_name(id) if id != "" else "Bare hands", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.95, 0.9, 0.8))
+
+## Coins (bottom right, above the hand box) and the ammo of what she holds.
+class CoinBox extends Control:
+	var coins := 0
+	var ammo := ""
+	func _draw() -> void:
+		var f := ThemeDB.fallback_font
+		Items.draw_coin(self, Vector2(size.x - 16, 14), 10)
+		var t := str(coins)
+		var w := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
+		draw_string(f, Vector2(size.x - 32 - w, 21), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(1.0, 0.9, 0.6))
+		if ammo != "":
+			var w2 := f.get_string_size(ammo, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
+			draw_string(f, Vector2(size.x - 4 - w2, 46), ammo, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(0.95, 0.9, 0.8))
 
 ## Screen-space quest marker: a diamond with the distance; clamps to the screen edge with an arrow when off-screen.
 class QuestMarker extends Control:
@@ -156,6 +171,11 @@ func _ready() -> void:
 	hand_box.offset_left = -230; hand_box.offset_top = -76; hand_box.offset_right = -14; hand_box.offset_bottom = -14
 	hand_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(hand_box)
+	coin_box = CoinBox.new()
+	coin_box.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	coin_box.offset_left = -230; coin_box.offset_top = -134; coin_box.offset_right = -14; coin_box.offset_bottom = -80
+	coin_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(coin_box)
 	marker = QuestMarker.new()
 	marker.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -324,6 +344,15 @@ func set_stats(health: float, hunger: float, resting: bool, sitting: bool) -> vo
 	if absf(stats.health - health) > 0.05 or absf(stats.hunger - hunger) > 0.05 or stats.resting != resting or stats.sitting != sitting:
 		stats.health = health; stats.hunger = hunger; stats.resting = resting; stats.sitting = sitting
 		stats.queue_redraw()
+
+func set_coins(n: int) -> void:
+	coin_box.coins = n
+	coin_box.queue_redraw()
+
+func set_ammo(text: String) -> void:
+	if coin_box.ammo != text:
+		coin_box.ammo = text
+		coin_box.queue_redraw()
 
 func set_hand(id: String) -> void:
 	hand_box.id = id
