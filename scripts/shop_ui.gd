@@ -206,9 +206,15 @@ func close() -> void:
 	queue_free()
 
 func _unhandled_input(e: InputEvent) -> void:
+	if _open_t < 0.3: return       # the E that opened the shop must not close it again
 	if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode in [KEY_E, KEY_ESCAPE]:
 		get_viewport().set_input_as_handled()
 		close()
+
+var _open_t := 0.0
+
+func _process(delta: float) -> void:
+	_open_t += delta
 
 ## Test builds: where the buttons are on screen (CSS pixels), for real mouse clicks.
 func _publish() -> void:
@@ -221,4 +227,4 @@ func _publish() -> void:
 			if b is Button and not b.is_queued_for_deletion():
 				var r: Rect2 = b.get_global_rect()
 				btns[b.text] = [(r.position.x + r.size.x * 0.5) * scale, (r.position.y + r.size.y * 0.5) * scale]
-	JavaScriptBridge.eval("window.__shop = %s" % JSON.stringify({"buttons": btns, "coins": GameState.coins}))
+	JavaScriptBridge.eval("window.__shop = %s" % JSON.stringify({"buttons": btns, "coins": GameState.coins, "inv": Inventory.summary()}))

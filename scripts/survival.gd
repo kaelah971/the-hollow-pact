@@ -1074,6 +1074,12 @@ func test_cmd(parts: Array) -> void:
 				player.yaw = atan2(-tf.x, -tf.y); player.model.rotation.y = player.yaw + PI
 		"fire":
 			weapons.fire()
+		"facepond":    # look at the middle of the pond (browser fishing test)
+			if "pond_center" in world:
+				var pc: Vector2 = world.pond_center()
+				var t: Vector3 = Vector3(pc.x - player.global_position.x, 0, pc.y - player.global_position.z)
+				player.yaw = atan2(-t.x, -t.z); player.model.rotation.y = player.yaw + PI
+				player.pitch = -0.30
 		"fishfight":   # a fish already on the line (screenshot checks)
 			if fishing:
 				var fw: Vector3 = player.model.global_transform.basis.z

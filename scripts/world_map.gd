@@ -76,6 +76,18 @@ func _ready() -> void:
 	_layout()
 	print("[map] open; screen positions: %s" % _screen_positions())
 	if game: game.event("map " + _screen_positions())
+	_publish_places.call_deferred()
+
+## Test builds: where each place sits on screen (CSS pixels), so the harness can really click the parchment.
+func _publish_places() -> void:
+	if not (game and game.test_hooks_enabled() and OS.has_feature("web")): return
+	await get_tree().process_frame
+	var scale := 1.0 / get_viewport().get_visible_rect().size.x * float(JavaScriptBridge.eval("document.querySelector('canvas').getBoundingClientRect().width", true))
+	var out := {}
+	for k in PLACES:
+		var v: Vector2 = _paper.position + _p(k)
+		out[k] = [v.x * scale, v.y * scale, _unlocked(k)]
+	JavaScriptBridge.eval("window.__map = %s" % JSON.stringify(out))
 
 func _layout() -> void:
 	var vs := get_viewport().get_visible_rect().size
@@ -269,7 +281,7 @@ func try_travel(k: String) -> bool:
 		_hint.text = "Not while something is this close."
 		return false
 	if PLACES[k].get("local", false):
-		if current != "forest":
+		if current != "forest" and current != "swamp":
 			_hint.text = "%s lies at the western edge of the forest." % PLACES[k]["label"]
 			return false
 		_local = k
@@ -317,6 +329,7 @@ func _walk_to_swamp() -> void:
 	var f := (mid - p).normalized()
 	game.player.yaw = atan2(-f.x, -f.y)
 	game.player.model.rotation.y = game.player.yaw + PI
+	current = "swamp"
 	game.hud.show_banner("THE SWAMP", 3.0)
 
 func _unhandled_input(e: InputEvent) -> void:

@@ -436,6 +436,7 @@ func open_map() -> void:
 	world_map.game = self
 	world_map.current = area_id
 	world_map.at_swamp = world.has_method("in_swamp") and world.in_swamp(player.global_position)
+	if world_map.at_swamp: world_map.current = "swamp"
 	world_map.closed.connect(func(): world_map = null; Input.mouse_mode = Input.MOUSE_MODE_CAPTURED)
 	add_child(world_map)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -910,7 +911,8 @@ func _publish_status(delta: float) -> void:
 	var s := {"area": area_id, "phase": day_night.phase_name(), "relic": GameState.relic_held, "busy": busy, "won": won,
 		"x": snappedf(pp.x, 0.1), "z": snappedf(pp.z, 0.1), "hits": hits_taken, "deaths": GameState.deaths,
 		"pilot": player.pilot_target != null, "stalker": snappedf(stalker.distance_to_player(), 0.1) if stalker.active else -1.0,
-		"danger": snappedf(danger_level(), 0.01), "hidden": player_hidden()}
+		"danger": snappedf(danger_level(), 0.01), "hidden": player_hidden(),
+		"in_swamp": (world.has_method("in_swamp") and world.in_swamp(pp)), "coins": GameState.coins}
 	s.merge(survival.status())
 	JavaScriptBridge.eval("window.__status = %s" % JSON.stringify(s))
 

@@ -178,8 +178,19 @@ func cast() -> void:
 	else:
 		target = hit["position"]
 	var depth: float = world.water_depth(target)
-	if depth < 0.12:
-		hud.popup("Cast into the water", Color(1.0, 0.75, 0.55)); return
+	if depth < 0.15:
+		# aiming a touch low? walk the cast out over the water before giving up
+		var found := false
+		for d in range(4, int(CAST_RANGE) + 1, 2):
+			var p := from + fwd * float(d)
+			if world.water_depth(p) >= 0.15:
+				target = p
+				found = true
+				break
+		if not found:
+			hud.popup("Cast into the water", Color(1.0, 0.75, 0.55))
+			game.event("cast refused: dry")
+			return
 	Inventory.remove("bait", 1)
 	weapons._update_ammo()
 	state = CAST
