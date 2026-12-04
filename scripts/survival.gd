@@ -1050,8 +1050,9 @@ func test_cmd(parts: Array) -> void:
 				if id.is_valid_int(): weapons.equip(Items.WEAPON_KEYS[clampi(int(id) - 1, 0, 3)])
 				else: weapons.equip(id)
 				_update_knife()
-		"trail":    # stand on the trail at fraction f, facing along it (clear line of fire for weapon tests)
-			if "trail" in world:
+		"pos":      # teleport to x,z (test builds)
+			player.teleport(world.ground_point(Vector2(float(parts[1]), float(parts[2]))) + Vector3(0, 0.2, 0))
+		"trail":    # stand on the trail at fraction f, facing along it (clear line of fire for weapon tests)			if "trail" in world:
 				var tr: PackedVector2Array = world.trail
 				var ti := clampi(int(float(parts[1]) * (tr.size() - 1)), 1, tr.size() - 2)
 				player.teleport(world.ground_point(tr[ti]) + Vector3(0, 0.2, 0))

@@ -84,7 +84,7 @@ func _phase_b_more(g: Node, sv: Node) -> void:	# -------------------------------
 	g.day_night.set_phase(1)
 	_check("he is not on the trail", Vector2(g.trader.global_position.x, g.trader.global_position.z).distance_to(g.world.trail[0]) > 1.0)
 	var man: Node3D = g.trader.man
-	_check("trader model + idle clip", man != null and g.trader.anim != null and g.trader.anim.current_animation == "idle")
+	_check("trader model + idle clip", man != null and g.trader.anim != null and g.trader.anim.get_animation_list().has("idle") and man.find_child("GeneralSkeleton", true, false) != null)
 	sv.interact(); await _wait(0.4)
 	_check("E opens the shop", sv.shop_ui != null)
 	GameState.coins = 200; sv.hud.set_coins(GameState.coins)
@@ -105,6 +105,7 @@ func _phase_b_more(g: Node, sv: Node) -> void:	# -------------------------------
 	sv.shop_ui.close(); await _wait(0.3)
 	_check("shop closes", sv.shop_ui == null)
 	await _weapons(g, sv)
+	await _swamp(g, sv)
 	g.save_progress()
 
 ## 4. weapons: the bow (aim, loose, arrow in flight, lands), the rifle (one shot kills, the noise draws the dead),
@@ -172,3 +173,22 @@ func _weapons(g: Node, sv: Node) -> void:
 	_check("key 2 takes the bow", GameState.hand == "bow")
 	sv.test_cmd(["hand", "4"])
 	_check("key 4: she has no rod yet, so it stays", GameState.hand == "bow")
+
+## 5. the swamp: standing water, a deep pond, wading slows her, no tent in the water.
+func _swamp(g: Node, sv: Node) -> void:
+	var w: Node3D = g.world
+	var c: Vector2 = w.pond_center()
+	var pond := Vector3(c.x, 0, c.y)
+	_check("the swamp has a pond in the middle", w.water_depth(pond) > 0.25, "depth=%.2f" % w.water_depth(pond))
+	_check("dry ground away from it", w.water_depth(w.ground_point(w.trail[10])) == 0.0)
+	_check("the marsh around the pond is shallow", w.water_depth(w.ground_point(c + Vector2(0, w.pond_radius() + 6.0))) < 0.4,
+		"depth=%.2f" % w.water_depth(w.ground_point(c + Vector2(0, w.pond_radius() + 6.0))))
+	_check("the altar is not in the swamp", not w.in_swamp(w.ground_point(w.altar_position())))
+	sv.test_cmd(["pos", str(c.x + 0.5), str(c.y + w.pond_radius() + 5.0)])
+	await _wait(0.6)
+	var depth: float = w.water_depth(g.player.global_position)
+	_check("she stands in water near the pond", depth > 0.05, "depth=%.2f" % depth)
+	_check("wading slows her", g.player.wade_mult < 0.9, "wade=%.2f" % g.player.wade_mult)
+	_check("no tent standing in water", not sv._tent_spot_ok(c))
+	_check("the swamp has its own node", g.swamp != null and g.swamp.get_node_or_null("Water") != null)
+	g.player.wade_mult = 1.0

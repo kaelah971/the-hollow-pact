@@ -21,8 +21,10 @@ var hits_taken := 0
 const RelicScript := preload("res://scripts/relic.gd")
 const SurvivalScript := preload("res://scripts/survival.gd")
 const TraderScript := preload("res://scripts/trader.gd")
+const SwampScript := preload("res://scripts/swamp.gd")
 var survival: Node3D
 var trader: Node3D              # the trader's camp by the trail (forest only)
+var swamp: Node3D               # the waterlogged western edge (forest only)
 const RELIC_REACH := 1.9
 var relic: Node3D               # on the pedestal (Ruins) until taken
 var carried_relic: Node3D       # on her back once held
@@ -54,6 +56,7 @@ func _ready() -> void:
 	_setup_player_light()
 	_place_lanterns()
 	_spawn_trader()
+	_spawn_swamp()
 	stalker = StalkerScript.new()
 	stalker.name = "Stalker"
 	stalker.game = self; stalker.world = world; stalker.player = player; stalker.camera = player.camera
@@ -108,6 +111,7 @@ func _warmup() -> void:
 	busy = true
 	var frozen: Array = [world, player, stalker, day_night, survival]
 	if trader: frozen.append(trader)
+	if swamp: frozen.append(swamp)
 	frozen.append_array(zombies)
 	var modes := {}
 	for n in frozen:
@@ -485,6 +489,14 @@ func _spawn_trader() -> void:
 	add_child(t)
 	trader = t
 	print("[game] trader camp at %s" % str(t.global_position))
+
+## The swamp on the western edge (forest only): water, reeds, mist, frogs and the wading rules.
+func _spawn_swamp() -> void:
+	if not world.has_method("swamp_center"): return
+	swamp = SwampScript.new()
+	swamp.name = "Swamp"
+	swamp.game = self; swamp.world = world; swamp.player = player
+	add_child(swamp)
 
 func _on_phase_changed(i: int, _n: String) -> void:
 	var on: bool = i >= 3  # lit from twilight until dawn

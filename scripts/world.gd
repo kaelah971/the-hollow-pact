@@ -21,6 +21,13 @@ const ALTAR_POS := Vector2(4, -116)
 const CLEARING_R := 15.0
 const SPAWN := Vector2(0, 128)
 
+# ---------- the swamp (western edge of the forest) ----------
+const SWAMP_C := Vector2(-80, 26)      # middle of the waterlogged ground
+const SWAMP_R := 30.0                  # half-size of the standing water
+const SWAMP_BOWL := 40.0               # the ground sinks over this radius
+const POND_R := 11.0                   # the open water in the middle: deep(ish), no reeds
+const SWAMP_ENTRY := Vector2(-30, -6)   # where the muddy path leaves the trail
+
 var noise := FastNoiseLite.new()
 var build_ms := 0
 var trail: PackedVector2Array            # dense samples along the trail (~1 m)
@@ -31,6 +38,8 @@ var trail_logs: Array = []               # [Vector2 centre, yaw] of the logs lyi
 var trader_pos := Vector2.ZERO           # the trader's camp, a little way along the trail
 var trader_yaw := 0.0
 var trader_flat_y := 0.0                 # its terrace height (the camp ground is flattened)
+var swamp_floor := 0.0                   # the bottom of the swamp bowl
+var water_y := 0.0                       # the surface of the standing water
 
 func _ready() -> void:
 	var _t0 := Time.get_ticks_msec()
@@ -76,11 +85,45 @@ func lantern_spots() -> Array:
 # ---------- queries ----------
 func height(x: float, z: float) -> float:
 	var h := _raw_height(x, z)
+	# the swamp: the ground sinks away under the standing water (deep at the pond, ankle-deep at the reeds)
+	var sd := Vector2(x, z).distance_to(SWAMP_C)
+	if sd < SWAMP_BOWL:
+		var target := water_y - _swamp_profile(sd)
+		var blend := 1.0 - clampf((sd - SWAMP_R) / (SWAMP_BOWL - SWAMP_R), 0.0, 1.0)
+		h = lerpf(h, target, smoothstep(0.0, 1.0, blend))
 	# the trader's camp sits on a small flat terrace so his cart and crates stand level
 	var cd := Vector2(x, z).distance_to(trader_pos)
 	if cd < 12.0:
 		h = lerpf(trader_flat_y, h, clampf((cd - 5.0) / 5.0, 0.0, 1.0))
 	return h
+
+## How deep the water is at that distance from the middle: 0.85 m in the pond, a hand's width at the reed line.
+func _swamp_profile(sd: float) -> float:
+	if sd >= SWAMP_R: return 0.0
+	var k := 1.0 - sd / SWAMP_R
+	return 0.10 + 0.75 * pow(k, 1.6)
+
+## How deep the water is at that point (0 on dry ground). Everything wading, fishing and pitching tents uses this.
+func water_depth(p: Vector3) -> float:
+	var v := Vector2(p.x, p.z)
+	if v.distance_to(SWAMP_C) > SWAMP_R + 2.0: return 0.0
+	return maxf(0.0, water_y - height(v.x, v.y))
+
+func in_swamp(p: Vector3) -> bool:
+	return Vector2(p.x, p.z).distance_to(SWAMP_C) < SWAMP_BOWL
+
+## The open pond in the middle of the swamp (the fishing spot).
+func pond_center() -> Vector2:
+	return SWAMP_C
+
+func pond_radius() -> float:
+	return POND_R
+
+func swamp_center() -> Vector2:
+	return SWAMP_C
+
+func swamp_entry() -> Vector2:
+	return SWAMP_ENTRY
 
 func _raw_height(x: float, z: float) -> float:
 	var h := noise.get_noise_2d(x, z) * 3.2
@@ -96,6 +139,14 @@ func _trail_dist(x: float, z: float) -> float:
 	var ix := int(floor(x + EXT)); var iz := int(floor(z + EXT))
 	if ix < 0 or iz < 0 or ix >= _mask_n or iz >= _mask_n: return 99.0
 	return _mask[iz * _mask_n + ix]
+
+## Distance from a point to the muddy path that leaves the trail for the swamp.
+func _path_dist(p: Vector2) -> float:
+	var a := SWAMP_ENTRY
+	var b: Vector2 = SWAMP_C - (SWAMP_C - SWAMP_ENTRY).normalized() * SWAMP_R
+	var ab := b - a
+	var t := clampf((p - a).dot(ab) / maxf(ab.length_squared(), 0.001), 0.0, 1.0)
+	return p.distance_to(a + ab * t)
 
 # ---------- trail ----------
 func _build_trail() -> void:
@@ -123,6 +174,7 @@ func _build_trail() -> void:
 				var k := iz * _mask_n + ix
 				if d < _mask[k]: _mask[k] = d
 	_choose_trader_camp()
+	_choose_swamp()
 
 ## The trader's camp: beside the trail, a fifth of the way from the spawn to the altar, on whichever side is
 ## clearest. It sits well off the path (his lantern is a safe zone at night, and it must not wall off the trail)
@@ -144,6 +196,12 @@ func _choose_trader_camp() -> void:
 func trader_spot() -> Array:
 	return [trader_pos, trader_yaw]
 
+## The swamp bottom and the water line: the bowl sinks a little under the surrounding ground and the water stands
+## just below its rim, so the marsh is ankle-deep and the middle of the pond is knee-deep.
+func _choose_swamp() -> void:
+	water_y = _raw_height(SWAMP_C.x, SWAMP_C.y) - 1.55
+	swamp_floor = water_y - _swamp_profile(0.0)
+
 # ---------- terrain ----------
 func _build_terrain() -> void:
 	TerrainBuilder.build(self, EXT, GRID, 14, height, _ground_color, load("res://materials/ground.tres"))
@@ -154,7 +212,15 @@ func _ground_color(x: float, z: float) -> Color:
 	var clear := 1.0 - clampf((Vector2(x, z).distance_to(ALTAR_POS) - 8.0) / 8.0, 0.0, 1.0)
 	var camp := 1.0 - clampf((Vector2(x, z).distance_to(trader_pos) - 3.0) / 4.0, 0.0, 1.0)
 	var moss := Color(0.16, 0.19, 0.12).lerp(Color(0.11, 0.12, 0.09), noise.get_noise_2d(x * 3.0, z * 3.0) * 0.5 + 0.5)
-	return moss.lerp(Color(0.24, 0.2, 0.16), maxf(maxf(dirt, clear * 0.6), camp * 0.8))
+	var col := moss.lerp(Color(0.24, 0.2, 0.16), maxf(maxf(dirt, clear * 0.6), camp * 0.8))
+	# the swamp: wet black-brown mud, darkest where the water stands
+	var sd := Vector2(x, z).distance_to(SWAMP_C)
+	var path := 1.0 - clampf((_path_dist(Vector2(x, z)) - 1.4) / 2.0, 0.0, 1.0)
+	if path > 0.0: col = col.lerp(Color(0.22, 0.19, 0.14), path * 0.85)
+	if sd < SWAMP_BOWL:
+		var k := 1.0 - clampf((sd - POND_R) / (SWAMP_BOWL - POND_R), 0.0, 1.0)
+		col = col.lerp(Color(0.13, 0.12, 0.08), clampf(k * 1.3, 0.0, 1.0))
+	return col
 
 func _build_trail_mesh() -> void:
 	var st := SurfaceTool.new()
@@ -213,6 +279,7 @@ func _build_trees() -> void:
 			var s := rng.randf_range(0.8, 1.2)
 			var td := _trail_dist(x, z)
 			if td < TRAIL_W + 2.2 or Vector2(x, z).distance_to(ALTAR_POS) < CLEARING_R or Vector2(x, z).distance_to(SPAWN) < 6.0 or Vector2(x, z).distance_to(trader_pos) < 11.0: continue
+			if Vector2(x, z).distance_to(SWAMP_C) < SWAMP_R + 4.0 or _path_dist(Vector2(x, z)) < 3.2: continue
 			if r < 0.12 and td > 8.0: continue  # natural gaps
 			var kind := 0 if r < 0.62 else (1 if r < 0.72 else 2)
 			if kind == 1 and (td < 3.2 * s + TRAIL_W + 2.0 or Vector2(x, z).distance_to(ALTAR_POS) < CLEARING_R + 4.0): kind = 0
@@ -286,6 +353,7 @@ func _build_debris() -> void:
 	for n in 40:
 		var p := Vector2(rng.randf_range(-HALF + 5, HALF - 5), rng.randf_range(-HALF + 5, HALF - 5))
 		if _trail_dist(p.x, p.y) < 4.0 or obstacles.is_blocked(p, 3.0) or p.distance_to(ALTAR_POS) < CLEARING_R or p.distance_to(trader_pos) < 11.0: continue
+		if p.distance_to(SWAMP_C) < SWAMP_R + 6.0 or _path_dist(p) < 3.0: continue
 		spots.append([p, rng.randf() * TAU, rng.randf_range(3.5, 6.0)])
 	for sp in spots:
 		var p: Vector2 = sp[0]; var yaw: float = sp[1]; var length: float = sp[2]
@@ -302,6 +370,7 @@ func _build_debris() -> void:
 	for n in 70:
 		var p := Vector2(rng.randf_range(-HALF + 3, HALF - 3), rng.randf_range(-HALF + 3, HALF - 3))
 		if _trail_dist(p.x, p.y) < 3.5 or obstacles.is_blocked(p, 1.5) or p.distance_to(SPAWN) < 8.0 or p.distance_to(trader_pos) < 10.0: continue
+		if p.distance_to(SWAMP_C) < SWAMP_R + 4.0 or _path_dist(p) < 2.6: continue
 		var r := rng.randf_range(0.5, 1.3)
 		var rock := MeshInstance3D.new(); var sm := SphereMesh.new()
 		sm.radius = r; sm.height = r * 1.3; sm.radial_segments = 9; sm.rings = 5
