@@ -28,6 +28,9 @@ var _mask: PackedFloat32Array            # distance-to-trail grid (1 m cells, cl
 var _mask_n := 0
 var obstacles: ObstacleField
 var trail_logs: Array = []               # [Vector2 centre, yaw] of the logs lying across the trail
+var trader_pos := Vector2.ZERO           # the trader's camp, a little way along the trail
+var trader_yaw := 0.0
+var trader_flat_y := 0.0                 # its terrace height (the camp ground is flattened)
 
 func _ready() -> void:
 	var _t0 := Time.get_ticks_msec()
@@ -72,6 +75,14 @@ func lantern_spots() -> Array:
 
 # ---------- queries ----------
 func height(x: float, z: float) -> float:
+	var h := _raw_height(x, z)
+	# the trader's camp sits on a small flat terrace so his cart and crates stand level
+	var cd := Vector2(x, z).distance_to(trader_pos)
+	if cd < 12.0:
+		h = lerpf(trader_flat_y, h, clampf((cd - 5.0) / 5.0, 0.0, 1.0))
+	return h
+
+func _raw_height(x: float, z: float) -> float:
 	var h := noise.get_noise_2d(x, z) * 3.2
 	var t := clampf(_trail_dist(x, z) / 6.0, 0.0, 1.0)  # flatten the trail a little
 	var c := clampf((Vector2(x, z).distance_to(ALTAR_POS) - 10.0) / 10.0, 0.0, 1.0)
@@ -111,6 +122,27 @@ func _build_trail() -> void:
 				var d := Vector2(ix + 0.5 - EXT, iz + 0.5 - EXT).distance_to(p)
 				var k := iz * _mask_n + ix
 				if d < _mask[k]: _mask[k] = d
+	_choose_trader_camp()
+
+## The trader's camp: beside the trail, a fifth of the way from the spawn to the altar, on whichever side is
+## clearest. It sits well off the path (his lantern is a safe zone at night, and it must not wall off the trail)
+## and gets a flat terrace (height()).
+func _choose_trader_camp() -> void:
+	var i := clampi(int(trail.size() * 0.20), 3, trail.size() - 4)
+	var fwd := (trail[i + 1] - trail[i - 1]).normalized()
+	var side := Vector2(-fwd.y, fwd.x)
+	trader_pos = trail[i] + side * 9.0
+	trader_yaw = atan2(-side.x, -side.y)   # the camp faces the trail
+	for s in [1.0, -1.0]:
+		var q: Vector2 = trail[i] + side * 9.0 * s
+		trader_pos = q
+		trader_yaw = atan2(-side.x * s, -side.y * s)
+		if absf(q.x) < HALF - 8 and absf(q.y) < HALF - 8: break
+	trader_flat_y = _raw_height(trader_pos.x, trader_pos.y)
+
+## [Vector2 spot, yaw] of the trader's camp (used by game.gd to place him).
+func trader_spot() -> Array:
+	return [trader_pos, trader_yaw]
 
 # ---------- terrain ----------
 func _build_terrain() -> void:
@@ -120,8 +152,9 @@ func _ground_color(x: float, z: float) -> Color:
 	var td := _trail_dist(x, z)
 	var dirt := 1.0 - clampf((td - TRAIL_W) / 2.5, 0.0, 1.0)
 	var clear := 1.0 - clampf((Vector2(x, z).distance_to(ALTAR_POS) - 8.0) / 8.0, 0.0, 1.0)
+	var camp := 1.0 - clampf((Vector2(x, z).distance_to(trader_pos) - 3.0) / 4.0, 0.0, 1.0)
 	var moss := Color(0.16, 0.19, 0.12).lerp(Color(0.11, 0.12, 0.09), noise.get_noise_2d(x * 3.0, z * 3.0) * 0.5 + 0.5)
-	return moss.lerp(Color(0.24, 0.2, 0.16), maxf(dirt, clear * 0.6))
+	return moss.lerp(Color(0.24, 0.2, 0.16), maxf(maxf(dirt, clear * 0.6), camp * 0.8))
 
 func _build_trail_mesh() -> void:
 	var st := SurfaceTool.new()
@@ -179,7 +212,7 @@ func _build_trees() -> void:
 			var yaw := rng.randf() * TAU
 			var s := rng.randf_range(0.8, 1.2)
 			var td := _trail_dist(x, z)
-			if td < TRAIL_W + 2.2 or Vector2(x, z).distance_to(ALTAR_POS) < CLEARING_R or Vector2(x, z).distance_to(SPAWN) < 6.0: continue
+			if td < TRAIL_W + 2.2 or Vector2(x, z).distance_to(ALTAR_POS) < CLEARING_R or Vector2(x, z).distance_to(SPAWN) < 6.0 or Vector2(x, z).distance_to(trader_pos) < 11.0: continue
 			if r < 0.12 and td > 8.0: continue  # natural gaps
 			var kind := 0 if r < 0.62 else (1 if r < 0.72 else 2)
 			if kind == 1 and (td < 3.2 * s + TRAIL_W + 2.0 or Vector2(x, z).distance_to(ALTAR_POS) < CLEARING_R + 4.0): kind = 0
@@ -252,7 +285,7 @@ func _build_debris() -> void:
 		trail_logs.append(trail[i])
 	for n in 40:
 		var p := Vector2(rng.randf_range(-HALF + 5, HALF - 5), rng.randf_range(-HALF + 5, HALF - 5))
-		if _trail_dist(p.x, p.y) < 4.0 or obstacles.is_blocked(p, 3.0) or p.distance_to(ALTAR_POS) < CLEARING_R: continue
+		if _trail_dist(p.x, p.y) < 4.0 or obstacles.is_blocked(p, 3.0) or p.distance_to(ALTAR_POS) < CLEARING_R or p.distance_to(trader_pos) < 11.0: continue
 		spots.append([p, rng.randf() * TAU, rng.randf_range(3.5, 6.0)])
 	for sp in spots:
 		var p: Vector2 = sp[0]; var yaw: float = sp[1]; var length: float = sp[2]
@@ -268,7 +301,7 @@ func _build_debris() -> void:
 		obstacles.add_static(shape, xf, Layers.LOW)
 	for n in 70:
 		var p := Vector2(rng.randf_range(-HALF + 3, HALF - 3), rng.randf_range(-HALF + 3, HALF - 3))
-		if _trail_dist(p.x, p.y) < 3.5 or obstacles.is_blocked(p, 1.5) or p.distance_to(SPAWN) < 8.0: continue
+		if _trail_dist(p.x, p.y) < 3.5 or obstacles.is_blocked(p, 1.5) or p.distance_to(SPAWN) < 8.0 or p.distance_to(trader_pos) < 10.0: continue
 		var r := rng.randf_range(0.5, 1.3)
 		var rock := MeshInstance3D.new(); var sm := SphereMesh.new()
 		sm.radius = r; sm.height = r * 1.3; sm.radial_segments = 9; sm.rings = 5

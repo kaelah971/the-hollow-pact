@@ -8,6 +8,7 @@ const AnimalScript := preload("res://scripts/animal.gd")
 const CampfireScript := preload("res://scripts/campfire.gd")
 const InventoryUI := preload("res://scripts/inventory_ui.gd")
 const LootScript := preload("res://scripts/loot.gd")
+const ShopUI := preload("res://scripts/shop_ui.gd")
 const TentScript := preload("res://scripts/tent.gd")
 const TENT_BRANCHES := 6
 const TENT_LEAVES := 8
@@ -36,6 +37,7 @@ var carrying: Node3D = null
 var sitting := false
 var prompt_text := ""
 var inventory_ui: CanvasLayer
+var shop_ui: CanvasLayer
 var action_busy := false          # a pickup / slash / light / butcher animation holds her
 var loot: Node3D
 var tent: Node3D
@@ -805,6 +807,8 @@ func _interaction() -> Array:
 			var label := "E   Add wood to the fire   (%d s left)" % int(f.fuel) if f.lit else "E   Add wood   (fire is out)"
 			return [label, func(): Inventory.take_wood(1); f.add_wood(1); hud.popup("+1 wood on the fire", Color(1.0, 0.8, 0.5)); game.event("fed fire")]
 		if f.cooking > 0.0: return ["Cooking...  %d s" % int(ceil(f.cooking)), Callable()]
+	if game.trader and game.trader.near(player.global_position):
+		return ["E   Talk to the trader", open_shop]
 	if tent and tent.stage >= 3.0:
 		if tent.inside(player.global_position):
 			return ["E   Sleep in the tent   (until %s)" % ("dawn" if game.day_night.is_dark() else "dusk"), sleep_in_tent]
@@ -830,7 +834,7 @@ func interact() -> bool:
 	return false
 
 func open_inventory() -> void:
-	if inventory_ui or game.busy or game.world_map: return
+	if inventory_ui or shop_ui or game.busy or game.world_map: return
 	if sitting and _sit_phase != "idle": return
 	inventory_ui = InventoryUI.new()
 	inventory_ui.survival = self
@@ -839,6 +843,19 @@ func open_inventory() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_tree().paused = true
 	game.event("inventory open")
+
+## E at the trader: his greeting, the lore of the curse, and his shop (pauses the game).
+func open_shop() -> void:
+	if shop_ui or inventory_ui or game.busy or game.world_map: return
+	if game.trader: game.trader.gesture()
+	shop_ui = ShopUI.new()
+	shop_ui.survival = self
+	shop_ui.trader = game.trader
+	shop_ui.closed.connect(func(): shop_ui = null; Input.mouse_mode = Input.MOUSE_MODE_CAPTURED; _update_knife())
+	game.add_child(shop_ui)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	get_tree().paused = true
+	game.event("shop open")
 
 func _process(delta: float) -> void:
 	_slash_cd = maxf(_slash_cd - delta, 0.0)
@@ -1001,6 +1018,13 @@ func test_cmd(parts: Array) -> void:
 				player.pitch = -0.3
 		"coins":
 			GameState.coins = int(parts[1]); hud.set_coins(GameState.coins)
+		"toshop":   # stand in front of the trader, facing him
+			if game.trader:
+				var q: Vector3 = game.trader.talk_point()
+				player.teleport(world.ground_point(Vector2(q.x, q.z)) + Vector3(0, 0.2, 0))
+				var to: Vector3 = game.trader.global_position - player.global_position
+				player.yaw = atan2(-to.x, -to.z); player.model.rotation.y = player.yaw + PI
+				player.pitch = -0.15
 		"stats":
 			GameState.health = float(parts[1]); GameState.hunger = float(parts[2])
 		"face":    # turn the camera to look at the nearest live animal of a kind

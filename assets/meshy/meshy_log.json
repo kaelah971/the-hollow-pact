@@ -322,6 +322,231 @@
           "thumbnail_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a2361e-f1f8-700a-837c-927f2455eb83/output/preview.png?Expires=4949769600&Signature=hUQvL3LilvYYKKEoFLaHFfP8BM7FllR46M4QW8EHwh3rpMuHUZy4iGWLLAWBEYUs3LDPN1pDg-X5gwIlaJXinfGB-pKw00nMywPS8XLzjjiZ8bnwxeROs9TumuUucOhE2LQZIGfBRrab2G3vVTSF9EKGhiYNVJqK7bIttusmXyWJx3WnkH6BQp7is6n24~DWkfPO922VXCiExp8hvC8ng1HotWrLhRIlJCP2fJss0MtX8C6e8K~oZvkyvRtVkZhYeZ0XxF33ElkwUx3Nn2Oqae5HOYZOsEOmtyHKad~xOtz5ERsAmRABI3wytW9eRoHg1F8FEpQxT-ZRxNnA9te3cw__&Key-Pair-Id=K1VGYTHIYLM9UM"
         }
       }
+    },
+    "trader": {
+      "preview": {
+        "task_id": "01a236b8-245f-70e4-b3d5-6368d680c4ab",
+        "submitted": "2026-12-02T13:26:09",
+        "request": {
+          "mode": "preview",
+          "prompt": "an old wandering trader man, grey stubbly beard, wide-brimmed battered leather hat, long weathered brown canvas coat to the knees, scarf, leather satchel across the chest, worn boots, full body, standing, realistic",
+          "ai_model": "meshy-6",
+          "should_remesh": true,
+          "topology": "triangle",
+          "target_polycount": 12000,
+          "target_formats": [
+            "glb"
+          ],
+          "pose_mode": "a-pose"
+        },
+        "est_cost": 20,
+        "status": "SUCCEEDED",
+        "consumed_credits": 20,
+        "result": {
+          "model_urls": {
+            "glb": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a236b8-245f-70e4-b3d5-6368d680c4ab/output/model.glb?Expires=4949769600&Signature=eRukjQnK~UNt5DnQhpjmfCU3Dc9cFKfQLf8OLD3t1wjjTs7cP7qSr5Fnhj0yV-Ttti1pnCmiCerjuCE76iLIJ1GQu0N9lr2yq1gU6hpC0KgEInQXf823XqYEPmUFreMEDCv5zQPFtSkTXcHr5cmVXst2ZIFwdQj2~7I66iRDVCycKB5ihZf4O7ttRt08DbFsPr4uZhZ2qFBeuQaLD2Qpmq2WkQJEUV4wfNcT4kXEBvShs9NOcGWmfSqG0tc4QkGOgl5Z0CpfT2cJj-hi3wptYFmyapalEuSzog3ACHeSF6~YUj6vv-G~TbM81d6c3Lj7ahUX8gXSyM5OCBn~mSMTeA__&Key-Pair-Id=K1VGYTHIYLM9UM"
+          },
+          "thumbnail_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a236b8-245f-70e4-b3d5-6368d680c4ab/output/preview.png?Expires=4949769600&Signature=AoysPYM0inWn~Kb4WRt79iytHEMPkSbbmY7s~EjsOwbjqbyM6N8v6ZAvfQH8K2hIqjNHKoAS-WlYqeuFxZC4qwY9XZlKisKHmyFPnNuHSbFJSLAXSXPFhE54t96bSfqU6f8VA~qbEsW0oW1sRdFM5chsoQS4rJ~FdAta1jhy8BdALG03VzcoPdYrDjrGrN4TY6o40JL5tK11F6~IxnFG9n65Ozx3DfZihG0BgTsezlteddT8FbULCGYDs4jLc52EcEt2j75WUTb49SuO0Jp05CUfH4QDU3dcK4py-9RNtGXCBCTOGwIr74rUkibmz49407dZba-dxeUL9Ku0Qv4yYA__&Key-Pair-Id=K1VGYTHIYLM9UM"
+        }
+      },
+      "refine": {
+        "task_id": "01a236c0-3a25-74ef-bdcb-d48926919a76",
+        "submitted": "2026-12-02T13:34:59",
+        "request": {
+          "mode": "refine",
+          "preview_task_id": "01a236b8-245f-70e4-b3d5-6368d680c4ab",
+          "enable_pbr": true,
+          "texture_prompt": "old wandering trader, weathered faded brown canvas long coat, dark battered leather wide-brimmed hat, grey stubble beard, tanned wrinkled face, dark red wool scarf, brown leather satchel and belt, worn dark boots, realistic",
+          "texture_resolution": "2k",
+          "target_formats": [
+            "glb"
+          ]
+        },
+        "est_cost": 10,
+        "status": "SUCCEEDED",
+        "consumed_credits": 10,
+        "result": {
+          "model_urls": {
+            "glb": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a236c0-3a25-74ef-bdcb-d48926919a76/output/model.glb?Expires=4949769600&Signature=Pp4i54kIey8Degc9JhQwi0LDooPuXywZQZDL3GxlzdBOF6~YbDc5nxG4a4m4ZgQxg2I~Wm92pkkG0fHnNnZtDEMnEejHz-xaBT9zLqUCn6z-o86USQHWTQJf33htWf9ghPGhT72a8m9UrIsC0CJiBu2PF~xMB665CZhWgbAGKdoCoalnQTB68eNO8uWNfOm9EjopzX-V7UZQpU3lM3T5U-rJ8TWlYA1m5kyh-kkK41Gtf-AutnRKB6EUbRLaqRnpjtj1AhtdbDgYCP01wMQNp0pYMVsrGW3JkMOgySB0pLgrEpwSGr0k~EQEDR9tnC4rzhtJwXRncLuRVnjupBFu5g__&Key-Pair-Id=K1VGYTHIYLM9UM"
+          },
+          "thumbnail_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a236c0-3a25-74ef-bdcb-d48926919a76/output/preview.png?Expires=4949769600&Signature=SKhnNOY4dEbfyp2B9RYbSyZ~77mypD05ikDhOAYJPYVP~0unN0qmA9AV2Ao2uG8FrGNapf1eRabLZRBNkVg-PofvFMapmPGJetbqkY7gTmLfR9eq1Z7uJYnc9fTwFE~aZV3K2NRAeiansfMl8pDhW3rfOe1~en3nXdO2IQHilDgSSbaYMz0xbETH7WcJWv3-aZuq-dwIsvGlGIz767958nlgboo1EMkgh6INPeyv1N0FI55xzJX4-P5D31XHvhfT9XyVbNZIVde4EJ8P3RZ8ySzKFc8NaSMQODT2BOjX-tOe~39AJRbqgIYkEEPlWe5OGtrXSHjy1baxxCZj-~hOpA__&Key-Pair-Id=K1VGYTHIYLM9UM"
+        }
+      },
+      "rig": {
+        "task_id": "01a236c4-7741-7558-9a23-7acf70ff856e",
+        "submitted": "2026-12-02T13:39:39",
+        "request": {
+          "input_task_id": "01a236c0-3a25-74ef-bdcb-d48926919a76",
+          "height_meters": 1.8,
+          "animation_type": "biped",
+          "skeleton_template": "mixamo",
+          "include_fingers": false
+        },
+        "est_cost": 5,
+        "status": "SUCCEEDED",
+        "consumed_credits": 5,
+        "result": {
+          "result": {
+            "rigged_character_fbx_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a236c4-7741-7558-9a23-7acf70ff856e/output/Character_output.fbx?Expires=1796474397&Signature=Uf6~ArWD8KBfXMKGcsFr8wJs4M8gch7wGi4qBWgZIJvHiLypMeF0SsyKwxvuBQM3IExixQ0OikwlPvv~bhDvb7wOipXHf2~Vrn3AfRe~LB0SqIsAvwxBiTN2D-uy0yShNQGm4gDX5e9okAyHLIBVJPRKQLYciu7ibzD8uRydV3vCwwLKbLx5SN7ILv87fri8qPeJX489wa5UsJ4Ie0seKfNdOit6xiGdfPqiNZvS9LP9WxgWyy8hVqGLupA2UgAvlqWn-M3RYfqdTPuC2BS1Uxwx0NRf0OrlTu4K98szXEl68ua0WqrS56zhACrw2NHNb40yNd66aij438SfAKkW5g__&Key-Pair-Id=K1VGYTHIYLM9UM",
+            "rigged_character_glb_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a236c4-7741-7558-9a23-7acf70ff856e/output/Character_output.glb?Expires=1796474397&Signature=Qcx8kBjJZjk5GQxhZkM5Gi7nmx-odwUstvzgJcFCmDM0SlgbrRHRHyJ2b4pHJ~bhnw0OUaOcu02xpwrEk8uG1D6bfHOYWB1Q6873s2OsPr22t86ZYr6i88S4bu-YlGtxAsPH0q9uuJTY5Ci-2eK~ZlJWKIGwvCEx7sMPqId8ne2wajqhrP-GQxdwIEGkFxRaKLIhH8Fm43j~7Fu4CvGu8n96GRdgI6H0pQEca-nVaGJwpY89POcjYVg0q9PeqZ2U33pOpytQaHJ3Spc3aEzxE9aq8cvlZXI3zZWpCJQCwdwadm146WTWTYm~Tva~Vryvqvn-Vg2aQVyQBsQRC9CFow__&Key-Pair-Id=K1VGYTHIYLM9UM",
+            "basic_animations": {
+              "walking_glb_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a236c4-7741-7558-9a23-7acf70ff856e/output/Animation_Walking_withSkin.glb?Expires=1796474397&Signature=bsod-MUFtf1VKp9k5Z2J5JsCq7BwmdjhOIg3Hlf3gCnh47PoagOEJGjhIvc-UkaVT7u8FFKDnLiW-~jFyganwtUWsGo2-eDw7rDBf1z~PhLBXHJTUped4038U0PITrra~LmBohh~kaBe8h24QIWuELk58Vurz7ljyAzsaTB5u78OUvT4wI-CBErzuX8Uj5FDSCMpXRS5OtAn5YKWE1cuM75sdxSZwD3~0D8p2hX8Q2JM37yI~tGZVMljfgwP8nwBjJmif2vbKq82NCs6JTcOdwwBMSTP~kdl8gWKbv~qWl~dmd30u53~ihQ1FHnxJ4oGlsmKZ2Jh28iRD1fGN-2H0g__&Key-Pair-Id=K1VGYTHIYLM9UM",
+              "walking_fbx_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a236c4-7741-7558-9a23-7acf70ff856e/output/Animation_Walking_withSkin.fbx?Expires=1796474397&Signature=OSFbEPPVazX2wIgDOrotD73ozg4lyehT2c8WSslOYL7EfyWUeDXxIT1i19kA6ftBhKGukc3xPLsDWtlFIpn7wHY8-NfhImMHUBrFzTFrGKyg1~Cy5d1xQQYriL8TxjOLr8YUqLQCDTrlmwpc5LI30bA2AUXyxwQwAJVvSzS3Dsh3-Eh5EyoTWjhp70edRgSrv0cN1ulkX5IZ-g3cds8fddTG4LdUg8AkjTe6HRJFO8re~ciZagYbEbJMvFhvyLoEmSmcul4QRJlTzj-ZxNIpNbddyuJyuOK5Z-aa95Lbuk4EfaV0g2kR8hK242unBGvmqsW6x54T281tH0e7-PRODw__&Key-Pair-Id=K1VGYTHIYLM9UM",
+              "walking_armature_glb_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a236c4-7741-7558-9a23-7acf70ff856e/output/Animation_Walking_withSkin_armature.glb?Expires=1796474397&Signature=jR54UOkwNFLr~x7GqaswN3q4j2MALVckgGFcy2SQU7uxfx8Wc5HaQfbZWS7aQ1m-t83ZNxJNjsRxrVhs8hlgpSZk2TUc7xWGe56z3qgEAE19SAR843ud9rVTaaUfzJVw3T9z8PkC0-j-Q6vnCjLRnppeK0foG9QO1C0VyNzmVJLXqym14u0hNnanTuEQEv-jflth-ONn-aUilAnHid68kvZxs2uvt48TpYAj5VNh1~x8ld2IPJdTHGS0x1U3Bd7ANHcIXDI7tsmieuqKCAlF7wkeUK5cqvOY3c1MGDNZhvMCLTxM-ESugTKEiLZn85uWrbU~ywYPRjVXpLCo08EnmQ__&Key-Pair-Id=K1VGYTHIYLM9UM",
+              "running_glb_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a236c4-7741-7558-9a23-7acf70ff856e/output/Animation_Running_withSkin.glb?Expires=1796474397&Signature=nYKj2uzQdL17-kmTtxYHXRb6LJEnfDfWP9O20bd9yudwa6jKCHmehNweGuq32vbpuIu67aJM2jjx-zryUiTwR9pDIsIz8vDDIzenlsQ4mwwKXTVoEZFWZC-zRatqqkI~Gza0tzczOaC71gyT9CXIGctqr530Occq92~8Cna2PaMfyAujbfg7n~pp3hXkixMMerj1xXn6tMJLZXJ6AkX3Au37N-tLHelsobb~1DBkfRR-AVARywK6rcq2JeRYaKugt-NjJvvOzXAMGMNYrrTefJuK~KXUYJ47GV2cNfdt~v2TYl5vOYfzUK9xZVm~nvthCY6pEYLOucPtJAm7KgmYNw__&Key-Pair-Id=K1VGYTHIYLM9UM",
+              "running_fbx_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a236c4-7741-7558-9a23-7acf70ff856e/output/Animation_Running_withSkin.fbx?Expires=1796474397&Signature=fXYg9wczUZcz7J1zvaFlEvGLX5ViZIvz5SDMKE7AkpIiHwISBqa2OnCFsPt8e5touZwS02H9pA0Va6nXlZn4Pb5wqw-fqJdzX20riBuoKUoKxsFCcuI7G0E1VuJcgzHcHjvytdr0XBSehkvgchsc~ds~GSBLJqx6bgT23KQhWfgSb819Ho6f0ujW6cOwP7LMngx1~CT9kALLnWnOriST8PY3eqAW5riyrN1z3c-XPD7iJsQ48BhP7FaZjXXPG116LhuOaXvilUggJwg0uTP9TMPPEVU~98xqfrLL1vdvxS6h6OC~3LJndWH-pAOnerp61bHVP~eOJcG7lRJ4UBTbUg__&Key-Pair-Id=K1VGYTHIYLM9UM",
+              "running_armature_glb_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a236c4-7741-7558-9a23-7acf70ff856e/output/Animation_Running_withSkin_armature.glb?Expires=1796474397&Signature=RvCUuel-yDdWIt-TFWeFRR85MCEFUjAfp1ev6Lx3aniLHMx-RudGFPEsK-inP~Z6SN8yEm1M9ora6amsl~iAIsD0N28A4Nxoy7HqEYoq7LIaEV7KKJV5xf7ESE8iPW36Zm3qlb9yW-01OsgIHy9P79918W7rPWFRly7ec1JrL7ppqdiNlzmv5b38G2WWlsHrzu3L9bdIueVD1hTTrq9VHeFigoFiKN3SVODzwQ1OQMOzxG7HFezb6woSOKCC9Q4YWkNySWbZs52aJRBa0TSLTMSjO9zDTTNKsOmz9BcV0qN~UPVYBv8zAMRGl07kWoYEJaMXAXE34KeJYdS5BX1rgQ__&Key-Pair-Id=K1VGYTHIYLM9UM"
+            }
+          }
+        }
+      }
+    },
+    "bow": {
+      "preview": {
+        "task_id": "01a236b8-3519-723b-ae34-810b0e4007c7",
+        "submitted": "2026-12-02T13:26:13",
+        "request": {
+          "mode": "preview",
+          "prompt": "a simple wooden hunting longbow, recurved dark wood limbs, leather grip wrap, taut string, game asset, isolated",
+          "ai_model": "meshy-6-lite",
+          "should_remesh": true,
+          "topology": "triangle",
+          "target_polycount": 1500,
+          "target_formats": [
+            "glb"
+          ]
+        },
+        "est_cost": 5,
+        "status": "SUCCEEDED",
+        "consumed_credits": 5,
+        "result": {
+          "model_urls": {
+            "glb": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a236b8-3519-723b-ae34-810b0e4007c7/output/model.glb?Expires=4949769600&Signature=lqEwSsoG2mk~PMmvIY19r4wQIbZS6yfLJq1e~syCD6Z2iMgSHI9etax8b7iA8EpJqLR~QU-HdIoU31pZqmkjWij~scB4jDUMKLRZIXHHLtXtIrdXUmi24NIH41JxaefBmzi3Z1J7YZh~DN-VF6jNDEdIBsiJgnnK1NJdWDbkQ71o~WvZJoXsTtXtkNuw2dOqPDVaLxpwfEX3riAV2SPDlzBbsG6Avygzqc6K1rlV2X5ZkKho-oHW8FyfZTTGIXVeAiOzMYArdCvYMa7h29HnfC-e4hXMh9q2DYD9mYPH9fxaUU~BHlD7hdhAMg5JjBFdEifvw8k88onT-a3tfAQ22w__&Key-Pair-Id=K1VGYTHIYLM9UM"
+          },
+          "thumbnail_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a236b8-3519-723b-ae34-810b0e4007c7/output/preview.png?Expires=4949769600&Signature=FMrjsn67BFM-TXaCmUCpis4F5nDFZQGu5UQHJexv-b2N4kR232Ihe5YqItZkHAF1IVh4cejA9Wwhroq~lLg5Rq9xEzlieX-taZpwMr1wMjEJcQXXHSJcSyQV7qubO~RbTfIUxXT1XQi2G77-VxtwNL~d6H43Hw9LXf-6W2pc6PhXXMNdCOkWr~30uhOpMY-B~KZAcUDJ-ZkPjHXt90nw-Ixw3FNA6VvvU6jRTbMjWX7KCvd~rvpnj65JBWuBcq5iAPeQtPpj4rNHloqEPpdKtnPl6vYs0UtYd1bj1SzCnQ1Swh5xRj0l-03zJtNohnz6D78nHyTVQ27XdnMvU00sPQ__&Key-Pair-Id=K1VGYTHIYLM9UM"
+        }
+      },
+      "refine": {
+        "task_id": "01a236c0-484e-77a2-a08d-b410b143d63f",
+        "submitted": "2026-12-02T13:35:02",
+        "request": {
+          "mode": "refine",
+          "preview_task_id": "01a236b8-3519-723b-ae34-810b0e4007c7",
+          "enable_pbr": true,
+          "texture_prompt": "dark polished wooden longbow, brown leather grip wrap, pale string, realistic",
+          "texture_resolution": "2k",
+          "target_formats": [
+            "glb"
+          ]
+        },
+        "est_cost": 10,
+        "status": "SUCCEEDED",
+        "consumed_credits": 10,
+        "result": {
+          "model_urls": {
+            "glb": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a236c0-484e-77a2-a08d-b410b143d63f/output/model.glb?Expires=4949769600&Signature=MMPibYJP2Y7NZ~EvDjlCwjLJh0mkep4U7ALA-Gf4CpMtm4t2PWiOucl4y3a87dwMJmthvahjKVk73UC83duuu3Mf2E5kL2YhjnEmCwqYMuHisJrtZOXgB9VAeAG5iED~dhqvSwbpvQ26r8d4ZB0n7cCCJRA1AiV2oEDGmNKn5OHixxhohXZ23FK2XdVqyCc16ZpcCpCgqgSJlMObcb4St4O7VjDDbSZT-pyOyPiBtwSgYP2QoezdM8jWjgjswWMGRPOgiZ6AArUHHUozI2GKkTrQOZB9woPydvd1KsMwgmFzp2Y1dX17Wh2nWWklqWMzxD9qk9UxbtRwmPplGTS9Iw__&Key-Pair-Id=K1VGYTHIYLM9UM"
+          },
+          "thumbnail_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a236c0-484e-77a2-a08d-b410b143d63f/output/preview.png?Expires=4949769600&Signature=oMxxuta0oVCgpAu2nR9-1QH5kLgB6v9vmGt2MkRpa0dgFVNOp7oNycWpQy2ceJtccWz2Pmd03E09Dw0d84yz7oFv-mqvL6cVZVzgsifBdKuA5LXDEsDKQeNq-MUGZkVqR8LRvBlo81IbwvU4~aoVQvwK5bbeKq7hplfQrOh58MRJUEr~8t84WolPfRK3ePymNtV0BzlwbR1wqI8Ei414Eh9LJG3dsIDWYpx6Ca-Z5Y2rqJmXLAcl9SF-oCscQrGSCyyQ3~dJXNTzsTfYYZbokxZoSByezY5CYmW~iQ~A~x7VcQ34hEh06kIBM0m7V8wpspv8HsYTFPyntNBnRBzE3Q__&Key-Pair-Id=K1VGYTHIYLM9UM"
+        }
+      }
+    },
+    "gun": {
+      "preview": {
+        "task_id": "01a236b8-4771-72e6-9ca9-92d7f8e6f2ad",
+        "submitted": "2026-12-02T13:26:18",
+        "request": {
+          "mode": "preview",
+          "prompt": "an old single-barrel hunting rifle, worn walnut wooden stock, dark steel barrel, bolt action, game asset, isolated",
+          "ai_model": "meshy-6-lite",
+          "should_remesh": true,
+          "topology": "triangle",
+          "target_polycount": 2000,
+          "target_formats": [
+            "glb"
+          ]
+        },
+        "est_cost": 5,
+        "status": "SUCCEEDED",
+        "consumed_credits": 5,
+        "result": {
+          "model_urls": {
+            "glb": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a236b8-4771-72e6-9ca9-92d7f8e6f2ad/output/model.glb?Expires=4949769600&Signature=TXVQyV5bpTvuHIhdeN27n-d52Dm1U6IHFxZXaN0uPk59I9HQ63yiNmFSw41qkVzK4sKtzVHfWCPRD9aC-9LVih-K3sEkUErhT4XfGYN0X2k8wgjdrC6-ZELPKW5cnhh2l2LY3bNkJblyBNm5ZNkfiQAFZxvGmV8kshzUA0nt-wztAB2KvZm-WnRTCoCuYrMGnYMv4RAn6b0plDRjPSJYzJT7H~cT0mM4CHHWlI2YzRdg8~yZXOe7dIn8bU8Lyb5ErR194-Bals0b4EFeoWCcpIApiHNis1BFKODfCF3yKlqsoMF2EM3yzV8XHx5JcFIqZTkAhqr33OjqL3DYEsuOfw__&Key-Pair-Id=K1VGYTHIYLM9UM"
+          },
+          "thumbnail_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a236b8-4771-72e6-9ca9-92d7f8e6f2ad/output/preview.png?Expires=4949769600&Signature=QLhW4O3q5Kn~5zE8mp5pUsIqPspyBQfzsfENYygzsNBnok-cIWO16eNubYxDhrb1vC022DpUfXXS-MIJyImT9G9jZN15mckP-pASWGAC7xJ0zx01fEDDAjr5rSXj99lrdoV2AcT-lSUh2gh5HHe4Yb64Ywq-9JQUoz-KQatYFtYG1PjMrv5~BlzTuhm6lQK1ejg2oChbKYYMmeVRBRkBfmQTqYM3ZRdVHP8iqbKabHabypccGgNpBSI6pmUyMjz5YAMbycjgICjWBBnx9~zt5X5Cv6RDVyE8H~YxT3pUSpumRs7rdE5drvlB2ghq1VoXFlrWT9P6lnoUQjPxU0TXUg__&Key-Pair-Id=K1VGYTHIYLM9UM"
+        }
+      },
+      "refine": {
+        "task_id": "01a236c0-56a3-77e5-95f2-9016c91a1034",
+        "submitted": "2026-12-02T13:35:06",
+        "request": {
+          "mode": "refine",
+          "preview_task_id": "01a236b8-4771-72e6-9ca9-92d7f8e6f2ad",
+          "enable_pbr": true,
+          "texture_prompt": "old hunting rifle, worn walnut wood stock, dark blued steel barrel and bolt, scratches, realistic",
+          "texture_resolution": "2k",
+          "target_formats": [
+            "glb"
+          ]
+        },
+        "est_cost": 10,
+        "status": "SUCCEEDED",
+        "consumed_credits": 10,
+        "result": {
+          "model_urls": {
+            "glb": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a236c0-56a3-77e5-95f2-9016c91a1034/output/model.glb?Expires=4949769600&Signature=APChwEW1JdMrKOyoyXzb6feqKDxNTr83Ng4dzhIwVesC-hywCBkKkh9VPjHBo6RZ9ciePIVLesvFU-6kRH8oYMKk~ZYQl8OGLSYh6c2IdoEwvi8Nh9mhvsw3ejGeee6UlgYfNthO1zPcxCD-BCAOgbWmyOfIXOrrnSBilxijvMO-QxddKpcBkoZIzCf9fK6UEp3h2g2HjYEJZZ5ITh2s0NW0Jj~uxJsMHh3pjZ5bqrf9BNgmALHRBYKmQdZ1hoiEUdvhd71R1ncgmIlGDeL402hr1OFUq8QbHjXEO~ixrDnlj6uAhI~~p8r2A0F0QKK6JnJaXymZcLkn4V6fYRPK2w__&Key-Pair-Id=K1VGYTHIYLM9UM"
+          },
+          "thumbnail_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a236c0-56a3-77e5-95f2-9016c91a1034/output/preview.png?Expires=4949769600&Signature=m7JyBbAQWyH1VT0x~ar-udj4Ua8fRqTZpoO1cGFy4APm85YwKRVw8DM0E7frXifVCPrvfUAOXJXrBYFQdcnmoOskRfZs~IlyFOPDb8hdYYnDndGNacq7Ghz4kNTnoRU81OccxO8oy1Tb3SptL7NauNBzr5GB5G7lDaIRBtBZ~35PndZbFl2GonsHl6o89~uIp4T9rJUaRHrwjVKZQBhvpyfkesdmgY-bdOgUi~JWTuN7ZSualBZpErDDlqoLzwfJHT32G7BAyTVtEouX9Ja0KrlExOGVKT4QeBE6vdQCXLw74dst3BHvzMJtIz~Ci8t0ZcNZDovy3FbV794GEXUo0g__&Key-Pair-Id=K1VGYTHIYLM9UM"
+        }
+      }
+    },
+    "cart": {
+      "preview": {
+        "task_id": "01a236b8-585e-7031-9171-39f7f82f6ec3",
+        "submitted": "2026-12-02T13:26:23",
+        "request": {
+          "mode": "preview",
+          "prompt": "a small wooden two-wheeled hand cart loaded with wooden crates, sacks and a rolled tarp, weathered planks, medieval trader, game asset",
+          "ai_model": "meshy-6-lite",
+          "should_remesh": true,
+          "topology": "triangle",
+          "target_polycount": 4000,
+          "target_formats": [
+            "glb"
+          ]
+        },
+        "est_cost": 5,
+        "status": "SUCCEEDED",
+        "consumed_credits": 5,
+        "result": {
+          "model_urls": {
+            "glb": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a236b8-585e-7031-9171-39f7f82f6ec3/output/model.glb?Expires=4949769600&Signature=Ner58S-7gFfOnaKzB6i~7gq3D2ElEWlXGTKjBLrcIkpq-wVcw29h77guzflP1dQ6TFJJ7k33mOE25THZjnV8L4IaH~mwVaLORm9wfUwgW9s1SZCYJLBV97ueeS7tTmiRcPBHgdJWGtTZ3NXSTTR~ywBbAp6jGm4JhcO0Tt1u164dklWGB7OqCqTBrqFALHjuhKOM93yJCNyjloeD4kONOfCB4oY1iFYr~98aLSeyt6d7ANAVhKEpY2FuVRC41ShHxkbOh2haxPycRkD7mA~byLT41zeVoQIhP4QpJdA~vKBLQBP5w15mJNjkR3vyH2KEAxgzGTSvm79o0C~lGw9maw__&Key-Pair-Id=K1VGYTHIYLM9UM"
+          },
+          "thumbnail_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a236b8-585e-7031-9171-39f7f82f6ec3/output/preview.png?Expires=4949769600&Signature=b9CdBYmVB7e3ZhR~GlEI0YXrX5ZAsptmPPMcU9dDWKua9Rbz46YESuFImyqn-v-58wXSrDFPNOztXSuGM8q4drIzs1O-OR~84hPhQXOJFyuQhOwLimBIQmeAQu3uj2tOU0GKIVZxXe~58UFpDIYgpVRUjGSvjq5lYJ7FBYDTmQ6VNy-i5FhbcBPAAl-Wq4A9NHTJYBtqBuy3WN74qZIiwk5q3gTDNcGg~9ETh2Vx3wEj2z5Vf9mI~-heDo1Un7osHw5xnDKGdK59EZu4GeIGZsfqSjpiwVp~vAOQi4RSnjFU0r1kX9qNHdo0yqCn~sSAgHolZ3qOhDc3yKriIUH0uw__&Key-Pair-Id=K1VGYTHIYLM9UM"
+        }
+      },
+      "refine": {
+        "task_id": "01a236c0-6424-75ac-8cc0-e84c6b90630c",
+        "submitted": "2026-12-02T13:35:09",
+        "request": {
+          "mode": "refine",
+          "preview_task_id": "01a236b8-585e-7031-9171-39f7f82f6ec3",
+          "enable_pbr": true,
+          "texture_prompt": "weathered grey-brown wooden hand cart, iron-rimmed wheels, wooden crates, burlap sacks, rolled canvas tarp, rope, realistic",
+          "texture_resolution": "2k",
+          "target_formats": [
+            "glb"
+          ]
+        },
+        "est_cost": 10,
+        "status": "SUCCEEDED",
+        "consumed_credits": 10,
+        "result": {
+          "model_urls": {
+            "glb": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a236c0-6424-75ac-8cc0-e84c6b90630c/output/model.glb?Expires=4949769600&Signature=MNWxjIw43l9zrlFOnBiBH~8pe78PnLKmKJkkiK-vEGMSJGalajo8B8GksuTHIs2NQe4ifjFXul8PZ01x8UUOx~PAIZ5-WuB1W2Nic4xH1G~WMtsz3pRXSWLgg9KJmFD1i7GnrqXKxOOHGVq~752dZ6EGKr-4oEM9YScUclMSN1j9Ew3HvCMZ~vvcPDgnRQrT7OO7scBBSRiuTl7d25-R67aTV26lNlvLxEJXRgXDjuB4kdf5ocvSZIgN5MHVB4VYC9tjf9kp8J6MNhlA0K15bnQik~PsiymPH6zIr5tMX623BRGLS6ijQ6rtC9lhIn3tJJzlMp1mjaA5PRmxs4svfA__&Key-Pair-Id=K1VGYTHIYLM9UM"
+          },
+          "thumbnail_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a236c0-6424-75ac-8cc0-e84c6b90630c/output/preview.png?Expires=4949769600&Signature=e1OQ9AUuL3ripptemYw2P2e2sM~7TZzxNAcSY5NqOzBL5uy-Gmx0fO7MzBF6urXrKWs5knXat3057D5HUSaVSCuKNkHjbfSSFt6wFyo7siwAlzRo5xAwJGSy5qqPN8nCUJajoUGIzEpbfxY0y8v02d92Jzf56lTIyg~M1Ubng1gScW1RWPAnarspAJTOvjqCt-fSQgzBrt~R7arC6FqvNMyVgBVr4OZ6P0ziGJ1qzMY2H43Q9r2lGSG~jOZc53lETYqHvrPDwo-jHAqMRObctVB3OOb0fYZ2J5lqWpJUnejd4HGU73hX4Vow1~jZeIA8gahZ3kmlXmS4YzuPUhLWfQ__&Key-Pair-Id=K1VGYTHIYLM9UM"
+        }
+      }
     }
   },
   "balances": [
@@ -396,6 +621,78 @@
     {
       "at": "2026-12-02T11:26:10",
       "balance": 251
+    },
+    {
+      "at": "2026-12-02T13:25:53",
+      "balance": 251
+    },
+    {
+      "at": "2026-12-02T13:26:06",
+      "balance": 251
+    },
+    {
+      "at": "2026-12-02T13:26:10",
+      "balance": 231
+    },
+    {
+      "at": "2026-12-02T13:26:11",
+      "balance": 231
+    },
+    {
+      "at": "2026-12-02T13:26:14",
+      "balance": 226
+    },
+    {
+      "at": "2026-12-02T13:26:15",
+      "balance": 226
+    },
+    {
+      "at": "2026-12-02T13:26:19",
+      "balance": 221
+    },
+    {
+      "at": "2026-12-02T13:26:20",
+      "balance": 221
+    },
+    {
+      "at": "2026-12-02T13:26:23",
+      "balance": 216
+    },
+    {
+      "at": "2026-12-02T13:34:56",
+      "balance": 216
+    },
+    {
+      "at": "2026-12-02T13:35:00",
+      "balance": 206
+    },
+    {
+      "at": "2026-12-02T13:35:03",
+      "balance": 196
+    },
+    {
+      "at": "2026-12-02T13:35:07",
+      "balance": 186
+    },
+    {
+      "at": "2026-12-02T13:35:10",
+      "balance": 176
+    },
+    {
+      "at": "2026-12-02T13:39:33",
+      "balance": 176
+    },
+    {
+      "at": "2026-12-02T13:39:34",
+      "balance": 176
+    },
+    {
+      "at": "2026-12-02T13:39:40",
+      "balance": 171
+    },
+    {
+      "at": "2026-12-04T20:09:43",
+      "balance": 171
     }
   ]
 }

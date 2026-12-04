@@ -20,7 +20,9 @@ var zombies: Array = []
 var hits_taken := 0
 const RelicScript := preload("res://scripts/relic.gd")
 const SurvivalScript := preload("res://scripts/survival.gd")
+const TraderScript := preload("res://scripts/trader.gd")
 var survival: Node3D
+var trader: Node3D              # the trader's camp by the trail (forest only)
 const RELIC_REACH := 1.9
 var relic: Node3D               # on the pedestal (Ruins) until taken
 var carried_relic: Node3D       # on her back once held
@@ -51,6 +53,7 @@ func _ready() -> void:
 	GameState.area = area_id
 	_setup_player_light()
 	_place_lanterns()
+	_spawn_trader()
 	stalker = StalkerScript.new()
 	stalker.name = "Stalker"
 	stalker.game = self; stalker.world = world; stalker.player = player; stalker.camera = player.camera
@@ -104,6 +107,7 @@ func _warmup() -> void:
 	warming = true
 	busy = true
 	var frozen: Array = [world, player, stalker, day_night, survival]
+	if trader: frozen.append(trader)
 	frozen.append_array(zombies)
 	var modes := {}
 	for n in frozen:
@@ -464,6 +468,19 @@ func _place_lanterns() -> void:
 		lanterns.append(l)
 	print("[game] %s lanterns: %d" % [area_id, lanterns.size()])
 
+## The trader's camp (forest only): his cart, crates, lantern and the man himself, a little way along the trail.
+func _spawn_trader() -> void:
+	if not world.has_method("trader_spot"): return
+	var spot: Array = world.trader_spot()
+	var t: Node3D = TraderScript.new()
+	t.name = "Trader"
+	t.game = self; t.world = world; t.player = player
+	t.position = world.ground_point(spot[0])
+	t.rotation.y = spot[1]
+	add_child(t)
+	trader = t
+	print("[game] trader camp at %s" % str(t.global_position))
+
 func _on_phase_changed(i: int, _n: String) -> void:
 	var on: bool = i >= 3  # lit from twilight until dawn
 	for l in lanterns: l.set_lit(on)
@@ -473,6 +490,7 @@ func _on_phase_changed(i: int, _n: String) -> void:
 func is_in_safe_zone(p: Vector3) -> bool:
 	for l in lanterns:
 		if l.is_safe(p): return true
+	if trader and trader.is_safe(p): return true
 	return survival != null and survival.is_safe(p)
 
 func respawn_point() -> Vector3:
