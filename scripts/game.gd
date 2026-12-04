@@ -435,6 +435,7 @@ func open_map() -> void:
 	world_map = WorldMapScript.new()
 	world_map.game = self
 	world_map.current = area_id
+	world_map.at_swamp = world.has_method("in_swamp") and world.in_swamp(player.global_position)
 	world_map.closed.connect(func(): world_map = null; Input.mouse_mode = Input.MOUSE_MODE_CAPTURED)
 	add_child(world_map)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

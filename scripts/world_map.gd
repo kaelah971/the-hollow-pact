@@ -9,6 +9,7 @@ const INK_FADED := Color(0.23, 0.14, 0.07, 0.35)
 const RED := Color(0.55, 0.08, 0.05)
 const PLACES := {
 	"forest": {"pos": Vector2(0.30, 0.66), "label": "The Forest", "sub": "the altar, the lantern trail"},
+	"swamp": {"pos": Vector2(0.13, 0.80), "label": "The Swamp", "sub": "the drowned pond", "local": true},
 	"ruins": {"pos": Vector2(0.67, 0.40), "label": "The Ruins", "sub": "broken walls, the ruined tower"},
 	"howling": {"pos": Vector2(0.84, 0.18), "label": "The Howling", "sub": "sealed"},
 	"keep": {"pos": Vector2(0.46, 0.15), "label": "The Keep", "sub": "sealed"},
@@ -35,6 +36,7 @@ void fragment() {
 
 var game: Node
 var current := "forest"
+var at_swamp := false             # she is standing in the swamp: "you are here" follows her there
 var _paper: Control
 var _ink: Control
 var _hint: Label
@@ -97,6 +99,7 @@ func _screen_positions() -> String:
 	return s.strip_edges()
 
 func _unlocked(k: String) -> bool:
+	if PLACES.has(k) and PLACES[k].get("local", false): return true   # the swamp is part of the forest
 	return GameState.unlocked.has(k)
 
 # ---------- drawing ----------
@@ -158,6 +161,15 @@ func _draw_map() -> void:
 	var tw := rp + Vector2(0, -s.y * 0.07)
 	c.draw_rect(Rect2(tw - Vector2(7, 0), Vector2(14, 22)), INK, false, 2.0)
 	for k in 3: c.draw_rect(Rect2(tw + Vector2(-7 + k * 5, -5), Vector2(4, 5)), INK, true)
+	# the swamp: marsh hatching, reeds and the dark pond
+	var wp := _p("swamp")
+	for i in 10:
+		var q := wp + Vector2(rng.randf_range(-0.1, 0.1) * s.x, rng.randf_range(-0.05, 0.05) * s.y)
+		c.draw_line(q + Vector2(-6, 0), q + Vector2(6, 0), Color(INK, 0.45), 1.2, true)
+	for i in 7:
+		var q2 := wp + Vector2(rng.randf_range(-0.08, 0.08) * s.x, rng.randf_range(-0.045, 0.045) * s.y)
+		c.draw_line(q2, q2 + Vector2(2, -8), Color(INK, 0.4), 1.0, true)
+	c.draw_arc(wp, s.y * 0.034, 0, TAU, 28, Color(INK, 0.75), 1.6, true)
 	# the keep on the ridge (sealed) and the howling lands (sealed)
 	var kp := _p("keep")
 	var ridge := PackedVector2Array([kp + Vector2(-0.12, 0.05) * s, kp + Vector2(-0.04, -0.01) * s, kp + Vector2(0.0, 0.02) * s, kp + Vector2(0.05, -0.02) * s, kp + Vector2(0.13, 0.05) * s])
@@ -173,6 +185,9 @@ func _draw_map() -> void:
 	for i in range(0, path.size(), dot_every):
 		var done := _travel_t >= 0.0 and float(i) / path.size() <= _travel_progress_along()
 		c.draw_circle(path[i], 2.6 if done else 2.0, RED if done else INK)
+	var mpath := _path_points(_p("forest"), _p("swamp"), 30)
+	for i in range(0, mpath.size(), 2):
+		c.draw_circle(mpath[i], 1.7, Color(INK, 0.55))
 	# places
 	for k in PLACES:
 		var p := _p(k)
@@ -218,7 +233,7 @@ func _travel_progress_along() -> float:
 	return k if current == "forest" else 1.0 - k
 
 func _travel_marker_pos() -> Vector2:
-	if _travel_t < 0.0: return _p(current)
+	if _travel_t < 0.0: return _p("swamp") if at_swamp else _p(current)
 	var path := _path_points(_p("forest"), _p("ruins"), 60)
 	var u := _travel_progress_along()
 	return path[clampi(int(u * (path.size() - 1)), 0, path.size() - 1)]
@@ -241,7 +256,8 @@ func _on_input(e: InputEvent) -> void:
 		if k == "": return
 		try_travel(k)
 
-## Starts the travel animation to an unlocked area (false + hint if not possible).
+## Starts the travel animation to an unlocked area (false + hint if not possible). The swamp is a place inside the
+## forest: travelling there just walks her down the muddy path (no scene change).
 func try_travel(k: String) -> bool:
 	if not _unlocked(k):
 		_hint.text = "%s is sealed. Not yet." % PLACES[k]["label"]
@@ -252,12 +268,25 @@ func try_travel(k: String) -> bool:
 	if game and game.danger_level() > 0.45:
 		_hint.text = "Not while something is this close."
 		return false
+	if PLACES[k].get("local", false):
+		if current != "forest":
+			_hint.text = "%s lies at the western edge of the forest." % PLACES[k]["label"]
+			return false
+		_local = k
+		_travel_to = k
+		_travel_t = 0.0
+		_hint.text = "Down the muddy path to %s..." % PLACES[k]["label"]
+		print("[map] local travel -> %s" % k)
+		if game: game.event("travel " + k)
+		return true
 	_travel_to = k
 	_travel_t = 0.0
 	_hint.text = "Travelling to %s..." % PLACES[k]["label"]
 	print("[map] travel %s -> %s" % [current, k])
 	if game: game.event("travel " + k)
 	return true
+
+var _local := ""
 
 func _process(delta: float) -> void:
 	if _travel_t < 0.0: return
@@ -268,7 +297,27 @@ func _process(delta: float) -> void:
 	if _travel_t > TRAVEL_TIME + 0.9:
 		_travel_t = -100.0
 		get_tree().paused = false
+		if _local != "":
+			_walk_to_swamp()
+			_local = ""
+			close()
+			return
 		GameState.travel_to(_travel_to)
+
+## The swamp is inside the forest: put her on the muddy path, looking down it at the water.
+func _walk_to_swamp() -> void:
+	var w = game.world
+	if not w.has_method("swamp_entry"):
+		game.player.teleport(w.entrance()[0])
+		return
+	var entry: Vector2 = w.swamp_entry()
+	var mid: Vector2 = w.swamp_center()
+	var p: Vector2 = mid - (mid - entry).normalized() * (w.SWAMP_R * 0.85)   # the water's edge
+	game.player.teleport(w.ground_point(p) + Vector3(0, 0.2, 0))
+	var f := (mid - p).normalized()
+	game.player.yaw = atan2(-f.x, -f.y)
+	game.player.model.rotation.y = game.player.yaw + PI
+	game.hud.show_banner("THE SWAMP", 3.0)
 
 func _unhandled_input(e: InputEvent) -> void:
 	if _travel_t >= 0.0: return

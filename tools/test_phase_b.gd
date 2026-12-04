@@ -107,6 +107,7 @@ func _phase_b_more(g: Node, sv: Node) -> void:	# -------------------------------
 	await _weapons(g, sv)
 	await _swamp(g, sv)
 	await _fishing(g, sv)
+	await _map(g, sv)
 	g.save_progress()
 
 ## 4. weapons: the bow (aim, loose, arrow in flight, lands), the rifle (one shot kills, the noise draws the dead),
@@ -249,3 +250,21 @@ func _fishing(g: Node, sv: Node) -> void:
 	_check("cooked fish in her pack", Inventory.count("cooked_fish") == 1, Inventory.summary())
 	# selling fish to the trader is part of the shop (checked above for meat); just check the price exists
 	_check("fish sell to the trader", Items.BUYS.has("perch") and Items.BUYS.has("carp") and Items.BUYS.has("catfish"))
+
+## 7. the map: the swamp is on the parchment, travelling there walks her to the water, and the legend is complete.
+func _map(g: Node, sv: Node) -> void:
+	g.day_night.set_phase(1)
+	sv.test_cmd(["trail", "0.2"])
+	await _wait(0.3)
+	g.open_map()
+	await _wait(0.3)
+	_check("the swamp is on the map", g.world_map != null and g.world_map._unlocked("swamp") and not g.world_map.at_swamp)
+	_check("the map travels to the swamp", g.world_map.try_travel("swamp"))
+	await _wait(5.2)
+	_check("she is standing in the swamp", g.world.in_swamp(g.player.global_position), str(g.player.global_position))
+	_check("the map closed itself", g.world_map == null)
+	_check("the arrival banner shows", g.hud.banner.text == "THE SWAMP", g.hud.banner.text)
+	g.open_map(); await _wait(0.4)
+	_check("the map marks her in the swamp now", g.world_map.at_swamp)
+	g.world_map.close(); await _wait(0.3)
+	_check("the legend lists 1-4 and RMB", "1-4" in g.hud.legend.text and "RMB" in g.hud.legend.text, g.hud.legend.text)
