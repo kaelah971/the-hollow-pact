@@ -20,7 +20,9 @@ func _init() -> void:
 	_check("sealed area refuses", not g.world_map.try_travel("keep"))
 	_check("current area refuses", not g.world_map.try_travel("forest"))
 	_check("ruins accepted", g.world_map.try_travel("ruins"))
-	await _wait(1.2)
+	for i in 240:
+		await process_frame
+		if g.world_map == null or g.world_map._travel_t > 1.0: break
 	_check("marker moving along the path", g.world_map._travel_progress_along() > 0.1 and g.world_map._travel_progress_along() < 1.0, "u=%.2f" % g.world_map._travel_progress_along())
 	await _wait(4.0)
 	var r: Node = current_scene

@@ -71,7 +71,7 @@ func _init() -> void:
 	var fire: Node = sv.fires[0]
 	_check("fire lit and growing", fire.is_burning() and fire.level > 0.2, "level=%.2f" % fire.level)
 	_check("fire is a safe zone", g.is_in_safe_zone(fire.global_position + Vector3(2, 0, 0)))
-	_check("prompt: cook", sv.prompt_text == "E   Cook raw meat", sv.prompt_text)
+	_check("prompt: cook", sv.prompt_text == "E   Cook the raw meat", sv.prompt_text)
 	sv.interact()
 	await _wait(fire.COOK_TIME + 0.5)
 	_check("meat cooked", fire.cooked_ready)
