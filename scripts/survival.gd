@@ -10,6 +10,8 @@ const InventoryUI := preload("res://scripts/inventory_ui.gd")
 const LootScript := preload("res://scripts/loot.gd")
 const ShopUI := preload("res://scripts/shop_ui.gd")
 const TentScript := preload("res://scripts/tent.gd")
+const WeaponsScript := preload("res://scripts/weapons.gd")
+const ZombieScript := preload("res://scripts/zombie.gd")
 const TENT_BRANCHES := 6
 const TENT_LEAVES := 8
 
@@ -38,6 +40,7 @@ var sitting := false
 var prompt_text := ""
 var inventory_ui: CanvasLayer
 var shop_ui: CanvasLayer
+var weapons: Node3D
 var action_busy := false          # a pickup / slash / light / butcher animation holds her
 var loot: Node3D
 var tent: Node3D
@@ -67,6 +70,10 @@ func _ready() -> void:
 	add_child(loot)
 	hud.set_coins(GameState.coins)
 	_restore_tent()
+	weapons = WeaponsScript.new()
+	weapons.name = "Weapons"
+	weapons.game = game; weapons.world = world; weapons.player = player; weapons.hud = hud; weapons.survival = self
+	add_child(weapons)
 	_update_knife()
 	print("[survival] ready in %d ms" % (Time.get_ticks_msec() - t0))
 
@@ -211,6 +218,12 @@ func drop_item(id: String, n := 1) -> void:
 	drops.append({"id": id, "n": k, "node": mi})
 	hud.popup("Dropped %s" % Items.item_name(id).to_lower(), Color(0.8, 0.8, 0.8))
 	_update_knife()
+
+## An item that ends up in the world for her to pick up again (a spent arrow that stuck in the ground).
+func add_world_drop(id: String, node: Node3D) -> void:
+	if node is GeometryInstance3D:
+		(node as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	drops.append({"id": id, "n": 1, "node": node})
 
 func _nearest_drop(max_d: float) -> Dictionary:
 	var best := {}
@@ -396,6 +409,7 @@ func _build_knife() -> void:
 func _update_knife() -> void:
 	if _knife: _knife.visible = GameState.hand == "knife" and carrying == null
 	hud.set_hand(GameState.hand)
+	if weapons: weapons.sync_hand()
 
 ## LMB: slash with the knife (short range, a frontal arc). An unaware animal (sneak attack) takes a double blow.
 func slash() -> void:
@@ -422,6 +436,14 @@ func slash() -> void:
 		a.take_damage(2 if unaware else 1, player.global_position)
 		hit_any = true
 		game.event("hit " + a.kind + (" (sneak)" if unaware else ""))
+	for z in game.zombies:
+		if not is_instance_valid(z) or z.dead: continue
+		var zt: Vector3 = z.global_position - player.global_position; zt.y = 0
+		var zd := zt.length()
+		if zd > SLASH_RANGE + 0.4 or (zd > 0.6 and fwd.dot(zt / zd) < 0.25): continue
+		z.take_damage(1, player.global_position)
+		hit_any = true
+		game.event("knife hit zombie")
 	if hit_any: _swish(true)
 	await get_tree().create_timer(0.42).timeout
 	if player.anim_override == "slash": player.clear_override()
@@ -878,6 +900,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 			KEY_X:
 				toggle_sit()
+			KEY_1, KEY_2, KEY_3, KEY_4:
+				var i: int = int(event.physical_keycode) - int(KEY_1)
+				if weapons: weapons.equip(Items.WEAPON_KEYS[i])
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		slash()   # UI (backpack, map) consumes its own clicks before they get here
 
@@ -916,6 +941,7 @@ func status() -> Dictionary:
 		if is_instance_valid(a) and a.distance_to_player() < 30.0:
 			near.append("%s:%d:%.1f:%d" % [a.kind, a.state, a.distance_to_player(), a.hp])
 	s["animals"] = near
+	if weapons: s.merge(weapons.status())
 	return s
 
 ## Test helpers (test builds only): bring a herd/pack near, give items, stand next to things.
@@ -1018,8 +1044,37 @@ func test_cmd(parts: Array) -> void:
 				player.pitch = -0.3
 		"coins":
 			GameState.coins = int(parts[1]); hud.set_coins(GameState.coins)
-		"toshop":   # stand in front of the trader, facing him
-			if game.trader:
+		"hand":     # take a weapon in hand (test builds): "1".."4" or an item id
+			if parts.size() > 1:
+				var id: String = parts[1]
+				if id.is_valid_int(): weapons.equip(Items.WEAPON_KEYS[clampi(int(id) - 1, 0, 3)])
+				else: weapons.equip(id)
+				_update_knife()
+		"trail":    # stand on the trail at fraction f, facing along it (clear line of fire for weapon tests)
+			if "trail" in world:
+				var tr: PackedVector2Array = world.trail
+				var ti := clampi(int(float(parts[1]) * (tr.size() - 1)), 1, tr.size() - 2)
+				player.teleport(world.ground_point(tr[ti]) + Vector3(0, 0.2, 0))
+				var tf := tr[ti + 1] - tr[ti - 1]
+				player.yaw = atan2(-tf.x, -tf.y); player.model.rotation.y = player.yaw + PI
+		"fire":
+			weapons.fire()
+		"zombie":   # a zombie d metres ahead (weapon tests)
+			var zd := float(parts[1]) if parts.size() > 1 else 8.0
+			var zf: Vector3 = -player.camera.global_transform.basis.z; zf.y = 0; zf = zf.normalized()
+			var zp: Vector3 = player.global_position + zf * zd
+			var z: CharacterBody3D = ZombieScript.new()
+			z.game = game; z.world = world; z.player = player
+			z.position = world.ground_point(Vector2(zp.x, zp.z)) + Vector3(0, 0.1, 0)
+			add_child(z)
+			z.hit_player.connect(game._on_zombie_hit.bind(z))
+			z.died.connect(game._on_zombie_died.bind(z))
+			game.zombies.append(z)
+			game.world.obstacles.anchors = [player, game.stalker] + game.zombies
+		"aim":
+			if weapons.aiming: weapons.stop_aim()
+			else: weapons.start_aim()
+		"toshop":   # stand in front of the trader, facing him			if game.trader:
 				var q: Vector3 = game.trader.talk_point()
 				player.teleport(world.ground_point(Vector2(q.x, q.z)) + Vector3(0, 0.2, 0))
 				var to: Vector3 = game.trader.global_position - player.global_position

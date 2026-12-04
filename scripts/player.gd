@@ -50,6 +50,7 @@ signal pilot_arrived
 var anim_override := ""          # cutscenes (intro, pickup) drive the animation directly
 var cam_height_override := -1.0  # cutscenes move the camera pivot (>= 0 overrides)
 var speed_mult := 1.0            # carrying a kill slows her; actions (slash, pick up) hold her still
+var aim_mult := 1.0              # aiming a bow slows her to a walk
 
 func _ready() -> void:
 	collision_layer = Layers.PLAYER
@@ -162,7 +163,7 @@ func _physics_process(delta: float) -> void:
 		_stagger -= delta
 		input = Vector2.ZERO
 	if _land_lock > 0.0: max_speed *= 0.5
-	max_speed *= speed_mult
+	max_speed *= speed_mult * aim_mult
 	var accel := ACCEL if on_floor else AIR_ACCEL
 	var hv := Vector3(velocity.x, 0, velocity.z).lerp(dir * max_speed * input.length(), clampf(accel * delta, 0.0, 1.0))
 	velocity.x = hv.x; velocity.z = hv.z

@@ -4,6 +4,7 @@ extends CharacterBody3D
 ## walk, slower than her sprint); attacks in melee. Far from the player it sleeps (no animation, slow thinking).
 
 signal hit_player
+signal died
 
 enum { WANDER, CHASE, INVESTIGATE, RETURN }
 
@@ -16,6 +17,7 @@ const HIT_RANGE := 1.9
 const ATTACK_COOLDOWN := 1.5
 const LOSE_TIME := 4.0
 const SLEEP_DIST := 48.0
+const HP := 4                    # knife 1, arrow 2, rifle 6: four knife blows, two arrows or one bullet
 
 var game: Node
 var world: Node3D
@@ -41,6 +43,10 @@ var _want := Vector3.ZERO
 var _cur := ""
 var _sleeping := false
 var _groan_t := randf_range(3.0, 9.0)
+var hp := HP
+var dead := false
+var _mat: StandardMaterial3D
+var _flash_t := 0.0
 
 static var _groan_wav: AudioStreamWAV
 static var _lib: AnimationLibrary
@@ -63,6 +69,7 @@ func _ready() -> void:
 	collision_mask = Layers.WORLD | Layers.MONSTER
 	floor_snap_length = 0.6
 	var cs := CollisionShape3D.new(); var cap := CapsuleShape3D.new()
+	cs.name = "Shape"
 	cap.radius = 0.33; cap.height = 1.75; cs.shape = cap; cs.position.y = 0.875
 	add_child(cs)
 	model = (load("res://assets/zombie/zombie.glb") as PackedScene).instantiate()
@@ -73,6 +80,7 @@ func _ready() -> void:
 	m.metallic = 0.0
 	m.metallic_texture = null
 	mi.material_override = m
+	_mat = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # seven skinned shadow passes are too much on the web
 	var skel: Skeleton3D = model.find_child("GeneralSkeleton", true, false)
 	anim = AnimationPlayer.new()
@@ -123,7 +131,49 @@ func _senses() -> bool:
 		return d < player.noise_radius()
 	return game.monster_detects(self, SIGHT, 1.0, false)
 
+## Struck by a knife, an arrow or a bullet: it staggers, turns on her, and falls when it has taken enough.
+func take_damage(dmg: int, from: Vector3) -> void:
+	if dead: return
+	hp -= dmg
+	_flash_t = 0.16
+	_mat.albedo_color = Color(1.8, 0.55, 0.5)
+	var away := global_position - from; away.y = 0
+	if away.length() > 0.01:
+		velocity.x = away.normalized().x * 3.0
+		velocity.z = away.normalized().z * 3.0
+	if hp <= 0:
+		_die()
+		return
+	state = CHASE
+	detects = true
+	last_known = player.global_position
+	_target = last_known
+	_lost_t = 0.0
+	_groan_t = 0.0
+
+## Down for good: the body drops, lies there for a while and then is gone.
+func _die() -> void:
+	dead = true
+	detects = false
+	state = WANDER
+	set_physics_process(false)
+	velocity = Vector3.ZERO
+	var shape := get_node_or_null("Shape") as CollisionShape3D
+	if shape: shape.set_deferred("disabled", true)
+	anim.stop()
+	var tw := create_tween().set_parallel(true).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(model, "rotation:z", -PI * 0.5, 0.55)
+	tw.tween_property(model, "position:y", 0.35, 0.55)
+	_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	tw.chain().tween_property(_mat, "albedo_color:a", 0.0, 2.5).set_delay(6.0)
+	tw.chain().tween_callback(queue_free)
+	died.emit()
+
 func _physics_process(delta: float) -> void:
+	if dead: return
+	if _flash_t > 0.0:
+		_flash_t -= delta
+		if _flash_t <= 0.0: _mat.albedo_color = Color(1, 1, 1, 1)
 	var dist := distance_to_player()
 	# sleep when far away: no animation, slow thinking
 	var sleep: bool = dist > SLEEP_DIST and state == WANDER

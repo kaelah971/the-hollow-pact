@@ -45,8 +45,7 @@ func _init() -> void:
 	quit(fails)
 
 ## Later steps add their checks here.
-func _phase_b_more(g: Node, sv: Node) -> void:
-	# ---------------------------------------------------------------- 2. tent
+func _phase_b_more(g: Node, sv: Node) -> void:	# ---------------------------------------------------------------- 2. tent
 	sv.test_cmd(["toloot"]); await _wait(0.2)
 	Inventory.add("branch", 6); Inventory.add("leaves", 8)
 	_check("tent materials", sv.can_build_tent())
@@ -105,4 +104,71 @@ func _phase_b_more(g: Node, sv: Node) -> void:
 	_check("refuses when the coin runs out", Inventory.count("bait") == 0 and GameState.coins == 4)
 	sv.shop_ui.close(); await _wait(0.3)
 	_check("shop closes", sv.shop_ui == null)
+	await _weapons(g, sv)
 	g.save_progress()
+
+## 4. weapons: the bow (aim, loose, arrow in flight, lands), the rifle (one shot kills, the noise draws the dead),
+##    the knife hurting the dead, and the number keys.
+func _weapons(g: Node, sv: Node) -> void:
+	var pl: CharacterBody3D = g.player
+	g.day_night.set_phase(1)
+	sv.test_cmd(["trail", "0.62"])
+	await _wait(0.4)
+	sv.test_cmd(["give", "bow", "1"]); sv.test_cmd(["give", "arrow", "6"])
+	sv.test_cmd(["hand", "bow"])
+	await _wait(0.2)
+	_check("bow in hand", GameState.hand == "bow" and sv.weapons._props["bow"].visible and not sv.weapons._props["gun"].visible)
+	_check("ammo in the HUD", sv.hud.coin_box.ammo.begins_with("Arrows"), sv.hud.coin_box.ammo)
+	sv.weapons.start_aim()
+	await _wait(0.5)
+	_check("aim zooms in and shows the crosshair", sv.weapons.aiming and sv.hud.crosshair.visible and pl.spring.spring_length < 2.0,
+		"spring=%.2f fov=%.0f" % [pl.spring.spring_length, pl.camera.fov])
+	pl.pitch = -0.02
+	var a0 := Inventory.count("arrow")
+	sv.weapons.fire()
+	await _wait(0.08)
+	_check("arrow loosed, one arrow spent", Inventory.count("arrow") == a0 - 1 and sv.weapons._arrows.size() == 1,
+		"%d arrows, %d in the air" % [Inventory.count("arrow"), sv.weapons._arrows.size()])
+	await _wait(3.0)
+	_check("the arrow lands and is gone from the air", sv.weapons._arrows.size() == 0)
+	sv.weapons.stop_aim()
+	await _wait(0.5)
+	_check("aim released: crosshair hidden, camera back", not sv.hud.crosshair.visible and pl.spring.spring_length > 2.0)
+	# ---- the rifle: one shot drops a zombie, and the noise wakes the rest
+	sv.test_cmd(["give", "gun", "1"]); sv.test_cmd(["give", "bullet", "5"])
+	sv.test_cmd(["hand", "gun"])
+	_check("riffle in hand", GameState.hand == "gun" and sv.weapons._props["gun"].visible)
+	sv.test_cmd(["zombie", "5"])
+	var z: Node3D = g.zombies[g.zombies.size() - 1]
+	sv.test_cmd(["zombie", "30"])
+	var far: Node3D = g.zombies[g.zombies.size() - 1]
+	# face the near one, level the camera
+	var to: Vector3 = z.global_position - pl.global_position
+	pl.yaw = atan2(-to.x, -to.z); pl.model.rotation.y = pl.yaw + PI
+	pl.pitch = 0.0
+	await _wait(0.4)
+	var b0 := Inventory.count("bullet")
+	sv.weapons.fire()
+	await _wait(0.5)
+	_check("one rifle shot kills a zombie", z.dead and Inventory.count("bullet") == b0 - 1, "dead=%s bullets=%d" % [str(z.dead), Inventory.count("bullet")])
+	_check("the shot is heard: the dead turn towards it", far.state == far.INVESTIGATE, "state=%d" % far.state)
+	# ---- the knife hurts the dead too
+	sv.test_cmd(["hand", "knife"])
+	sv.test_cmd(["zombie", "1.6"])
+	var z2: Node3D = g.zombies[g.zombies.size() - 1]
+	var to2: Vector3 = z2.global_position - pl.global_position
+	pl.yaw = atan2(-to2.x, -to2.z); pl.model.rotation.y = pl.yaw + PI
+	await _wait(0.3)
+	var hp0: int = z2.hp
+	sv.slash()
+	await _wait(0.9)
+	_check("the knife cuts the dead", z2.hp < hp0, "%d -> %d" % [hp0, z2.hp])
+	for zz in g.zombies.duplicate(): zz.queue_free()
+	g.zombies.clear()
+	# ---- number keys
+	sv.test_cmd(["hand", "1"])
+	_check("key 1 takes the knife", GameState.hand == "knife")
+	sv.test_cmd(["hand", "2"])
+	_check("key 2 takes the bow", GameState.hand == "bow")
+	sv.test_cmd(["hand", "4"])
+	_check("key 4: she has no rod yet, so it stays", GameState.hand == "bow")

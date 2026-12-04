@@ -234,8 +234,13 @@ func _spawn_zombies() -> void:
 		z.rotation.y = randf() * TAU
 		holder.add_child(z)
 		z.hit_player.connect(_on_zombie_hit.bind(z))
+		z.died.connect(_on_zombie_died.bind(z))
 		zombies.append(z)
 	print("[game] zombies: %d" % zombies.size())
+
+func _on_zombie_died(z: Node3D) -> void:
+	zombies.erase(z)
+	event("zombie down")
 
 # ---------- the relic ----------
 func _setup_relic() -> void:
@@ -971,6 +976,8 @@ func _shot_setup() -> void:
 		player.model.rotation.y = player.yaw + PI
 	if has_meta("phase"): day_night.set_phase(int(get_meta("phase")))
 	if has_meta("yaw"): player.yaw = deg_to_rad(float(get_meta("yaw"))); player.model.rotation.y = player.yaw + PI
+	if has_meta("front"):  # look at her from the front (weapon checks): her facing stays, the camera swings round
+		player.yaw = player.model.rotation.y + deg_to_rad(float(get_meta("front")))
 	if has_meta("pitch"): player.pitch = deg_to_rad(float(get_meta("pitch")))
 	if has_meta("walk"): player.auto_input = Vector2(0, -1)
 	if has_meta("stalker"):  # place the stalker at distance d in front of the camera
@@ -1048,6 +1055,10 @@ func _shot_setup() -> void:
 		for kv in String(get_meta("give")).split(","):
 			var p := kv.split(":")
 			survival.test_cmd(["give", p[0], p[1] if p.size() > 1 else "1"])
+	if has_meta("hand"):
+		survival.test_cmd(["give", String(get_meta("hand")), "1"])
+		survival.test_cmd(["hand", String(get_meta("hand"))])
+	if has_meta("aim"): survival.weapons.start_aim()
 	if has_meta("herd"): survival.test_cmd(["herd", get_meta("herd")])
 	if has_meta("carry"): survival.test_cmd(["carrynow"])
 	if has_meta("pack"): survival.test_cmd(["pack", get_meta("pack")])

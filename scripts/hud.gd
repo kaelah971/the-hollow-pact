@@ -21,6 +21,7 @@ var marker: Control
 var stats: Control
 var hand_box: Control
 var coin_box: Control
+var crosshair: Control
 var _popups: Array = []
 
 ## Health and hunger bars (bottom left).
@@ -97,6 +98,15 @@ class QuestMarker extends Control:
 		var txt := "%d m" % int(dist)
 		var w := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
 		draw_string(f, p + Vector2(-w * 0.5, 26), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, col)
+
+## Aiming crosshair: four short ticks around a dot.
+class Crosshair extends Control:
+	func _draw() -> void:
+		var c := size * 0.5
+		var col := Color(0.95, 0.93, 0.85, 0.85)
+		for d in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
+			draw_line(c + d * 7.0, c + d * 15.0, col, 2.0, true)
+		draw_circle(c, 1.6, col)
 
 ## Small "hidden" eye: a closed, lidded eye with a slash, drawn so the web font is not needed.
 class EyeIcon extends Control:
@@ -180,6 +190,12 @@ func _ready() -> void:
 	marker.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(marker)
+	crosshair = Crosshair.new()
+	crosshair.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	crosshair.offset_left = -20; crosshair.offset_right = 20; crosshair.offset_top = -20; crosshair.offset_bottom = 20
+	crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	crosshair.visible = false
+	add_child(crosshair)
 	vignette = ColorRect.new()
 	vignette.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -357,6 +373,12 @@ func set_ammo(text: String) -> void:
 func set_hand(id: String) -> void:
 	hand_box.id = id
 	hand_box.queue_redraw()
+
+## The aiming crosshair (bow / rod).
+func show_crosshair(on: bool) -> void:
+	if crosshair == null: return
+	crosshair.visible = on
+	crosshair.queue_redraw()
 
 ## A short line ("+1 stick") that rises from just above the prompt and fades.
 func popup(text: String, col := Color(0.95, 0.92, 0.8)) -> void:
