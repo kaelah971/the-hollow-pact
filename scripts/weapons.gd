@@ -98,12 +98,7 @@ func _build_props() -> void:
 	_prop("gun", "res://assets/weapons/gun_mesh.res", "res://assets/weapons/gun_albedo.png", 1.0,
 		Vector3(0, PI * 0.5, 0), Vector3(0.04, 0.02, 0.16), Vector3.ZERO)
 	# the rod points forward and up
-	_prop("rod", "res://assets/weapons/bow_mesh.res", "res://assets/weapons/bow_albedo.png", 1.6,
-		Vector3(0.4, PI * 0.5, 0), Vector3(0.05, 0.1, 0.1), Vector3.ZERO)
-	_props["rod"].visible = false
-	for id in ["bow", "gun"]:
-		var mi := (_props[id] as Node3D).find_children("*", "MeshInstance3D", true, false)
-		if mi.size() > 0: (mi[0] as MeshInstance3D).visible = true
+	_build_rod()
 	# muzzle flash sprite on the rifle
 	_muzzle = Sprite3D.new()
 	_muzzle.texture = preload("res://scripts/lantern.gd")._get_glow_tex()
@@ -115,6 +110,40 @@ func _build_props() -> void:
 	_muzzle.position = Vector3(0, 0, 0.55)
 	_muzzle.visible = false
 	_props["gun"].add_child(_muzzle)
+
+## The fishing rod, built from primitives: a tapered cane, a cork grip and a reel.
+func _build_rod() -> void:
+	var pivot := Node3D.new()
+	pivot.name = "rod"
+	var cane := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.006; cm.bottom_radius = 0.016; cm.height = 1.7; cm.radial_segments = 5; cm.rings = 1
+	cane.mesh = cm
+	var wood := StandardMaterial3D.new(); wood.albedo_color = Color(0.42, 0.3, 0.16); wood.roughness = 0.9
+	cane.material_override = wood
+	cane.rotation.x = -0.55                      # angled up and forward
+	cane.position = Vector3(0, 0.55, 0.35)
+	var grip := MeshInstance3D.new()
+	var gm := CylinderMesh.new(); gm.top_radius = 0.022; gm.bottom_radius = 0.024; gm.height = 0.26; gm.radial_segments = 6
+	grip.mesh = gm
+	var cork := StandardMaterial3D.new(); cork.albedo_color = Color(0.55, 0.42, 0.27); cork.roughness = 1.0
+	grip.material_override = cork
+	grip.rotation.x = -0.55
+	grip.position = Vector3(0, 0.06, 0.02)
+	var reel := MeshInstance3D.new()
+	var rm := CylinderMesh.new(); rm.top_radius = 0.05; rm.bottom_radius = 0.05; rm.height = 0.03; rm.radial_segments = 8
+	reel.mesh = rm
+	var iron := StandardMaterial3D.new(); iron.albedo_color = Color(0.3, 0.31, 0.33); iron.metallic = 0.5; iron.roughness = 0.45
+	reel.material_override = iron
+	reel.rotation.z = PI * 0.5
+	reel.position = Vector3(0.02, 0.02, 0.1)
+	for m in [cane, grip, reel]:
+		(m as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		(m as MeshInstance3D).layers = 1 | 2
+		pivot.add_child(m)
+	pivot.visible = false
+	hand.add_child(pivot)
+	_props["rod"] = pivot
 
 ## Show the prop for the item in hand (and hide the others); update the HUD ammo.
 func sync_hand() -> void:

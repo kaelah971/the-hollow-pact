@@ -18,6 +18,8 @@ var lit := false
 var level := 0.0                  # 0..1 visible flame size
 var cooking := 0.0                # seconds left (0 = not cooking)
 var cooked_ready := false
+var cooking_id := "raw_meat"      # what is on the spit
+var cooked_id := "cooked_meat"    # what it becomes
 var real_light := false
 
 var _flames: CPUParticles3D
@@ -202,7 +204,9 @@ func ignite() -> void:
 	lit = true
 	level = 0.05
 
-func start_cooking() -> void:
+func start_cooking(from_id := "raw_meat") -> void:
+	cooking_id = from_id
+	cooked_id = Items.COOKS.get(from_id, "cooked_meat")
 	cooking = COOK_TIME
 	cooked_ready = false
 	_meat_mat.albedo_color = Color(0.72, 0.2, 0.2)

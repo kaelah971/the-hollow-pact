@@ -106,6 +106,7 @@ func _phase_b_more(g: Node, sv: Node) -> void:	# -------------------------------
 	_check("shop closes", sv.shop_ui == null)
 	await _weapons(g, sv)
 	await _swamp(g, sv)
+	await _fishing(g, sv)
 	g.save_progress()
 
 ## 4. weapons: the bow (aim, loose, arrow in flight, lands), the rifle (one shot kills, the noise draws the dead),
@@ -192,3 +193,59 @@ func _swamp(g: Node, sv: Node) -> void:
 	_check("no tent standing in water", not sv._tent_spot_ok(c))
 	_check("the swamp has its own node", g.swamp != null and g.swamp.get_node_or_null("Water") != null)
 	g.player.wade_mult = 1.0
+
+## 6. fishing: cast, bite, the tension fight, a fish in the pack, cooked on the fire and sold.
+func _fishing(g: Node, sv: Node) -> void:
+	sv.test_cmd(["give", "rod", "1"]); sv.test_cmd(["give", "bait", "5"])
+	sv.test_cmd(["hand", "4"])
+	await _wait(0.2)
+	_check("the rod in hand", GameState.hand == "rod" and sv.weapons._props["rod"].visible)
+	_check("bait shows in the HUD", sv.hud.coin_box.ammo.begins_with("Bait"), sv.hud.coin_box.ammo)
+	var c: Vector2 = g.world.pond_center()
+	var stand := Vector2(c.x, c.y + g.world.pond_radius() + 4.0)
+	sv.test_cmd(["pos", str(stand.x), str(stand.y)])
+	var to := Vector3(c.x - stand.x, 0, c.y - stand.y)
+	g.player.yaw = atan2(-to.x, -to.z); g.player.model.rotation.y = g.player.yaw + PI
+	g.player.pitch = -0.35
+	await _wait(0.5)
+	var bait0 := Inventory.count("bait")
+	sv.fishing.cast()
+	await _wait(0.2)
+	_check("cast: one bait spent, the float is in the air", Inventory.count("bait") == bait0 - 1 and sv.fishing.state == sv.fishing.CAST,
+		"state=%d" % sv.fishing.state)
+	await _wait(1.3)
+	_check("the float lands on the water", sv.fishing.state == sv.fishing.WAIT, "state=%d" % sv.fishing.state)
+	sv.fishing._t = 99.0
+	await _wait(0.3)
+	_check("the float dips (a bite)", sv.fishing.state == sv.fishing.BITE, "state=%d" % sv.fishing.state)
+	sv.fishing.click(true)
+	await _wait(0.2)
+	_check("hooked: the fight starts", sv.fishing.state == sv.fishing.FIGHT and sv.fishing._ui.visible)
+	for i in 70:
+		sv.fishing._holding = sv.fishing._tension < 0.45
+		await _wait(0.1)
+		if sv.fishing.state != sv.fishing.FIGHT: break
+	var fish_n := Inventory.count("perch") + Inventory.count("carp") + Inventory.count("catfish")
+	_check("a fish is landed", sv.fishing.state == sv.fishing.LANDED and fish_n == 1, "state=%d fish=%d" % [sv.fishing.state, fish_n])
+	# cook it on a fire and take it off
+	sv.test_cmd(["trail", "0.7"])
+	await _wait(0.3)
+	Inventory.add("branch", 4)
+	_check("build a fire", sv.build_campfire())
+	await _wait(0.2)
+	sv.test_cmd(["tofire"]); await _wait(0.3)
+	Inventory.remove("raw_meat", Inventory.count("raw_meat"))   # so the fire picks the fish
+	sv.test_cmd(["tofire"]); await _wait(0.3)
+	sv.interact()      # light it
+	await _wait(3.8)
+	_check("the fire offers to cook the fish", sv.prompt_text.begins_with("E   Cook the") and not sv.prompt_text.contains("raw meat"), sv.prompt_text)
+	sv.interact()      # cook
+	await _wait(0.5)
+	await _wait(8.0)
+	var fire: Node3D = sv.nearest_fire(3.0)
+	_check("the fish is cooked on the spit", fire != null and fire.cooked_ready, "ready=%s" % str(fire.cooked_ready if fire else false))
+	sv.interact()      # take it off
+	await _wait(0.6)
+	_check("cooked fish in her pack", Inventory.count("cooked_fish") == 1, Inventory.summary())
+	# selling fish to the trader is part of the shop (checked above for meat); just check the price exists
+	_check("fish sell to the trader", Items.BUYS.has("perch") and Items.BUYS.has("carp") and Items.BUYS.has("catfish"))

@@ -1071,6 +1071,7 @@ func _shot_setup() -> void:
 		survival.test_cmd(["give", String(get_meta("hand")), "1"])
 		survival.test_cmd(["hand", String(get_meta("hand"))])
 	if has_meta("aim"): survival.weapons.start_aim()
+	if has_meta("fishfight"): survival.test_cmd(["fishfight"])
 	if has_meta("herd"): survival.test_cmd(["herd", get_meta("herd")])
 	if has_meta("carry"): survival.test_cmd(["carrynow"])
 	if has_meta("pack"): survival.test_cmd(["pack", get_meta("pack")])

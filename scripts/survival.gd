@@ -12,6 +12,7 @@ const ShopUI := preload("res://scripts/shop_ui.gd")
 const TentScript := preload("res://scripts/tent.gd")
 const WeaponsScript := preload("res://scripts/weapons.gd")
 const ZombieScript := preload("res://scripts/zombie.gd")
+const FishingScript := preload("res://scripts/fishing.gd")
 const TENT_BRANCHES := 6
 const TENT_LEAVES := 8
 
@@ -41,6 +42,7 @@ var prompt_text := ""
 var inventory_ui: CanvasLayer
 var shop_ui: CanvasLayer
 var weapons: Node3D
+var fishing: Node3D
 var action_busy := false          # a pickup / slash / light / butcher animation holds her
 var loot: Node3D
 var tent: Node3D
@@ -74,6 +76,10 @@ func _ready() -> void:
 	weapons.name = "Weapons"
 	weapons.game = game; weapons.world = world; weapons.player = player; weapons.hud = hud; weapons.survival = self
 	add_child(weapons)
+	fishing = FishingScript.new()
+	fishing.name = "Fishing"
+	fishing.game = game; fishing.world = world; fishing.player = player; fishing.survival = self; fishing.hud = hud; fishing.weapons = weapons
+	add_child(fishing)
 	_update_knife()
 	print("[survival] ready in %d ms" % (Time.get_ticks_msec() - t0))
 
@@ -820,11 +826,12 @@ func _interaction() -> Array:
 		return ["E   Put the %s down   (butcher it at a campfire)" % carrying.display_name(), _drop_carried]
 	var f := nearest_fire(FIRE_REACH)
 	if f:
-		if f.cooked_ready: return ["E   Take the cooked meat", func(): f.take_cooked(); Inventory.add("cooked_meat", 1); hud.popup("+1 cooked meat", Color(1.0, 0.85, 0.55)); game.event("took cooked meat")]
+		if f.cooked_ready: return ["E   Take the %s" % Items.item_name(f.cooked_id).to_lower(), func(): f.take_cooked(); Inventory.add(f.cooked_id, 1); hud.popup("+1 %s" % Items.item_name(f.cooked_id).to_lower(), Color(1.0, 0.85, 0.55)); game.event("took cooked food")]
 		if not f.lit and f.fuel > 0.0: return ["E   Light the fire", _light_fire.bind(f)]
 		var low: bool = f.fuel < 60.0 and Inventory.wood_total() > 0
-		if f.is_burning() and f.cooking <= 0.0 and Inventory.count("raw_meat") > 0 and not low:
-			return ["E   Cook raw meat", func(): Inventory.remove("raw_meat", 1); f.start_cooking(); hud.popup("Cooking...", Color(1.0, 0.85, 0.6)); game.event("cooking")]
+		var food := _cookable()
+		if f.is_burning() and f.cooking <= 0.0 and food != "" and not low:
+			return ["E   Cook the %s" % Items.item_name(food).to_lower(), func(): Inventory.remove(food, 1); f.start_cooking(food); hud.popup("Cooking...", Color(1.0, 0.85, 0.6)); game.event("cooking " + food)]
 		if Inventory.wood_total() > 0 and f.fuel < f.MAX_FUEL - f.FUEL_PER_WOOD:
 			var label := "E   Add wood to the fire   (%d s left)" % int(f.fuel) if f.lit else "E   Add wood   (fire is out)"
 			return [label, func(): Inventory.take_wood(1); f.add_wood(1); hud.popup("+1 wood on the fire", Color(1.0, 0.8, 0.5)); game.event("fed fire")]
@@ -846,6 +853,12 @@ func _interaction() -> Array:
 		var fo := _nearest_forage(REACH)
 		if not fo.is_empty(): return ["E   Pick up %s" % Items.item_name(fo["id"]).to_lower(), _pick_forage.bind(fo)]
 	return ["", Callable()]
+
+## The first raw thing in her pack a fire can cook (meat, then fish).
+func _cookable() -> String:
+	for id in ["raw_meat", "perch", "carp", "catfish"]:
+		if Inventory.count(id) > 0: return id
+	return ""
 
 ## E pressed: returns true if survival used it.
 func interact() -> bool:
@@ -942,6 +955,7 @@ func status() -> Dictionary:
 			near.append("%s:%d:%.1f:%d" % [a.kind, a.state, a.distance_to_player(), a.hp])
 	s["animals"] = near
 	if weapons: s.merge(weapons.status())
+	if fishing: s.merge(fishing.status())
 	return s
 
 ## Test helpers (test builds only): bring a herd/pack near, give items, stand next to things.
@@ -1060,6 +1074,14 @@ func test_cmd(parts: Array) -> void:
 				player.yaw = atan2(-tf.x, -tf.y); player.model.rotation.y = player.yaw + PI
 		"fire":
 			weapons.fire()
+		"fishfight":   # a fish already on the line (screenshot checks)
+			if fishing:
+				var fw: Vector3 = player.model.global_transform.basis.z
+				fishing._water = Vector3(player.global_position.x + fw.x * 6.0, world.water_y if "water_y" in world else player.global_position.y, player.global_position.z + fw.z * 6.0)
+				fishing._float.visible = true
+				fishing._float.global_position = fishing._water
+				fishing._line.visible = true
+				fishing._hook_fish()
 		"zombie":   # a zombie d metres ahead (weapon tests)
 			var zd := float(parts[1]) if parts.size() > 1 else 8.0
 			var zf: Vector3 = -player.camera.global_transform.basis.z; zf.y = 0; zf = zf.normalized()
