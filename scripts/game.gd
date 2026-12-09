@@ -24,6 +24,7 @@ const TraderScript := preload("res://scripts/trader.gd")
 const SwampScript := preload("res://scripts/swamp.gd")
 const WerewolfScript := preload("res://scripts/werewolf.gd")
 const ThiefScript := preload("res://scripts/thief.gd")
+const ThiefLordScript := preload("res://scripts/thief_lord.gd")
 var survival: Node3D
 var trader: Node3D              # the trader's camp by the trail (forest only)
 var swamp: Node3D               # the waterlogged western edge (forest only)
@@ -72,6 +73,7 @@ func _ready() -> void:
 	stalker.caught.connect(_on_caught)
 	_spawn_zombies()
 	_setup_relics()
+	_spawn_guards()
 	survival = SurvivalScript.new()
 	survival.name = "Survival"
 	survival.game = self; survival.world = world; survival.player = player; survival.hud = hud
@@ -345,6 +347,25 @@ func _on_wolf_bite(dmg: float, w: Node3D) -> void:
 func _on_wolf_died(w: Node3D) -> void:
 	werewolves.erase(w)
 	event("werewolf down")
+
+## The Keep's garrison: his men at their posts, and the lord himself by the dais.
+func _spawn_guards() -> void:
+	if not world.has_method("thief_sites"): return
+	var sites: Array = world.thief_sites()
+	for i in sites.size():
+		var p: Vector2 = sites[i][0]
+		var is_lord: bool = int(sites[i][1]) == 2
+		var t: CharacterBody3D = (ThiefLordScript if is_lord else ThiefScript).new()
+		t.game = self; t.world = world; t.player = player
+		t.position = world.ground_point(p)
+		add_child(t)
+		t.stole.connect(_on_relic_stolen.bind(t))
+		t.dropped.connect(_on_relic_dropped.bind(t))
+		t.escaped.connect(_on_thief_escaped.bind(t))
+		thieves.append(t)
+		if is_lord:
+			event("the thief lord")
+			print("[game] the thief lord is here")
 
 # ---------- the thieves who come for the relic ----------
 ## While she carries a relic, someone starts following her. He keeps his distance, rushes when he sees a chance and
@@ -1386,6 +1407,26 @@ func _shot_setup() -> void:
 		day_night.heal = Relics.heal_level()
 		day_night._apply()
 	if has_meta("ward"): survival.spells.cast_ward()
+	if has_meta("freeze"):  # put the garrison back at its posts and hold it there (screenshot checks)
+		if world.has_method("thief_sites"):
+			var sites: Array = world.thief_sites()
+			for i in mini(sites.size(), thieves.size()):
+				var gt: Node3D = thieves[i]
+				gt.set_physics_process(false)
+				gt.global_position = world.ground_point(sites[i][0])
+				gt.rotation.y = PI
+	if has_meta("thief"):  # a thief standing d metres in front of her (screenshot checks)
+		var td := float(get_meta("thief"))
+		var tf: Vector3 = -player.camera.global_transform.basis.z
+		tf.y = 0
+		tf = tf.normalized()
+		var tp: Vector3 = player.global_position + tf * td
+		var tt: CharacterBody3D = ThiefScript.new()
+		tt.game = self; tt.world = world; tt.player = player
+		tt.position = world.ground_point(Vector2(tp.x, tp.z))
+		add_child(tt)
+		tt.set_physics_process(false)
+		thieves.append(tt)
 	if has_meta("herd"): survival.test_cmd(["herd", get_meta("herd")])
 	if has_meta("carry"): survival.test_cmd(["carrynow"])
 	if has_meta("pack"): survival.test_cmd(["pack", get_meta("pack")])

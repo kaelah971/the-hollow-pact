@@ -8,6 +8,7 @@ const SAVE_VERSION := 5
 const AREAS := {
 	"forest": {"scene": "res://scenes/main.tscn", "title": "The Forest"},
 	"ruins": {"scene": "res://scenes/ruins.tscn", "title": "The Ruins"},
+	"keep": {"scene": "res://scenes/keep.tscn", "title": "The Keep"},
 }
 
 static var area := "forest"
@@ -20,7 +21,7 @@ static var relic_stolen := ""            # site id a thief is running off with r
 static var intro_done := false
 static var deaths := 0
 static var won := false
-static var unlocked: Array = ["forest", "ruins"]
+static var unlocked: Array = ["forest", "ruins", "keep"]
 static var respawn := {"forest": -1, "ruins": -1}   # lantern index per area, -1 = area entrance
 static var arrival := ""
 static var t_begin := 0                 # ticks when the player pressed Begin (load-time measurement)
@@ -46,7 +47,7 @@ static func fresh_inventory() -> Array:
 static func reset() -> void:
 	area = "forest"; time = 30.0; day = 1; relic_held = false; relics_held = []; relics_returned = []; relic_stolen = ""
 	intro_done = false; deaths = 0; won = false
-	unlocked = ["forest", "ruins"]; respawn = {"forest": -1, "ruins": -1}
+	unlocked = ["forest", "ruins", "keep"]; respawn = {"forest": -1, "ruins": -1, "keep": -1}
 	inventory = fresh_inventory(); hand = "knife"; health = 100.0; hunger = 100.0; campfires = []
 	coins = 0; looted = []; tent = {}; respawn_tent = false
 

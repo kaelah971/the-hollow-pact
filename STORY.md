@@ -70,3 +70,11 @@ Chapters 1-4 are playable end to end, and chapter 5's last relic is the third on
 - Spells woven from the returned relics: ward (Q, after one relic) throws monsters back and dazes them; mending
   (F, after two relics) closes her wounds. Charges come back with every relic home and with a sleep in the tent.
 - With all three relics home the whole valley is healed: THE VALLEY REMEMBERS.
+
+## The Keep (the last chapter)
+
+The last relic is not in the forest: the thieves carried it to the Keep on the ridge and their lord keeps it on the
+stone dais in the courtyard. The Keep opens on the map once two relics are home. It is a walled courtyard with a
+gate, a keep tower, ruined houses and a garrison - the thief lord and four of his men - and no dead: the living are
+the danger there. Take the relic off the dais and carry it back to the altar: with the third one home the valley is
+whole.

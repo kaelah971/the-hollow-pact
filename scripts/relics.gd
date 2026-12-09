@@ -8,8 +8,8 @@ const ALL := [
 		"hint": "It lies inside the ruined tower, on its pedestal."},
 	{"id": "pond", "area": "forest", "name": "the drowned relic", "where": "the swamp",
 		"hint": "It lies under the water in the swamp, out in the open pond."},
-	{"id": "den", "area": "forest", "name": "the howling relic", "where": "the wolves' den",
-		"hint": "The wolves keep it in their den, north-east of the trail."},
+	{"id": "howling", "area": "keep", "name": "the howling relic", "where": "the Keep",
+		"hint": "The thief lord keeps it behind the walls of the Keep on the ridge."},
 ]
 
 ## What the land does when a relic comes home (shown after the beam).

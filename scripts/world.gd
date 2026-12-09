@@ -138,10 +138,7 @@ func swamp_entry() -> Vector2:
 
 ## Where this area keeps relics: [{"id", "pos": Vector3}] (the tower relic lives in the Ruins, not here).
 func relic_positions() -> Array:
-	return [
-		{"id": "pond", "pos": Vector3(SWAMP_C.x, water_y + 0.35, SWAMP_C.y)},
-		{"id": "den", "pos": ground_point(DEN_POS) + Vector3(0, 1.3, 0)},
-	]
+	return [{"id": "pond", "pos": Vector3(SWAMP_C.x, water_y + 0.35, SWAMP_C.y)}]
 
 ## Where the werewolves come from.
 func den_position() -> Vector2:

@@ -45,6 +45,7 @@ done
 | test_intro | new game intro sequence, first objective, not replayed |
 | test_pilot | test autopilot: forest trail to the altar, sneaking to the relic |
 | test_survival | backpack + stacking, forage pickup, pigs/hyenas spawn, sneak kill, carry, campfire build/butcher/light/cook/eat, add wood, sit + heal + faster time, hunger, hyena pack at night + pack breaks, save/reload (inventory, health, fire) |
+| test_keep | The Keep: its own scene, the gate and the walls, the garrison and the thief lord, the howling relic on the dais, the map unsealing it, and carrying it to the altar ending the chapter (10 checks) |
 | test_curse | Phase C: the full moon on every second night, the midnight summoning, the wolves hunting her, light holding them off, two rounds to put one down, dawn turning them back, the thief who takes the relic and drops it when he dies, the ward and mending (34 checks) |
 | test_phase_b | Phase B in one suite: coins from chests/bodies + hides, tents (build, sleep, move), the trader and his shop, weapons (aim, arrow flight, rifle kill, gunshot noise, knife vs the dead, 1-4 keys), the swamp (depth, wading, no tent in water), fishing (cast, bite, tension fight, cooking the catch), the map and the legend, save/reload of all of it |
 
@@ -83,7 +84,8 @@ after the ending, Esc release the mouse. (T skips a day phase in test builds onl
   They are not rigged (Meshy auto-rigging is humanoid-only): legs swing in a vertex shader (`animal.gd`).
 - Extra player clips (slash, sit_enter/idle/exit, kneel) come from the Quaternius pack via `tools/extract_clips.gd`.
 - URL params (test build): `give=stick:3,raw_meat:1`, `herd=12`, `pack=14`, `carry=1`, `hand=bow|gun|rod`, `aim=1`,
-  `fishfight=1`, `front=<deg>` (look at her from the front), `wolves=<m>` (two werewolves in front), `heal=<n>` (n relics
+  `fishfight=1`, `front=<deg>` (look at her from the front), `wolves=<m>` (two werewolves in front), `thief=<m>` (a thief in front), `freeze=1` (the Keep garrison back at its posts),
+  `heal=<n>` (n relics
   home), `ward=1` (cast the ward); `perf=nosurv|noanimals|noforage` for fps A/B.
   `window.__cmd("surv <cmd>")`: give, herd, pack, behind, tobody, tofire, toforage, away, stats, face, carrynow,
   coins, pos, trail, hand, fire, zombie, fishfight, facepond.

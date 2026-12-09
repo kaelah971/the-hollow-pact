@@ -12,7 +12,7 @@ const PLACES := {
 	"swamp": {"pos": Vector2(0.13, 0.80), "label": "The Swamp", "sub": "the drowned pond", "local": true},
 	"ruins": {"pos": Vector2(0.67, 0.40), "label": "The Ruins", "sub": "broken walls, the ruined tower"},
 	"howling": {"pos": Vector2(0.84, 0.18), "label": "The Howling", "sub": "sealed"},
-	"keep": {"pos": Vector2(0.46, 0.15), "label": "The Keep", "sub": "sealed"},
+	"keep": {"pos": Vector2(0.46, 0.15), "label": "The Keep", "sub": "the thieves stronghold"},
 }
 const PARCHMENT := "shader_type canvas_item;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -112,6 +112,7 @@ func _screen_positions() -> String:
 
 func _unlocked(k: String) -> bool:
 	if PLACES.has(k) and PLACES[k].get("local", false): return true   # the swamp is part of the forest
+	if k == "keep": return Relics.returned() >= 2                    # the thieves hole up there once two relics are home
 	return GameState.unlocked.has(k)
 
 # ---------- drawing ----------
@@ -197,6 +198,9 @@ func _draw_map() -> void:
 	for i in range(0, path.size(), dot_every):
 		var done := _travel_t >= 0.0 and float(i) / path.size() <= _travel_progress_along()
 		c.draw_circle(path[i], 2.6 if done else 2.0, RED if done else INK)
+	var kpath := _path_points(_p("forest"), _p("keep"), 40)
+	for i in range(0, kpath.size(), 2):
+		c.draw_circle(kpath[i], 1.7, Color(INK, 0.5))
 	var mpath := _path_points(_p("forest"), _p("swamp"), 30)
 	for i in range(0, mpath.size(), 2):
 		c.draw_circle(mpath[i], 1.7, Color(INK, 0.55))

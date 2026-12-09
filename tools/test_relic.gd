@@ -49,12 +49,8 @@ func _init() -> void:
 	f.day_night.set_phase(2)
 	await _wait(0.3)
 	_check("forest: marker to the altar", f.hud.objective.text.contains("Return the tower's relic") and f.hud.marker.dist > 50.0, "dist=%.0f" % f.hud.marker.dist)
-	# the forest keeps the other two relics
-	_check("the forest holds the pond and den relics", f.relics.size() == 2, str(f.relics.size()))
-	var ids := []
-	for n in f.relics: ids.append(String(n.get_meta("site")))
-	_check("the drowned relic is in the pond", "pond" in ids)
-	_check("the howling relic is in the den", "den" in ids)
+	# the forest keeps the drowned relic; the howling one waits in the Keep
+	_check("the forest holds the drowned relic", f.relics.size() == 1 and String(f.relics[0].get_meta("site")) == "pond", str(f.relics.size()))
 	var pond: Vector3 = f.world.relic_positions()[0]["pos"]
 	_check("the drowned relic floats on the pond", absf(pond.y - f.world.water_y) < 1.0 and f.world.water_depth(pond) > 0.3, "y=%.2f" % pond.y)
 	GameState.clear()
