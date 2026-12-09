@@ -43,6 +43,7 @@ greener, the light brighter, birds and animals return — until, with the last o
 | Fire | place a campfire from 3 firewood (inventory), E to light, add wood as it burns down; a lit fire is a safe zone |
 | Cooking | put raw meat on the fire (E), it steams and becomes cooked meat; eat it for health and hunger |
 | Rest | X to sit; by a fire she heals faster and time passes a little quicker |
+| Spells | Q ward (after the first relic): throws everything near her back. F mending (after the second): closes her wounds |
 | Danger | hyena packs (2-3) circle and bite, more aggressive at night; health heals slowly when fed and resting |
 
 ## World map
@@ -56,3 +57,16 @@ destination, and then the area loads.
 | Ruins | B | broken walls, the collapsed house, the ruined tower, the relic site |
 
 More areas unlock as the chapters progress.
+
+## Status after Phase C
+
+Chapters 1-4 are playable end to end, and chapter 5's last relic is the third one:
+
+- The three relics: the tower's (in the Ruins), the drowned (in the swamp pond) and the howling (in the wolves' den,
+  north-east of the trail). The altar takes one at a time, and each one heals a third of the land.
+- Every second night the moon is full: at midnight two werewolves change out of the dark and hunt her until dawn.
+  They will not cross fire or lantern light. Two rifle rounds, four arrows or eight knife blows put one down.
+- While she carries a relic a thief follows her, rushes in and takes it; kill him and it falls where he did.
+- Spells woven from the returned relics: ward (Q, after one relic) throws monsters back and dazes them; mending
+  (F, after two relics) closes her wounds. Charges come back with every relic home and with a sleep in the tent.
+- With all three relics home the whole valley is healed: THE VALLEY REMEMBERS.

@@ -52,22 +52,36 @@ func _init() -> void:
 			saved_tex = true
 	# strip every material so the scene carries geometry and skinning only
 	var tris := 0
+	var lod_target := int(a[4]) if a.size() > 4 else 0     # optional: simplify to about this many triangles
 	for mi in mis:
 		var m := mi as MeshInstance3D
 		m.material_override = null
 		var mesh: ArrayMesh = (m.mesh as ArrayMesh).duplicate() as ArrayMesh
+		var simp := ArrayMesh.new()
 		for s in mesh.get_surface_count():
 			var arr := mesh.surface_get_arrays(s)
 			var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
 			tris += idx.size() / 3
+			if lod_target > 0:
+				var lod_tool := SurfaceTool.new()
+				lod_tool.create_from(mesh, s)
+				var keep := maxi(lod_target / mesh.get_surface_count(), 100) * 3
+				var new_idx: PackedInt32Array = lod_tool.generate_lod(8.0, keep)
+				var out := lod_tool.commit_to_arrays()
+				out[Mesh.ARRAY_INDEX] = new_idx
+				simp.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
 			mesh.surface_set_material(s, null)
-		m.mesh = mesh
+		m.mesh = simp if lod_target > 0 else mesh
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var ps := PackedScene.new()
 	if ps.pack(sc) != OK:
 		print("pack failed"); quit(1); return
 	if ResourceSaver.save(ps, a[1] + ".scn", ResourceSaver.FLAG_COMPRESS) != OK:
 		print("save failed"); quit(1); return
-	print(a[1], ".scn meshes=", mis.size(), " skeletons=", skels.size(), " tris=", tris, " tex=", saved_tex)
+	var final_tris := 0
+	for mi in mis:
+		var fmesh: Mesh = (mi as MeshInstance3D).mesh
+		for s in fmesh.get_surface_count(): final_tris += (fmesh.surface_get_arrays(s)[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
+	print(a[1], ".scn meshes=", mis.size(), " skeletons=", skels.size(), " source tris=", tris, " final tris=", final_tris, " tex=", saved_tex)
 	sc.free()
 	quit()
