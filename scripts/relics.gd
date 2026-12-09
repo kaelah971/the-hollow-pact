@@ -40,6 +40,7 @@ static func carried() -> Dictionary:
 static func next_site() -> Dictionary:
 	for s in ALL:
 		if GameState.relics_returned.has(s["id"]) or GameState.relics_held.has(s["id"]): continue
+		if s["id"] == GameState.relic_stolen: continue
 		return s
 	return {}
 
@@ -55,6 +56,8 @@ static func heal_level() -> float:
 
 ## The objective line: what to do with the relic, or where the next one lies.
 static func objective() -> String:
+	if GameState.relic_stolen != "":
+		return "A thief has taken %s. Kill him and take it back." % String(site(GameState.relic_stolen).get("name", "the relic"))
 	var c := carried()
 	if not c.is_empty():
 		return "Return %s to the altar in the Forest." % c["name"]

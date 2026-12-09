@@ -16,6 +16,7 @@ static var day := 1                     # days survived (the moon is full every 
 static var relic_held := false            # carrying a relic right now (mirrors relics_held)
 static var relics_held: Array = []        # site ids she is carrying (the tower relic, the drowned relic, ...)
 static var relics_returned: Array = []    # site ids already carried back to the altar
+static var relic_stolen := ""            # site id a thief is running off with right now (not saved: it returns to its site on reload)
 static var intro_done := false
 static var deaths := 0
 static var won := false
@@ -43,7 +44,7 @@ static func fresh_inventory() -> Array:
 	return inv
 
 static func reset() -> void:
-	area = "forest"; time = 30.0; day = 1; relic_held = false; relics_held = []; relics_returned = []
+	area = "forest"; time = 30.0; day = 1; relic_held = false; relics_held = []; relics_returned = []; relic_stolen = ""
 	intro_done = false; deaths = 0; won = false
 	unlocked = ["forest", "ruins"]; respawn = {"forest": -1, "ruins": -1}
 	inventory = fresh_inventory(); hand = "knife"; health = 100.0; hunger = 100.0; campfires = []

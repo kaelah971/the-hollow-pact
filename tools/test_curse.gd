@@ -73,6 +73,7 @@ func _init() -> void:
 	_check("dawn turns the rest back", other == null or other.state == 3, "state=%s" % (other.state if other else "none"))
 	await _wait(3.0)
 	_check("they are gone by full daylight", g.werewolves.size() <= 1, str(g.werewolves.size()))
+	await _thieves(g)
 	# ---------------------------------------------------------------- a new night is ordinary again
 	dn.day = 3
 	dn.set_phase(5)
@@ -81,3 +82,39 @@ func _init() -> void:
 	GameState.clear()
 	print("RESULT: %d failure(s)" % fails)
 	quit(fails)
+
+## 3. thieves: one follows her relic, grabs it, dies for it and drops it again.
+func _thieves(g: Node) -> void:
+	var pl: CharacterBody3D = g.player
+	g.day_night.set_phase(1)
+	pl.teleport(g.world.ground_point(g.world.trail[30]) + Vector3(0, 0.2, 0))
+	GameState.relics_held = ["pond"]
+	GameState.relic_held = true
+	g._thief_t = 0.0
+	g._update_thieves(0.1)
+	await _wait(0.5)
+	_check("a thief starts following", g.thieves.size() == 1, str(g.thieves.size()))
+	if g.thieves.is_empty(): return
+	var t: Node3D = g.thieves[0]
+	_check("he keeps his distance", t.distance_to_player() > 20.0, "d=%.1f" % t.distance_to_player())
+	# walk up to him: he rushes in and takes it
+	pl.teleport(t.global_position + Vector3(1.2, 0.2, 0))
+	await _wait(1.2)
+	_check("he takes the relic she carries", GameState.relic_stolen == "pond" and GameState.relics_held.is_empty(), GameState.relic_stolen)
+	_check("the player is told", g.hud.banner.text.contains("THE RELIC IS TAKEN"), g.hud.banner.text)
+	_check("the objective says to hunt him", g.hud.objective.text.contains("A thief has taken"), g.hud.objective.text)
+	# cut him down: the relic falls
+	t.take_damage(9, pl.global_position)
+	await _wait(0.8)
+	_check("killing him clears the theft", GameState.relic_stolen == "")
+	var loose: Node3D = null
+	for r in g.relics:
+		if is_instance_valid(r) and String(r.get_meta("site", "")) == "pond": loose = r
+	_check("the relic lies where he fell", loose != null)
+	if loose:
+		pl.teleport(loose.global_position + Vector3(0, 0.2, 1.2))
+		await _wait(0.4)
+		g.take_relic()
+		await _wait(2.0)
+		_check("she takes it back", GameState.relics_held == ["pond"] and GameState.relic_held, str(GameState.relics_held))
+	GameState.relics_held = []; GameState.relic_held = false; GameState.relic_stolen = ""

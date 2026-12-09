@@ -23,10 +23,13 @@ const SurvivalScript := preload("res://scripts/survival.gd")
 const TraderScript := preload("res://scripts/trader.gd")
 const SwampScript := preload("res://scripts/swamp.gd")
 const WerewolfScript := preload("res://scripts/werewolf.gd")
+const ThiefScript := preload("res://scripts/thief.gd")
 var survival: Node3D
 var trader: Node3D              # the trader's camp by the trail (forest only)
 var swamp: Node3D               # the waterlogged western edge (forest only)
 var werewolves: Array = []      # what the full moon brings out
+var thieves: Array = []        # the ones who come for a relic she is carrying
+var _thief_t := 25.0
 var _wolves_tonight := false
 var _moon: Sprite3D             # the moon disc in the sky (full on every third night)
 const RELIC_REACH := 1.9
@@ -342,6 +345,82 @@ func _on_wolf_bite(dmg: float, w: Node3D) -> void:
 func _on_wolf_died(w: Node3D) -> void:
 	werewolves.erase(w)
 	event("werewolf down")
+
+# ---------- the thieves who come for the relic ----------
+## While she carries a relic, someone starts following her. He keeps his distance, rushes when he sees a chance and
+## runs once he has it. Kill him and it falls; if he gets clean away it turns up back where it was found.
+func _update_thieves(delta: float) -> void:
+	for t in thieves.duplicate():
+		if not is_instance_valid(t): thieves.erase(t)
+	if GameState.relic_held and GameState.relic_stolen == "":
+		_thief_t -= delta
+		if _thief_t <= 0.0:
+			_thief_t = randf_range(45.0, 80.0)
+			_spawn_thief()
+	else:
+		_thief_t = maxf(_thief_t, 15.0)
+
+func _spawn_thief() -> void:
+	for i in 20:
+		var a := randf() * TAU
+		var d := randf_range(24.0, 34.0)
+		var p := player.global_position + Vector3(cos(a), 0, sin(a)) * d
+		if absf(p.x) > world.HALF - 8 or absf(p.z) > world.HALF - 8: continue
+		if world.obstacles.is_blocked(Vector2(p.x, p.z), 0.8): continue
+		var gp: Vector3 = world.ground_point(Vector2(p.x, p.z))
+		if is_in_safe_zone(gp): continue
+		var t: CharacterBody3D = ThiefScript.new()
+		t.game = self; t.world = world; t.player = player
+		t.position = gp
+		add_child(t)
+		t.stole.connect(_on_relic_stolen.bind(t))
+		t.dropped.connect(_on_relic_dropped.bind(t))
+		t.escaped.connect(_on_thief_escaped.bind(t))
+		thieves.append(t)
+		hud.popup("Someone is following her", Color(0.95, 0.8, 0.6))
+		event("thief follows")
+		return
+
+func _on_relic_stolen(id: String, t: Node3D) -> void:
+	GameState.relics_held = []
+	GameState.relic_held = false
+	GameState.relic_stolen = id
+	if carried_relic:
+		carried_relic.queue_free()
+		carried_relic = null
+	hud.show_banner("THE RELIC IS TAKEN.  HUNT HIM DOWN.", 4.5)
+	save_progress()
+
+func _on_relic_dropped(id: String, t: Node3D) -> void:
+	GameState.relic_stolen = ""
+	_place_relic_at(id, t.global_position + Vector3(0, 0.5, 0))
+	hud.show_banner("THE RELIC FALLS.  TAKE IT BACK.", 4.0)
+	event("relic recovered")
+
+func _on_thief_escaped(id: String) -> void:
+	GameState.relic_stolen = ""
+	var at: Vector3 = _site_position(id) + Vector3(0, 0.6, 0)
+	_place_relic_at(id, at)
+	hud.show_banner("HE GOT AWAY.  IT WILL TURN UP WHERE IT WAS.", 4.5)
+	event("thief escaped")
+
+## Puts a loose relic back in the world (dropped by a thief, or returned to its site after he escapes).
+func _place_relic_at(id: String, pos: Vector3) -> void:
+	var r: Node3D = RelicScript.new()
+	r.name = "Relic_" + id
+	r.set_meta("site", id)
+	add_child(r)
+	r.global_position = pos
+	r.float_y = pos.y
+	relics.append(r)
+	save_progress()
+
+func _site_position(id: String) -> Vector3:
+	if world.has_method("relic_positions"):
+		for s in world.relic_positions():
+			if String(s["id"]) == id: return s["pos"]
+	if world.has_method("relic_position"): return world.relic_position()
+	return player.global_position
 
 # ---------- the relics: three of them, scattered across the valley ----------
 ## Places the relics this area still holds (the ones not yet returned or carried). The tower relic gets its
@@ -697,6 +776,7 @@ func _process(delta: float) -> void:
 	_update_danger(delta)
 	_update_altar()
 	_update_moon()
+	_update_thieves(delta)
 	hud.set_hidden(player_hidden())
 	_update_relic_prompt()
 	_update_objective()
