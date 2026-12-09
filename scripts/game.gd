@@ -22,9 +22,13 @@ const RelicScript := preload("res://scripts/relic.gd")
 const SurvivalScript := preload("res://scripts/survival.gd")
 const TraderScript := preload("res://scripts/trader.gd")
 const SwampScript := preload("res://scripts/swamp.gd")
+const WerewolfScript := preload("res://scripts/werewolf.gd")
 var survival: Node3D
 var trader: Node3D              # the trader's camp by the trail (forest only)
 var swamp: Node3D               # the waterlogged western edge (forest only)
+var werewolves: Array = []      # what the full moon brings out
+var _wolves_tonight := false
+var _moon: Sprite3D             # the moon disc in the sky (full on every third night)
 const RELIC_REACH := 1.9
 var relics: Array = []          # relic nodes waiting in this area (each carries its site id)
 var carried_relic: Node3D       # on her back once held
@@ -57,6 +61,7 @@ func _ready() -> void:
 	_place_lanterns()
 	_spawn_trader()
 	_spawn_swamp()
+	_build_moon()
 	stalker = StalkerScript.new()
 	stalker.name = "Stalker"
 	stalker.game = self; stalker.world = world; stalker.player = player; stalker.camera = player.camera
@@ -248,6 +253,95 @@ func _spawn_zombies() -> void:
 func _on_zombie_died(z: Node3D) -> void:
 	zombies.erase(z)
 	event("zombie down")
+
+# ---------- the full moon and the werewolves ----------
+## A pale disc in the sky that is only whole on every third night; at midnight on those nights the wolves change.
+func _build_moon() -> void:
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.80, 0.88])
+	g.colors = PackedColorArray([Color(1, 1, 1, 1), Color(0.96, 0.97, 1.0, 1), Color(0.9, 0.94, 1.0, 0)])
+	var t := GradientTexture2D.new()
+	t.gradient = g; t.fill = GradientTexture2D.FILL_RADIAL
+	t.fill_from = Vector2(0.5, 0.5); t.fill_to = Vector2(1.0, 0.5)
+	t.width = 128; t.height = 128
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_texture = t
+	m.albedo_color = Color(0.92, 0.95, 1.0, 0.0)
+	m.disable_fog = true
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m.billboard_keep_scale = true
+	_moon = Sprite3D.new()
+	_moon.material_override = m
+	_moon.no_depth_test = true
+	_moon.visible = false
+	_moon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_moon)
+
+func _update_moon() -> void:
+	if _moon:
+		var f: float = day_night.moon_fullness()
+		_moon.visible = f > 0.02
+		if _moon.visible:
+			var cam: Camera3D = player.camera
+			var fwd: Vector3 = -cam.global_transform.basis.z
+			fwd.y = 0
+			fwd = fwd.normalized() if fwd.length() > 0.1 else Vector3(0, 0, -1)
+			_moon.global_position = player.global_position + fwd * 500.0 + Vector3(60.0, 260.0, 0)
+			var size := lerpf(46.0, 74.0, f)
+			_moon.scale = Vector3.ONE * size
+			var col: Color = (day_night.env.fog_light_color as Color).lerp(Color(1, 1, 1), 0.55)
+			(_moon.material_override as StandardMaterial3D).albedo_color = Color(col.r, col.g, col.b, f)
+	if day_night.is_full_moon() and day_night.phase == 5 and not _wolves_tonight:
+		_wolves_tonight = true
+		_summon_werewolves()
+	elif day_night.phase == 0 and _wolves_tonight:
+		_wolves_tonight = false
+		event("dawn: the wolves turn back")
+		for w in werewolves.duplicate():
+			if is_instance_valid(w) and not w.dead: w.flee_at_dawn()
+
+## Two wolves out of the dark, far enough away to be heard before they are seen.
+func _summon_werewolves() -> void:
+	hud.show_banner("THE MOON IS FULL.  THE HOWLING BEGINS.", 5.0)
+	event("werewolves")
+	print("[game] the howling begins")
+	for i in 2:
+		var p := _wolf_spawn_point()
+		if p == Vector3.ZERO: continue
+		var w: CharacterBody3D = WerewolfScript.new()
+		w.game = self; w.world = world; w.player = player
+		w.position = p
+		add_child(w)
+		w.bit.connect(_on_wolf_bite.bind(w))
+		w.died.connect(_on_wolf_died.bind(w))
+		w.appear(p)
+		werewolves.append(w)
+	world.obstacles.anchors = [player, stalker] + zombies + werewolves
+
+func _wolf_spawn_point() -> Vector3:
+	for i in 24:
+		var a := randf() * TAU
+		var d := randf_range(34.0, 48.0)
+		var p := player.global_position + Vector3(cos(a), 0, sin(a)) * d
+		if absf(p.x) > world.HALF - 8 or absf(p.z) > world.HALF - 8: continue
+		if world.obstacles.is_blocked(Vector2(p.x, p.z), 1.0): continue
+		var gp: Vector3 = world.ground_point(Vector2(p.x, p.z))
+		if is_in_safe_zone(gp): continue
+		return gp
+	return Vector3.ZERO
+
+func _on_wolf_bite(dmg: float, w: Node3D) -> void:
+	if busy: return
+	hud.flash_hit()
+	player.take_hit(w.global_position)
+	survival.damage(dmg)
+	event("clawed")
+
+func _on_wolf_died(w: Node3D) -> void:
+	werewolves.erase(w)
+	event("werewolf down")
 
 # ---------- the relics: three of them, scattered across the valley ----------
 ## Places the relics this area still holds (the ones not yet returned or carried). The tower relic gets its
@@ -598,10 +692,11 @@ func _update_lanterns() -> void:
 func _process(delta: float) -> void:
 	GameState.time = day_night.time
 	GameState.day = day_night.day
-	hud.set_phase(day_night.phase_name(), day_night.phase_progress())
+	hud.set_phase(day_night.phase_name() + ("   FULL MOON" if day_night.is_full_moon() and day_night.is_dark() else ""), day_night.phase_progress())
 	_update_lanterns()
 	_update_danger(delta)
 	_update_altar()
+	_update_moon()
 	hud.set_hidden(player_hidden())
 	_update_relic_prompt()
 	_update_objective()
@@ -839,6 +934,8 @@ func monsters() -> Array:
 	var out: Array = []
 	if stalker and stalker.active: out.append(stalker)
 	out.append_array(zombies)
+	for w in werewolves:
+		if is_instance_valid(w) and not w.dead: out.append(w)
 	return out
 
 # ---------- danger feedback: vignette + heartbeat ----------
@@ -1019,7 +1116,8 @@ func _publish_status(delta: float) -> void:
 		"x": snappedf(pp.x, 0.1), "z": snappedf(pp.z, 0.1), "hits": hits_taken, "deaths": GameState.deaths,
 		"pilot": player.pilot_target != null, "stalker": snappedf(stalker.distance_to_player(), 0.1) if stalker.active else -1.0,
 		"danger": snappedf(danger_level(), 0.01), "hidden": player_hidden(),
-		"in_swamp": (world.has_method("in_swamp") and world.in_swamp(pp)), "coins": GameState.coins}
+		"in_swamp": (world.has_method("in_swamp") and world.in_swamp(pp)), "coins": GameState.coins,
+		"day": GameState.day, "full_moon": day_night.is_full_moon(), "wolves": werewolves.size()}
 	s.merge(survival.status())
 	JavaScriptBridge.eval("window.__status = %s" % JSON.stringify(s))
 
@@ -1184,6 +1282,22 @@ func _shot_setup() -> void:
 		survival.test_cmd(["hand", String(get_meta("hand"))])
 	if has_meta("aim"): survival.weapons.start_aim()
 	if has_meta("fishfight"): survival.test_cmd(["fishfight"])
+	if has_meta("wolves"):  # put two wolves in front of her (screenshot checks)
+		var wd := float(get_meta("wolves"))
+		var wf: Vector3 = -player.camera.global_transform.basis.z
+		wf.y = 0
+		wf = wf.normalized()
+		for i in 2:
+			var wp: Vector3 = player.global_position + wf * (wd + i * 2.5) + wf.cross(Vector3.UP) * (i * 2.0 - 1.0)
+			wp = world.ground_point(Vector2(wp.x, wp.z))
+			var ww: CharacterBody3D = WerewolfScript.new()
+			ww.game = self; ww.world = world; ww.player = player
+			ww.position = wp
+			add_child(ww)
+			ww.bit.connect(_on_wolf_bite.bind(ww))
+			ww.died.connect(_on_wolf_died.bind(ww))
+			ww.appear(wp)
+			werewolves.append(ww)
 	if has_meta("heal"):  # pretend N relics are home (screenshots of the healing land)
 		GameState.relics_returned = []
 		for i in mini(int(get_meta("heal")), Relics.count()): GameState.relics_returned.append(String(Relics.ALL[i]["id"]))

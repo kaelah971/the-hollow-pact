@@ -547,6 +547,84 @@
           "thumbnail_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a236c0-6424-75ac-8cc0-e84c6b90630c/output/preview.png?Expires=4949769600&Signature=e1OQ9AUuL3ripptemYw2P2e2sM~7TZzxNAcSY5NqOzBL5uy-Gmx0fO7MzBF6urXrKWs5knXat3057D5HUSaVSCuKNkHjbfSSFt6wFyo7siwAlzRo5xAwJGSy5qqPN8nCUJajoUGIzEpbfxY0y8v02d92Jzf56lTIyg~M1Ubng1gScW1RWPAnarspAJTOvjqCt-fSQgzBrt~R7arC6FqvNMyVgBVr4OZ6P0ziGJ1qzMY2H43Q9r2lGSG~jOZc53lETYqHvrPDwo-jHAqMRObctVB3OOb0fYZ2J5lqWpJUnejd4HGU73hX4Vow1~jZeIA8gahZ3kmlXmS4YzuPUhLWfQ__&Key-Pair-Id=K1VGYTHIYLM9UM"
         }
       }
+    },
+    "werewolf": {
+      "preview": {
+        "task_id": "01a25bb7-a09f-76db-b8fe-bb81013e53e9",
+        "submitted": "2026-12-09T17:51:31",
+        "request": {
+          "mode": "preview",
+          "prompt": "a hulking werewolf, hunched wolf-man, coarse grey-black fur, long claws, pale glowing eyes, torn dark trousers, standing upright on two legs, horror, realistic, full body",
+          "ai_model": "meshy-6",
+          "should_remesh": true,
+          "topology": "triangle",
+          "target_polycount": 14000,
+          "target_formats": [
+            "glb"
+          ],
+          "pose_mode": "a-pose"
+        },
+        "est_cost": 20,
+        "status": "SUCCEEDED",
+        "consumed_credits": 20,
+        "result": {
+          "model_urls": {
+            "glb": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a25bb7-a09f-76db-b8fe-bb81013e53e9/output/model.glb?Expires=4950374400&Signature=XDrUyDokoOHUZfYHnK-VtOQ~NBnNOwsCC9bWDqTKTy2xcqatGNotUCaEvB4Dk0MdDnFolXNjtwtDMDYWzkzecxTJhUyl9moiLAMQSZEoL0YCdgdnLv6lMzxixQWpLFRjaXvchKTBQx76SeetC49AqPvrJn1SCQwBua9wISbLfE-pmYJGU7EQ6G7PyxvUBtrpa6ZZ8xjE5nZ2buDVimsJY6mynhWP6BdPzzNsgqBG6yHLZyRg0cKOCkqKBE~AWfTPGdkFuyrbN~Gjt4ONDQRgYLYHnp7bntDRqkvPumIrjb59L5YWEAvRQ1jFpN75xIoNu-5CMkJlWvQV8wKS4gYwqA__&Key-Pair-Id=K1VGYTHIYLM9UM"
+          },
+          "thumbnail_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a25bb7-a09f-76db-b8fe-bb81013e53e9/output/preview.png?Expires=4950374400&Signature=hezONyipp5wL37HYWSxVJu29~SOUEV55I0J2H1emXOdqh96Vj5mCVV5ipr3s-E2-KEkU4TqB08acsRU-hTf01P9MySapTZnfG4R3zHwWnJzFGOWMDEz-nXQ0b8M1QH8qxQQAT1TADjz7EHSn8hWbxhKBu9oEixWNz7osGtRGnMHfFI6kndAB7spS1theagqA2lTZvQ81ZnAxb8iowGxrfAENynOlYkt9DGWohxUVwbX2JbP5Sj8cG-BQu0Bsqrz2RqtCW0TjI43zSBVLYyEqzPrSscIhUBNMMCFsfL5ph4viOfU8oK4NhLiBIBlydh9bRfGKVJAI84ZMJ6FfMrGbIA__&Key-Pair-Id=K1VGYTHIYLM9UM"
+        }
+      },
+      "refine": {
+        "task_id": "01a25bb9-29b2-74b1-a1f8-b7f77f4e6bd6",
+        "submitted": "2026-12-09T17:53:14",
+        "request": {
+          "mode": "refine",
+          "preview_task_id": "01a25bb7-a09f-76db-b8fe-bb81013e53e9",
+          "enable_pbr": true,
+          "texture_prompt": "hulking werewolf, coarse grey-black fur with matted patches, dark muzzle, long yellow claws, torn dark trousers, pale eyes, horror, realistic",
+          "texture_resolution": "2k",
+          "target_formats": [
+            "glb"
+          ]
+        },
+        "est_cost": 10,
+        "status": "SUCCEEDED",
+        "consumed_credits": 10,
+        "result": {
+          "model_urls": {
+            "glb": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a25bb9-29b2-74b1-a1f8-b7f77f4e6bd6/output/model.glb?Expires=4950374400&Signature=QP5Q5we1J-dNZHeKlECFyoIsel21n9OG4OlUAQZaeY5xrd5AVpSkEgLtqslpvoKY9I4JtdhuPAXwdjwg4zLjzYC1EFh68xdGRie12CseS7mBsEBqDpg6UD2phKSv5yULVQxEa9o7cxBrxLzMeBrqJh0d9pBE3EpocPZq4kk~Mdxo2p-Bg4mPs1tmr~b0u~8q2xGgLITn81ggffJuCnnQ59N~APULsFhgt1gi7cYkrj7jERdELw6ZCdwrWrXUdXgiWKSTQ9fc7YkFNbFeJitVYb7JYr-9k9r7hHPq~0mSj1eLRcD9ElmIE4z2mDrHNGdCcdR8~iRxVt8fpzzMz4HubA__&Key-Pair-Id=K1VGYTHIYLM9UM"
+          },
+          "thumbnail_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a25bb9-29b2-74b1-a1f8-b7f77f4e6bd6/output/preview.png?Expires=4950374400&Signature=LBUYyQu-RQW02V4y-212od0lnYhmXhD9QU3uJWajCeFnZ49y1qNjMwKxqZ9aG8Z~4X84rpMwS8Bj9KPo59dFIhyuygM6hU2k7wrEno-eSO9HzfA1RGnUd-BfmwOw9hWoXXd~OJj8Qx8sm4CduZR-5LR2uoJNA7HkQPEzW1a~9~~ZDeSRxPotwNuTLyYOMMTHB~micFWQBGjkGtPtdzVY1QhbhL4kO8tjEgyBHasmDm16PDF~4Ts0LmLon5Zjd4ESqTyVK3x-40IiYG3kgCAkxjzEpe0UFba6AOKACheMQHpJpR5TEp7-MqupTlIa2p3mJljgWYEaCQdZg3N95Ys13A__&Key-Pair-Id=K1VGYTHIYLM9UM"
+        }
+      },
+      "rig": {
+        "task_id": "01a25bbc-b080-746e-8f7e-ba1a02f79a1f",
+        "submitted": "2026-12-09T17:57:05",
+        "request": {
+          "input_task_id": "01a25bb9-29b2-74b1-a1f8-b7f77f4e6bd6",
+          "height_meters": 2.15,
+          "animation_type": "biped",
+          "skeleton_template": "mixamo",
+          "include_fingers": false
+        },
+        "est_cost": 5,
+        "status": "SUCCEEDED",
+        "consumed_credits": 5,
+        "result": {
+          "result": {
+            "rigged_character_fbx_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a25bbc-b080-746e-8f7e-ba1a02f79a1f/output/Character_output.fbx?Expires=1797094642&Signature=ZVbgFien68iOt4xQxKFhWNXh11BKh2vovI8wDaze9aQJwFEL3QyXt5YksXD8fE0gzsVsHnG2H8izeqwpmcM7BNY3jE1-crRuOlthxIDCXzjosL7A3jevm3g71S6sJMM05z2gkW2bL7J6-kZeq4DS~bddaRW74A7AcT-3bDGYn-XYGEqB0qNPzM9swb~nQ4nauzQ9asJqxvVLUfRUf73gXCWs97IniYbrhxhvlvE4OxwlXnkdklw2n4DOd7-WzRYNUCHNRdK5YAdrPtA3Cvg-3zqn7rz4~pp2UgQrtJe5wDBkXaZh-llqMgp6eqJq1FMdZj~oZlGhLwTXP4PCFAcAAg__&Key-Pair-Id=K1VGYTHIYLM9UM",
+            "rigged_character_glb_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a25bbc-b080-746e-8f7e-ba1a02f79a1f/output/Character_output.glb?Expires=1797094642&Signature=FGt0ldC0rAszDqp4Zs~mvqXPGGEwOgOcPNgRcRD3bI28pRG1Ij-T4ne5rz-fs576xgBdUlrTUKkBAIRrbcQPEPR7JZljo6Ma6o0hUJNqGEuWfms3ZxSAKV0HpRc-6krn1BOYMdEo6LNAVbnuYZpOpN65bM5P7ebiAJp8PdRKRMuzXVVtLosewpNyV0wQ-ssTRixMkh6UX6gavV65WPlh5F1jaa0D-ym0u5yOrqXtug7i-U9RoNUG6VLvKoHeR-cCl71LHaU-2tdS~WYNvLUr6gF2t1HV1nurqAThaQ-VIJkbdiYdOTqT~6yTXYSL62WDSmSc6QJyevfnizK8k7-Fzg__&Key-Pair-Id=K1VGYTHIYLM9UM",
+            "basic_animations": {
+              "walking_glb_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a25bbc-b080-746e-8f7e-ba1a02f79a1f/output/Animation_Walking_withSkin.glb?Expires=1797094642&Signature=qmM~wCCCTenFCe8P3qVZWDL5gdvyAX927BttS~bCAGVHFzxV9NoH4KPIvrCSCSjfAntczwBG5HCq97iytRJoyrQIoTptxhgrmsGp4oK386yZZ7AAye~85fChF13o6IhiSOiQQlTqazcXD2mL7AEZRRw9T7~jtOayJhKRhgftnwFjECm58Xck9OfmVz3KIQqiMo7iqsixlTPoWxnU0Tp7MOvU2S5Pe9J7IRmD22o3LURLM~kmDH63HHnDhFANVFog55YwvgvHQ3DNxBynGN-4M2f8GEW~7Zp8qqEozx1kE1Kgvr8Q7sw4flKW1gXcYvdBR~YROloRt-7kQN0gIhPVng__&Key-Pair-Id=K1VGYTHIYLM9UM",
+              "walking_fbx_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a25bbc-b080-746e-8f7e-ba1a02f79a1f/output/Animation_Walking_withSkin.fbx?Expires=1797094642&Signature=KDywXlozHaqazimfPwfhjeG1-G~rmnDeBa37rhuPwfEZafb1psp88MBYf0X-SUJhAC-VY7iWXHvM6omd3SALCkaGum2sX7DbzmsRs6hXJBHUcOMNzem2KHGOqbbU-fCdLAO53UbctRr9VXv~As9tIRnhSlUPNhNIwvRfS3pd0iTKgTt2MWMYsu-c778KDcKbi~UGoNRQYLCy4tpqGGQnc~yW-9aiUCg95RYcwGn8pyZ3xQWILz~Tw1OY~r7V-vW3~UmmfKx-pUBz6PF37x15BWNhSus6g3z6IuZRkde21vNdunAhOY7Aa7~n5F0W2PiJkvi8r5KFUYGxaUA7HgwYCw__&Key-Pair-Id=K1VGYTHIYLM9UM",
+              "walking_armature_glb_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a25bbc-b080-746e-8f7e-ba1a02f79a1f/output/Animation_Walking_withSkin_armature.glb?Expires=1797094642&Signature=E2CttEc5pj1OjBQBPN7A9emdL6APfaUv4sOTPeMHRB4Su~kuCZlVD6DQ9JkaKijbZ3xkdCJrR4Ss8XGID6R0slV3CwJUaUMJpn2x1p-4qPVMaYz~Jp4tVJcFC-EV1koMk-rhls5oXEZA~iZ8ifCxuHsTaaM6KXQhaphv0YGz0gGENIzjQHx340ft97d2UM6D4N-x7F3XKmmao4N4UoM-yg3H8xusT0EKPGZjMHwgh9VQf2wCcoYS7ylLb6PwZI5TjW7NF4YIUqt5LoHFREISRuYSlkBdQBGeqagu47fChxOTQcwUoqzgxOVy7sSt2wU1lLVGp-Ld54qmYuOmE4ALYQ__&Key-Pair-Id=K1VGYTHIYLM9UM",
+              "running_glb_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a25bbc-b080-746e-8f7e-ba1a02f79a1f/output/Animation_Running_withSkin.glb?Expires=1797094642&Signature=UCg~a54FbkvkxsPxcjPAQ3Uha5xAyCdwsen1Ei5ZXeKHb3Js291ph-78Js~xuWAzFdcGPQJZ9UV1HL~YsDrw-DDEFa1yv-FodHil9zIgVvjaQJ2PiSKVR1BHdL9P0GUaDKwbTXQiQtT4AzzCcEUyvw3qxBrwerbvRQiRhQYwBGRSkk64S8fAlPvBc5BlhlphVIBaONPHeEWzx5B1aZP5b~p5AHqk8mWtRliLBShz11CAxCo2NKShDTuuM7OKksLw9jfp2MjTHRXzsg3~~YQV3knv5bnTXJj0MKp4RsKh7n7bCgDFFxX2BJZPa-xBt7VzcOVVrEI64z-LShsj4VHDzA__&Key-Pair-Id=K1VGYTHIYLM9UM",
+              "running_fbx_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a25bbc-b080-746e-8f7e-ba1a02f79a1f/output/Animation_Running_withSkin.fbx?Expires=1797094642&Signature=KfL~NZuZT3VQz0rz~kQYnMB6cJ-m31zOs5A0VVVMMU7rstbwvQVG6JsflA0Rtb-ckqcDOacYibBcxYacd99388beRysd3zdEEwVmtA~bNS-0kNaZMWunMlD-U2zYpTPlNhxBXHqYKvRvfMalqmkG6eY9lPASFS49jKwC~0SAYS0ttZjPH-5eBXzaUZUpDE9BM~kSO9M3A2AJAod7AwPAi9iySKXbobO76cxAcAZs5pXOnzvpxy9eyGHf10DBYyvR7Tad53ppkrVybDQk2PAW5tF7oSaSp06JRIPNSMNYZEmzrHpiGFll~v6Flp0EmPj2CIJb-x4WG1vqL5QktAMWVQ__&Key-Pair-Id=K1VGYTHIYLM9UM",
+              "running_armature_glb_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a25bbc-b080-746e-8f7e-ba1a02f79a1f/output/Animation_Running_withSkin_armature.glb?Expires=1797094642&Signature=ZiVpXx6pQy326FQNtgh41zFS8J6ew0MYXllHwRUO~QTA2gRR82cLXSPJrkEWLiU2JR3zk05~DhuN11ekqpT7o7Ikk6IO8n8wvWzs7YrU9EQEJR1PF6glrDbG9K0rcrRLIMTy2X6Pzw1RVIsz3ultKYPzVq8xS4Jx-VTVsKpCTpLhedRCSe3-zaTtYHG39-4LjoIQCCqL8yMjDn2rH59BzUPZOIazLYEgC1G2nCNklr7j5ZjscSW3ugPFs98qbVMYGrgzviAtOvVW9~jTqIL-BGGb0qut8X9Tt9THALV8bFlyhtEs-H3o-qLdxWafY8fk7LfwYw6uZQIyheGCM~JS7w__&Key-Pair-Id=K1VGYTHIYLM9UM"
+            }
+          }
+        }
+      }
     }
   },
   "balances": [
@@ -697,6 +775,18 @@
     {
       "at": "2026-12-04T22:48:26",
       "balance": 171
+    },
+    {
+      "at": "2026-12-09T17:51:28",
+      "balance": 171
+    },
+    {
+      "at": "2026-12-09T17:53:09",
+      "balance": 151
+    },
+    {
+      "at": "2026-12-09T17:57:00",
+      "balance": 141
     }
   ]
 }

@@ -35,7 +35,7 @@ var speed := 1.0
 var phase := -1
 var heal := 0.0    # 0..1 how much of the land the returned relics have healed: clearer air, warmer light
 var day := 1       # days survived (counts up at dawn)
-const FULL_MOON_EVERY := 3   # every third night the moon comes up full
+const FULL_MOON_EVERY := 2   # every second night the moon comes up full (the second night is the first howling)
 
 ## The moon is full on every third night: from twilight until dawn the werewolves change.
 func is_full_moon() -> bool:

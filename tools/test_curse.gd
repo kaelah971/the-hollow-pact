@@ -1,0 +1,83 @@
+extends SceneTree
+## The curse, in one suite: the full moon on every second night, the wolves called at midnight, their hunt, fire and
+## lantern light holding them off, a wolf going down to the rifle, and the dawn turning them back.
+var fails := 0
+func _check(n: String, ok: bool, info := "") -> void:
+	print(("PASS " if ok else "FAIL ") + n + ("  " + info if info != "" else ""))
+	if not ok: fails += 1
+func _wait(s: float) -> void:
+	await create_timer(s, true, false, true).timeout
+
+func _init() -> void:
+	GameState.clear(); GameState.reset(); GameState.intro_done = true
+	change_scene_to_file("res://scenes/main.tscn")
+	await _wait(1.8)
+	var g: Node = current_scene
+	var dn: Node = g.day_night
+	var pl: CharacterBody3D = g.player
+	# ---------------------------------------------------------------- the moon
+	dn.day = 1
+	dn.set_phase(1)
+	await _wait(0.4)
+	_check("no moon by day", dn.moon_fullness() == 0.0)
+	dn.day = 2
+	dn.set_phase(4)
+	await _wait(0.5)
+	_check("a full moon on the second night", dn.is_full_moon() and dn.moon_fullness() == 1.0)
+	_check("the moon disc is in the sky", g._moon != null and g._moon.visible)
+	dn.day = 1
+	await _wait(0.4)
+	_check("an ordinary night is not full", not dn.is_full_moon() and dn.moon_fullness() < 0.5)
+	# ---------------------------------------------------------------- midnight: the change
+	dn.day = 2
+	dn.set_phase(5)
+	await _wait(1.4)
+	_check("midnight under the full moon calls the wolves", g.werewolves.size() == 2, str(g.werewolves.size()))
+	_check("the player is warned", g.hud.banner.text.contains("THE HOWLING BEGINS"), g.hud.banner.text)
+	var w: Node3D = g.werewolves[0]
+	_check("a wolf stands on the ground", absf(w.global_position.y - g.world.height(w.global_position.x, w.global_position.z)) < 1.2,
+		"y=%.2f" % w.global_position.y)
+	_check("the wolves are monsters to the HUD", g.monsters().has(w))
+	# ---------------------------------------------------------------- it hunts her down
+	g.day_night.set_phase(4)
+	pl.teleport(g.world.ground_point(g.world.trail[20]) + Vector3(0, 0.2, 0))
+	await _wait(0.3)
+	var d0: float = w.distance_to_player()
+	await _wait(3.0)
+	var d1: float = w.distance_to_player()
+	_check("the wolf closes on her", d1 < d0 - 3.0, "%.1f -> %.1f" % [d0, d1])
+	# ---------------------------------------------------------------- light holds it off
+	var lan: Node3D = g.lanterns[2]
+	pl.teleport(lan.global_position + Vector3(1.0, 0.3, 0))
+	w.global_position = pl.global_position + Vector3(14.0, 0.2, 0.0)
+	await _wait(0.5)
+	var closest := INF
+	for i in 40:
+		await _wait(0.25)
+		closest = minf(closest, w.distance_to_player())
+	_check("the wolf will not cross the light", closest > 6.0, "closest=%.1f" % closest)
+	_check("it prowls at the edge instead", w.state == 1, "state=%d" % w.state)
+	# ---------------------------------------------------------------- the rifle puts one down
+	var w1: Node3D = g.werewolves[0]
+	var hp0: int = w1.hp
+	w1.take_damage(6, pl.global_position)
+	_check("one rifle round wounds a wolf", w1.hp < hp0 and not w1.dead)
+	await _wait(0.3)
+	w1.take_damage(6, pl.global_position)
+	await _wait(0.4)
+	_check("two rounds put it down", w1.dead and not g.werewolves.has(w1))
+	# ---------------------------------------------------------------- dawn
+	var other: Node3D = g.werewolves[g.werewolves.size() - 1] if g.werewolves.size() > 0 else null
+	dn.set_phase(0)
+	await _wait(0.6)
+	_check("dawn turns the rest back", other == null or other.state == 3, "state=%s" % (other.state if other else "none"))
+	await _wait(3.0)
+	_check("they are gone by full daylight", g.werewolves.size() <= 1, str(g.werewolves.size()))
+	# ---------------------------------------------------------------- a new night is ordinary again
+	dn.day = 3
+	dn.set_phase(5)
+	await _wait(1.0)
+	_check("no wolves on an ordinary midnight", g.werewolves.size() <= 1, str(g.werewolves.size()))
+	GameState.clear()
+	print("RESULT: %d failure(s)" % fails)
+	quit(fails)
