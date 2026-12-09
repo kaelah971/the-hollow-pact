@@ -74,6 +74,7 @@ func _init() -> void:
 	await _wait(3.0)
 	_check("they are gone by full daylight", g.werewolves.size() <= 1, str(g.werewolves.size()))
 	await _thieves(g)
+	await _spells(g)
 	# ---------------------------------------------------------------- a new night is ordinary again
 	dn.day = 3
 	dn.set_phase(5)
@@ -118,3 +119,45 @@ func _thieves(g: Node) -> void:
 		await _wait(2.0)
 		_check("she takes it back", GameState.relics_held == ["pond"] and GameState.relic_held, str(GameState.relics_held))
 	GameState.relics_held = []; GameState.relic_held = false; GameState.relic_stolen = ""
+
+## 4. spells: locked until relics come home, the ward throws a wolf back, mending closes her wounds.
+func _spells(g: Node) -> void:
+	var pl: CharacterBody3D = g.player
+	var sp: Node = g.survival.spells
+	g.day_night.set_phase(1)
+	pl.teleport(g.world.ground_point(g.world.trail[36]) + Vector3(0, 0.2, 0))
+	GameState.relics_returned = []
+	await _wait(0.3)
+	_check("no spells before a relic is home", not sp.unlocked("ward") and not sp.unlocked("mend"))
+	var before: int = sp.wards
+	sp.cast_ward()
+	_check("casting a locked ward does nothing", sp.wards == before)
+	GameState.relics_returned = ["tower"]
+	_check("the first relic unlocks the ward", sp.unlocked("ward") and not sp.unlocked("mend"))
+	# a wolf at her shoulder is thrown back and dazed
+	var w: CharacterBody3D = load("res://scripts/werewolf.gd").new()
+	w.game = g; w.world = g.world; w.player = pl
+	w.position = g.world.ground_point(Vector2(pl.global_position.x, pl.global_position.z - 5.0))
+	g.add_child(w)
+	g.werewolves.append(w)
+	await _wait(0.5)
+	var d0: float = w.distance_to_player()
+	sp.cast_ward()
+	await _wait(0.4)
+	_check("the ward throws it back", w.distance_to_player() > d0 + 6.0, "%.1f -> %.1f" % [d0, w.distance_to_player()])
+	_check("and leaves it dazed", w._stun > 1.0, "stun=%.1f" % w._stun)
+	_check("the charge is spent", sp.wards == before - 1, str(sp.wards))
+	g.werewolves.erase(w)
+	w.queue_free()
+	# mending
+	GameState.relics_returned = ["tower", "pond"]
+	_check("the second relic unlocks mending", sp.unlocked("mend"))
+	GameState.health = 40.0
+	sp.cast_mend()
+	await _wait(3.6)
+	_check("mending closes her wounds", GameState.health > 60.0, "health=%.0f" % GameState.health)
+	# charges come back when a relic comes home
+	sp.wards = 0; sp.mends = 0
+	sp.refill()
+	_check("charges come back", sp.wards == sp.WARD_MAX and sp.mends == sp.MEND_MAX)
+	GameState.relics_returned = []

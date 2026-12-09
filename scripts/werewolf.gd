@@ -33,6 +33,7 @@ var _hit_done := false
 var _flash_t := 0.0
 var _mat: StandardMaterial3D
 var _t := 0.0
+var _stun := 0.0
 var _think_t := 0.0
 var _howl_t := 0.0
 var _howl: AudioStreamPlayer3D
@@ -148,8 +149,19 @@ func flee_at_dawn() -> void:
 	tw.parallel().tween_property(_mat, "albedo_color:a", 0.0, 0.8)
 	tw.tween_callback(queue_free)
 
+## Dazed by a ward: it cannot move for a moment.
+func stun(seconds: float) -> void:
+	_stun = maxf(_stun, seconds)
+	velocity = Vector3.ZERO
+
 func _physics_process(delta: float) -> void:
 	if dead or state == 3: return
+	if _stun > 0.0:
+		_stun -= delta
+		velocity.x = 0; velocity.z = 0
+		velocity.y = 0.0 if is_on_floor() else velocity.y - 18.0 * delta
+		move_and_slide()
+		return
 	_t += delta
 	if _flash_t > 0.0:
 		_flash_t -= delta

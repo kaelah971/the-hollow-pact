@@ -13,6 +13,7 @@ const TentScript := preload("res://scripts/tent.gd")
 const WeaponsScript := preload("res://scripts/weapons.gd")
 const ZombieScript := preload("res://scripts/zombie.gd")
 const FishingScript := preload("res://scripts/fishing.gd")
+const SpellsScript := preload("res://scripts/spells.gd")
 const TENT_BRANCHES := 6
 const TENT_LEAVES := 8
 
@@ -43,6 +44,7 @@ var inventory_ui: CanvasLayer
 var shop_ui: CanvasLayer
 var weapons: Node3D
 var fishing: Node3D
+var spells: Node3D
 var action_busy := false          # a pickup / slash / light / butcher animation holds her
 var loot: Node3D
 var tent: Node3D
@@ -80,6 +82,10 @@ func _ready() -> void:
 	fishing.name = "Fishing"
 	fishing.game = game; fishing.world = world; fishing.player = player; fishing.survival = self; fishing.hud = hud; fishing.weapons = weapons
 	add_child(fishing)
+	spells = SpellsScript.new()
+	spells.name = "Spells"
+	spells.game = game; spells.world = world; spells.player = player; spells.survival = self; spells.hud = hud
+	add_child(spells)
 	_update_knife()
 	print("[survival] ready in %d ms" % (Time.get_ticks_msec() - t0))
 
@@ -706,6 +712,7 @@ func sleep_in_tent() -> void:
 	GameState.health = 100.0
 	GameState.hunger = maxf(GameState.hunger - 18.0, 8.0)
 	GameState.respawn_tent = true
+	if spells: spells.refill()
 	player.teleport(tent.bed_point() + Vector3(0, 0.2, 0))
 	game.save_progress()
 	await hud.hide_card(1.2).finished
@@ -956,6 +963,7 @@ func status() -> Dictionary:
 	s["animals"] = near
 	if weapons: s.merge(weapons.status())
 	if fishing: s.merge(fishing.status())
+	if spells: s.merge(spells.status())
 	return s
 
 ## Test helpers (test builds only): bring a herd/pack near, give items, stand next to things.

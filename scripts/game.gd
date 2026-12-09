@@ -856,6 +856,7 @@ func _return_relic() -> void:
 		carried_relic = null
 	world.set_heal(Relics.heal_level())
 	day_night.heal = Relics.heal_level()
+	if survival and survival.spells: survival.spells.refill()
 	save_progress()
 	hud.flash_white()
 	var n := Relics.returned()
@@ -1384,6 +1385,7 @@ func _shot_setup() -> void:
 		if world.has_method("set_heal"): world.set_heal(Relics.heal_level())
 		day_night.heal = Relics.heal_level()
 		day_night._apply()
+	if has_meta("ward"): survival.spells.cast_ward()
 	if has_meta("herd"): survival.test_cmd(["herd", get_meta("herd")])
 	if has_meta("carry"): survival.test_cmd(["carrynow"])
 	if has_meta("pack"): survival.test_cmd(["pack", get_meta("pack")])

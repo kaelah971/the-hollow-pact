@@ -34,6 +34,7 @@ var _cur := ""
 var _think_t := 0.0
 var _flash_t := 0.0
 var _t := 0.0
+var _stun := 0.0
 
 func _ready() -> void:
 	collision_layer = Layers.MONSTER
@@ -104,8 +105,19 @@ func _grab() -> void:
 	game.event("relic stolen")
 	_play("sprint", 1.0)
 
+## Dazed by a ward: it cannot move for a moment.
+func stun(seconds: float) -> void:
+	_stun = maxf(_stun, seconds)
+	velocity = Vector3.ZERO
+
 func _physics_process(delta: float) -> void:
 	if dead: return
+	if _stun > 0.0:
+		_stun -= delta
+		velocity.x = 0; velocity.z = 0
+		velocity.y = 0.0 if is_on_floor() else velocity.y - 18.0 * delta
+		move_and_slide()
+		return
 	_t += delta
 	if _flash_t > 0.0:
 		_flash_t -= delta
