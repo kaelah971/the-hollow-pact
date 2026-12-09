@@ -33,6 +33,18 @@ var lantern_warmth := 0.0      # 0..1: near a lit lantern the fill turns warm an
 var time := 120.0  # seconds into the cycle; start of Morning
 var speed := 1.0
 var phase := -1
+var heal := 0.0    # 0..1 how much of the land the returned relics have healed: clearer air, warmer light
+var day := 1       # days survived (counts up at dawn)
+const FULL_MOON_EVERY := 3   # every third night the moon comes up full
+
+## The moon is full on every third night: from twilight until dawn the werewolves change.
+func is_full_moon() -> bool:
+	return day % FULL_MOON_EVERY == 0
+
+## How full the moon is right now (0 by day, 1 on a full-moon night) - drives the moon disc and the wolf.
+func moon_fullness() -> float:
+	if phase < 3: return 0.0
+	return 1.0 if is_full_moon() else 0.35
 
 func _ready() -> void:
 	env = (get_node(env_path) as WorldEnvironment).environment
@@ -61,7 +73,9 @@ func skip_phase() -> void:
 var _since_apply := 0.0
 
 func _process(delta: float) -> void:
+	var before := time
 	time = fmod(time + delta * speed, CYCLE)
+	if time < before: day += 1        # a new day at the wrap (dawn)
 	_since_apply += delta
 	# Environment/sky changes re-render the sky, so apply at 4 Hz (blends are slow anyway).
 	if _since_apply >= 0.25 or int(time / (CYCLE / NAMES.size())) != phase:
@@ -95,6 +109,13 @@ func _apply() -> void:
 		night_light.visible = night_light.light_energy > 0.01
 	# moonlight is dim: no directional shadow at night/midnight (saves a full shadow pass on the web)
 	light.shadow_enabled = not (i == 4 or i == 5)
+	if heal > 0.0:
+		# a healed valley: the fog thins and turns green-grey, the light warms, the sky lifts
+		env.fog_density *= 1.0 - 0.22 * heal
+		env.fog_light_color = env.fog_light_color.lerp(Color(0.5, 0.66, 0.6) * sky_mult, heal * 0.42)
+		env.ambient_light_energy *= 1.0 + 0.25 * heal
+		light.light_energy *= 1.0 + 0.12 * heal
+		sky_mat.sky_top_color = sky_mat.sky_top_color.lerp(Color(0.36, 0.52, 0.64) * sky_mult, heal * 0.3)
 	if i != phase:
 		phase = i
 		phase_changed.emit(i, NAMES[i])

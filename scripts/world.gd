@@ -27,6 +27,7 @@ const SWAMP_R := 30.0                  # half-size of the standing water
 const SWAMP_BOWL := 40.0               # the ground sinks over this radius
 const POND_R := 11.0                   # the open water in the middle: deep(ish), no reeds
 const SWAMP_ENTRY := Vector2(-30, -6)   # where the muddy path leaves the trail
+const DEN_POS := Vector2(52, -46)      # the wolves' den in the north-east woods
 
 var noise := FastNoiseLite.new()
 var build_ms := 0
@@ -40,6 +41,10 @@ var trader_yaw := 0.0
 var trader_flat_y := 0.0                 # its terrace height (the camp ground is flattened)
 var swamp_floor := 0.0                   # the bottom of the swamp bowl
 var water_y := 0.0                       # the surface of the standing water
+var den_flat_y := 0.0                    # the wolves' den terrace
+var grass: MultiMeshInstance3D           # the grass that grows back as relics come home
+var _ground_mat: StandardMaterial3D      # the terrain material (tinted by the heal level)
+var _grass_mat: StandardMaterial3D
 
 func _ready() -> void:
 	var _t0 := Time.get_ticks_msec()
@@ -53,6 +58,8 @@ func _ready() -> void:
 	_build_trees()
 	_build_debris()
 	_build_props()
+	_build_den()
+	_build_grass()
 	obstacles.build_nav(Vector2(-HALF, -HALF), Vector2(HALF, HALF), 0.45)
 	build_ms = Time.get_ticks_msec() - _t0
 	print("[world] built in %d ms" % build_ms)
@@ -95,6 +102,10 @@ func height(x: float, z: float) -> float:
 	var cd := Vector2(x, z).distance_to(trader_pos)
 	if cd < 12.0:
 		h = lerpf(trader_flat_y, h, clampf((cd - 5.0) / 5.0, 0.0, 1.0))
+	# the wolves' den is a worn, stamped-flat clearing
+	var dd := Vector2(x, z).distance_to(DEN_POS)
+	if dd < 12.0:
+		h = lerpf(den_flat_y, h, clampf((dd - 5.0) / 5.0, 0.0, 1.0))
 	return h
 
 ## How deep the water is at that distance from the middle: 0.85 m in the pond, a hand's width at the reed line.
@@ -124,6 +135,28 @@ func swamp_center() -> Vector2:
 
 func swamp_entry() -> Vector2:
 	return SWAMP_ENTRY
+
+## Where this area keeps relics: [{"id", "pos": Vector3}] (the tower relic lives in the Ruins, not here).
+func relic_positions() -> Array:
+	return [
+		{"id": "pond", "pos": Vector3(SWAMP_C.x, water_y + 0.35, SWAMP_C.y)},
+		{"id": "den", "pos": ground_point(DEN_POS) + Vector3(0, 1.3, 0)},
+	]
+
+## Where the werewolves come from.
+func den_position() -> Vector2:
+	return DEN_POS
+
+## 0..1: how much of the land the returned relics have healed (grass, colour, the smell of green).
+func set_heal(h: float) -> void:
+	h = clampf(h, 0.0, 1.0)
+	if grass:
+		grass.visible = h > 0.02
+		if _grass_mat:
+			_grass_mat.albedo_color = Color(0.2, 0.31, 0.13).lerp(Color(0.24, 0.37, 0.15), h)
+			_grass_mat.roughness = 1.0 - 0.1 * h
+	if _ground_mat:
+		_ground_mat.albedo_color = Color(1, 1, 1).lerp(Color(0.86, 1.12, 0.74), h * 0.85)
 
 func _raw_height(x: float, z: float) -> float:
 	var h := noise.get_noise_2d(x, z) * 3.2
@@ -201,10 +234,12 @@ func trader_spot() -> Array:
 func _choose_swamp() -> void:
 	water_y = _raw_height(SWAMP_C.x, SWAMP_C.y) - 1.55
 	swamp_floor = water_y - _swamp_profile(0.0)
+	den_flat_y = _raw_height(DEN_POS.x, DEN_POS.y)
 
 # ---------- terrain ----------
 func _build_terrain() -> void:
-	TerrainBuilder.build(self, EXT, GRID, 14, height, _ground_color, load("res://materials/ground.tres"))
+	_ground_mat = (load("res://materials/ground.tres") as StandardMaterial3D).duplicate() as StandardMaterial3D
+	TerrainBuilder.build(self, EXT, GRID, 14, height, _ground_color, _ground_mat)
 
 func _ground_color(x: float, z: float) -> Color:
 	var td := _trail_dist(x, z)
@@ -280,6 +315,7 @@ func _build_trees() -> void:
 			var td := _trail_dist(x, z)
 			if td < TRAIL_W + 2.2 or Vector2(x, z).distance_to(ALTAR_POS) < CLEARING_R or Vector2(x, z).distance_to(SPAWN) < 6.0 or Vector2(x, z).distance_to(trader_pos) < 11.0: continue
 			if Vector2(x, z).distance_to(SWAMP_C) < SWAMP_R + 4.0 or _path_dist(Vector2(x, z)) < 3.2: continue
+			if Vector2(x, z).distance_to(DEN_POS) < 10.0: continue
 			if r < 0.12 and td > 8.0: continue  # natural gaps
 			var kind := 0 if r < 0.62 else (1 if r < 0.72 else 2)
 			if kind == 1 and (td < 3.2 * s + TRAIL_W + 2.0 or Vector2(x, z).distance_to(ALTAR_POS) < CLEARING_R + 4.0): kind = 0
@@ -408,6 +444,111 @@ func _build_props() -> void:
 	var fm := StandardMaterial3D.new(); fm.albedo_color = Color(0.06, 0.065, 0.06); fm.roughness = 1.0
 	far.material_override = fm; far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(far)
+
+## The wolves' den: a stamped-flat clearing with a stone slab, bones and a black pit, north-east of the trail.
+func _build_den() -> void:
+	var stone: Material = load("res://materials/stone.tres")
+	var base: Vector3 = ground_point(DEN_POS)
+	var slab := MeshInstance3D.new()
+	var sm := BoxMesh.new(); sm.size = Vector3(2.0, 0.5, 1.2)
+	slab.mesh = sm; slab.material_override = stone
+	slab.position = base + Vector3(0, 0.2, 0)
+	slab.rotation.y = 0.3
+	slab.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(slab)
+	var pedestal := StaticBody3D.new(); pedestal.collision_layer = Layers.WORLD; pedestal.collision_mask = 0
+	var pcs := CollisionShape3D.new(); var pbox := BoxShape3D.new(); pbox.size = Vector3(2.0, 0.55, 1.2)
+	pcs.shape = pbox; pcs.position = base + Vector3(0, 0.27, 0); pcs.rotation.y = 0.3
+	pedestal.add_child(pcs); add_child(pedestal)
+	# bones and skulls scattered in the dirt
+	var rng := RandomNumberGenerator.new(); rng.seed = 808
+	var bone := StandardMaterial3D.new(); bone.albedo_color = Color(0.72, 0.68, 0.58); bone.roughness = 0.9
+	for i in 26:
+		var a := rng.randf() * TAU
+		var d := rng.randf_range(1.4, 8.0)
+		var p: Vector3 = base + Vector3(cos(a) * d, 0.04, sin(a) * d)
+		var b := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = rng.randf_range(0.02, 0.045); cm.bottom_radius = cm.top_radius
+		cm.height = rng.randf_range(0.18, 0.5); cm.radial_segments = 5; cm.rings = 1
+		b.mesh = cm; b.material_override = bone
+		b.position = p
+		b.rotation = Vector3(rng.randf_range(-0.3, 0.3), rng.randf() * TAU, PI * 0.5 + rng.randf_range(-0.3, 0.3))
+		b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(b)
+	for i in 4:
+		var a := rng.randf() * TAU
+		var p: Vector3 = base + Vector3(cos(a) * rng.randf_range(2.0, 6.0), 0.08, sin(a) * rng.randf_range(2.0, 6.0))
+		var skull := MeshInstance3D.new()
+		var sp := SphereMesh.new(); sp.radius = 0.11; sp.height = 0.2; sp.radial_segments = 8; sp.rings = 4
+		skull.mesh = sp; skull.material_override = bone
+		skull.position = p
+		skull.rotation.y = rng.randf() * TAU
+		skull.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(skull)
+	# claw marks: dark streaks in the clearing
+	var mark := StandardMaterial3D.new()
+	mark.albedo_color = Color(0.1, 0.09, 0.08); mark.roughness = 1.0
+	for i in 9:
+		var a := rng.randf() * TAU
+		var p: Vector3 = base + Vector3(cos(a) * rng.randf_range(1.0, 5.0), 0.02, sin(a) * rng.randf_range(1.0, 5.0))
+		var m := MeshInstance3D.new()
+		var bm := BoxMesh.new(); bm.size = Vector3(rng.randf_range(0.6, 1.4), 0.01, 0.05)
+		m.mesh = bm; m.material_override = mark
+		m.position = p; m.rotation.y = rng.randf() * TAU
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(m)
+	print("[world] den at %s" % str(base))
+
+## Grass that grows back as relics come home: one MultiMesh of tufts around the altar and along the trail.
+func _build_grass() -> void:
+	var rng := RandomNumberGenerator.new(); rng.seed = 4321
+	_grass_mat = StandardMaterial3D.new()
+	_grass_mat.albedo_color = Color(0.2, 0.31, 0.13)
+	_grass_mat.roughness = 1.0
+	_grass_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	# a tuft: three thin tapered blades
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in 3:
+		var a := TAU * k / 3.0 + 0.4
+		var tip := Vector3(cos(a) * 0.06, 0.34, sin(a) * 0.06)
+		var l := Vector3(cos(a + 1.6) * 0.035, 0.0, sin(a + 1.6) * 0.035)
+		var r := Vector3(cos(a - 1.6) * 0.035, 0.0, sin(a - 1.6) * 0.035)
+		st.set_normal(Vector3.UP)
+		st.add_vertex(l); st.add_vertex(tip); st.add_vertex(r)
+	var tuft: ArrayMesh = st.commit()
+	tuft.surface_set_material(0, _grass_mat)
+	var xf: Array = []
+	var tries := 0
+	while xf.size() < 1400 and tries < 12000:
+		tries += 1
+		var p: Vector2
+		if rng.randf() < 0.55:   # around the altar clearing
+			var a := rng.randf() * TAU
+			p = ALTAR_POS + Vector2(cos(a), sin(a)) * sqrt(rng.randf()) * 34.0
+		else:                    # along the trail
+			var i := rng.randi_range(2, trail.size() - 3)
+			var fwd := (trail[i + 1] - trail[i - 1]).normalized()
+			var side := Vector2(-fwd.y, fwd.x) * (1.0 if rng.randf() < 0.5 else -1.0)
+			p = trail[i] + side * rng.randf_range(1.6, 12.0)
+		if _trail_dist(p.x, p.y) < TRAIL_W * 0.8: continue
+		if obstacles.is_blocked(p, 0.3): continue
+		if absf(p.x) > HALF - 3 or absf(p.y) > HALF - 3: continue
+		var gp: Vector3 = ground_point(p)
+		xf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.7, 1.5)), gp))
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = tuft
+	mm.instance_count = xf.size()
+	for i in xf.size(): mm.set_instance_transform(i, xf[i])
+	grass = MultiMeshInstance3D.new()
+	grass.name = "Grass"
+	grass.multimesh = mm
+	grass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	grass.visible = false
+	add_child(grass)
+	print("[world] grass tufts: %d" % xf.size())
 
 func _build_walls() -> void:
 	var body := StaticBody3D.new(); body.name = "Walls"

@@ -26,7 +26,7 @@ var survival: Node3D
 var trader: Node3D              # the trader's camp by the trail (forest only)
 var swamp: Node3D               # the waterlogged western edge (forest only)
 const RELIC_REACH := 1.9
-var relic: Node3D               # on the pedestal (Ruins) until taken
+var relics: Array = []          # relic nodes waiting in this area (each carries its site id)
 var carried_relic: Node3D       # on her back once held
 var _pickup_busy := false
 var _hit_heal_t := 0.0
@@ -63,7 +63,7 @@ func _ready() -> void:
 	add_child(stalker)
 	stalker.caught.connect(_on_caught)
 	_spawn_zombies()
-	_setup_relic()
+	_setup_relics()
 	survival = SurvivalScript.new()
 	survival.name = "Survival"
 	survival.game = self; survival.world = world; survival.player = player; survival.hud = hud
@@ -72,6 +72,9 @@ func _ready() -> void:
 	heartbeat = AudioStreamPlayer.new()
 	heartbeat.stream = _make_heartbeat()
 	add_child(heartbeat)
+	day_night.day = GameState.day
+	day_night.heal = Relics.heal_level()
+	if world.has_method("set_heal"): world.set_heal(Relics.heal_level())
 	day_night.time = GameState.time
 	day_night._apply()
 	player.teleport(respawn_point())
@@ -246,25 +249,39 @@ func _on_zombie_died(z: Node3D) -> void:
 	zombies.erase(z)
 	event("zombie down")
 
-# ---------- the relic ----------
-func _setup_relic() -> void:
+# ---------- the relics: three of them, scattered across the valley ----------
+## Places the relics this area still holds (the ones not yet returned or carried). The tower relic gets its
+## pedestal; the drowned relic floats on the pond; the howling relic waits on the wolves' den slab.
+func _setup_relics() -> void:
 	if GameState.relic_held:
 		_attach_relic_to_back()
+	var sites: Array = []
+	if world.has_method("relic_positions"):
+		sites = world.relic_positions()
 	elif world.has_method("relic_position"):
-		var base: Vector3 = world.relic_position()
-		var ped := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = 0.32; cm.bottom_radius = 0.45; cm.height = 1.05; cm.radial_segments = 10
-		ped.mesh = cm
-		ped.material_override = load("res://materials/stone.tres")
-		ped.position = base + Vector3(0, 0.52, 0)
-		ped.name = "Pedestal"
-		add_child(ped)
-		world.obstacles.add_cylinder(base.x, base.z, base.y - 0.2, 0.45, 1.25, Layers.WORLD)
-		relic = RelicScript.new()
-		relic.name = "Relic"
-		add_child(relic)
-		relic.global_position = base + Vector3(0, 1.35, 0)
+		sites = [{"id": "tower", "pos": world.relic_position() + Vector3(0, 1.35, 0)}]
+	for s in sites:
+		var id := String(s["id"])
+		if Relics.is_returned(id) or Relics.is_held(id): continue
+		var r: Node3D = RelicScript.new()
+		r.name = "Relic_" + id
+		r.set_meta("site", id)
+		add_child(r)
+		var pos: Vector3 = s["pos"]
+		if id == "tower":
+			var ped := MeshInstance3D.new()
+			var cm := CylinderMesh.new()
+			cm.top_radius = 0.32; cm.bottom_radius = 0.45; cm.height = 1.05; cm.radial_segments = 10
+			ped.mesh = cm
+			ped.material_override = load("res://materials/stone.tres")
+			ped.position = pos + Vector3(0, -0.83, 0)
+			ped.name = "Pedestal"
+			add_child(ped)
+			world.obstacles.add_cylinder(pos.x, pos.z, pos.y - 1.05, 0.45, 1.25, Layers.WORLD)
+		r.global_position = pos
+		r.float_y = pos.y
+		relics.append(r)
+		print("[game] relic here: %s" % id)
 
 func _attach_relic_to_back() -> void:
 	var skel: Skeleton3D = player.model.find_child("GeneralSkeleton", true, false)
@@ -276,44 +293,63 @@ func _attach_relic_to_back() -> void:
 	carried_relic.position = Vector3(0.0, 0.08, -0.2)   # model faces +Z, so her back is -Z
 	ba.add_child(carried_relic)
 
+## The nearest relic she could take right now (null if none is in reach).
+func _nearest_relic() -> Node3D:
+	var best: Node3D = null
+	var bd := RELIC_REACH
+	for r in relics:
+		if not is_instance_valid(r): continue
+		var d := Vector2(player.global_position.x - r.global_position.x, player.global_position.z - r.global_position.z).length()
+		if d < bd: bd = d; best = r
+	return best
+
 func _relic_distance() -> float:
-	if relic == null: return INF
-	return Vector2(player.global_position.x - relic.global_position.x, player.global_position.z - relic.global_position.z).length()
+	var r := _nearest_relic()
+	if r == null: return INF
+	return Vector2(player.global_position.x - r.global_position.x, player.global_position.z - r.global_position.z).length()
 
 func _update_relic_prompt() -> void:
-	var near := relic != null and not _pickup_busy and not busy and _relic_distance() < RELIC_REACH
+	var near := _nearest_relic() != null and not _pickup_busy and not busy
 	hud.set_prompt("E   Take the relic" if near else (survival.prompt_text if survival and not busy else ""))
 
 ## E near the pedestal: she reaches out, the relic flies to her hand in a burst of light, then rides on her back.
+## E near a relic: she reaches out, it flies to her hand in a burst of light, then rides on her back.
 func take_relic() -> void:
-	if relic == null or _pickup_busy or busy or _relic_distance() > RELIC_REACH: return
+	var r := _nearest_relic()
+	if r == null or _pickup_busy or busy: return
+	var id := String(r.get_meta("site", "tower"))
 	_pickup_busy = true
-	print("[game] relic taken")
+	print("[game] relic taken: %s" % id)
 	event("relic taken")
+	event("relic taken " + id)
 	player.controls_enabled = false
 	player.auto_input = Vector2.ZERO
-	var to := relic.global_position - player.global_position
+	var to := r.global_position - player.global_position
 	player.model.rotation.y = atan2(to.x, to.z)
 	player.play_override("pickup", 1.5)
 	await get_tree().create_timer(0.55).timeout
 	var hand: Vector3 = player.global_position + Vector3(0, 1.0, 0) + player.model.global_transform.basis.z * 0.35
 	var tw := create_tween()
-	tw.tween_property(relic, "global_position", hand, 0.35).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(r, "global_position", hand, 0.35).set_trans(Tween.TRANS_SINE)
 	await tw.finished
 	_relic_burst(hand)
 	hud.flash_white()
-	relic.queue_free()
-	relic = null
+	var where := r.global_position
+	relics.erase(r)
+	r.queue_free()
+	GameState.relics_held = [id]
 	GameState.relic_held = true
 	_attach_relic_to_back()
 	save_progress()
-	hud.show_banner("THE RELIC IS YOURS. RETURN IT TO THE ALTAR.", 5.0)
+	hud.show_banner("%s IS YOURS. RETURN IT TO THE ALTAR." % String(Relics.site(id).get("name", "the relic")).to_upper(), 5.0)
 	# the dead stir: every zombie comes to see what woke them
 	for z in zombies:
 		z.state = z.INVESTIGATE
-		z.last_known = world.relic_position()
+		z.last_known = where
 		z._target = z.last_known
 		z._lost_t = 0.0
+	# and on a full-moon night, something howls back
+	if day_night.is_full_moon(): event("howl answers")
 	await get_tree().create_timer(0.7).timeout
 	player.clear_override()
 	player.controls_enabled = true
@@ -349,18 +385,24 @@ func _update_objective() -> void:
 	var target = null
 	if won or busy:
 		text = ""
-	elif not GameState.relic_held:
-		text = "Find the relic in the Ruins."
-		if area_id == "ruins":
-			target = world.relic_position() + Vector3(0, 1.4, 0)
-		else:
-			text += "   (M: map)"
 	else:
-		text = "Return the relic to the altar in the Forest."
-		if world.has_method("altar_position"):
-			target = world.ground_point(world.altar_position()) + Vector3(0, 1.2, 0)
+		text = Relics.objective()
+		var c := Relics.carried()
+		if not c.is_empty():
+			if world.has_method("altar_position"):
+				target = world.ground_point(world.altar_position()) + Vector3(0, 1.2, 0)
+			else:
+				text += "   (M: map)"
 		else:
-			text += "   (M: map)"
+			var n := Relics.next_site()
+			if not n.is_empty():
+				if String(n["area"]) == area_id:
+					for r in relics:
+						if is_instance_valid(r) and String(r.get_meta("site", "")) == String(n["id"]): target = r.global_position
+				else:
+					text += "   (M: map)"
+		if Relics.returned() > 0 and text != "":
+			text += "   [relics %d/%d]" % [Relics.returned(), Relics.count()]
 	hud.set_objective(text)
 	hud.set_marker(target, player.camera)
 
@@ -425,7 +467,7 @@ func play_intro() -> void:
 	event("intro done")
 	if test_hooks_enabled() and OS.has_feature("web"): JavaScriptBridge.eval("window.__intro_done = true")
 	save_progress()
-	hud.show_banner("Find the relic in the Ruins.", 3.5)
+	hud.show_banner(Relics.objective(), 3.5)
 	player.controls_enabled = true
 	busy = false
 
@@ -555,6 +597,7 @@ func _update_lanterns() -> void:
 
 func _process(delta: float) -> void:
 	GameState.time = day_night.time
+	GameState.day = day_night.day
 	hud.set_phase(day_night.phase_name(), day_night.phase_progress())
 	_update_lanterns()
 	_update_danger(delta)
@@ -575,6 +618,7 @@ func save_progress() -> void:
 	_save_timer = 0.0
 	if not is_inside_tree() or won: return
 	GameState.time = day_night.time
+	GameState.day = day_night.day
 	if survival: survival.sync_state()
 	GameState.save()
 
@@ -590,31 +634,30 @@ func _update_altar() -> void:
 	var hint := ""
 	if d < ALTAR_HINT_RANGE and not busy:
 		if day: hint = "It only answers in the dark."
-		elif not GameState.relic_held: hint = "It needs what was taken."
+		elif not GameState.relic_held:
+			if Relics.returned() >= Relics.count(): hint = "The valley is whole."
+			else: hint = "It needs what was taken."
 	hud.set_hint(hint, 1.0 if hint != "" else 0.0)
 	if not day and not busy and d < ALTAR_REACH and GameState.relic_held:
-		_win()
+		_return_relic()
 
-## The ending: the relic leaves her back and settles on the altar, light rises, the world fades.
-func _win() -> void:
-	won = true
+## A relic comes home: it leaves her back and settles on the altar, light rises, the land heals a little more.
+func _return_relic() -> void:
+	if busy or not GameState.relic_held: return
 	busy = true
-	print("[game] the altar remembers you")
-	event("won")
+	var site := Relics.carried()
+	var id := String(site.get("id", "tower"))
+	print("[game] relic returned: %s (%d/%d)" % [id, Relics.returned() + 1, Relics.count()])
+	event("relic returned " + id)
 	player.controls_enabled = false
 	player.auto_input = Vector2.ZERO
 	stalker.set_active(false)
 	for z in zombies: z.set_physics_process(false)
 	hud.set_hint("", 0.0)
-	hud.set_objective("")
-	GameState.clear()
-	GameState.won = true
 	var altar_top: Vector3 = world.ground_point(world.altar_position()) + Vector3(0, 1.45, 0)
-	# face the altar
 	var to := altar_top - player.global_position
 	player.model.rotation.y = atan2(to.x, to.z)
 	player.play_override("interact", 0.8)
-	# the relic drifts from her back onto the altar
 	var r: Node3D = RelicScript.new()
 	add_child(r)
 	r.global_position = carried_relic.global_position if carried_relic else player.global_position + Vector3(0, 1.4, 0)
@@ -627,9 +670,73 @@ func _win() -> void:
 	r.position = altar_top
 	var beam := _altar_beam(altar_top - Vector3(0, 0.6, 0))
 	var rise := create_tween().set_parallel(true)
-	rise.tween_method(func(v): beam.material_override.set_shader_parameter("rise", v), 0.0, 1.0, 3.2)
-	rise.tween_property(beam, "scale", Vector3(1.6, 1.0, 1.6), 3.2)
-	await get_tree().create_timer(2.6).timeout
+	rise.tween_method(func(v): beam.material_override.set_shader_parameter("rise", v), 0.0, 1.0, 2.6)
+	rise.tween_property(beam, "scale", Vector3(1.5, 1.0, 1.5), 2.6)
+	# the land answers at once: grass, colour, a little more life in the air
+	GameState.relics_held = []
+	GameState.relic_held = false
+	GameState.relics_returned.append(id)
+	if carried_relic:
+		carried_relic.queue_free()
+		carried_relic = null
+	world.set_heal(Relics.heal_level())
+	day_night.heal = Relics.heal_level()
+	save_progress()
+	hud.flash_white()
+	var n := Relics.returned()
+	hud.show_banner(Relics.HEAL_LINES[mini(n, Relics.HEAL_LINES.size()) - 1], 5.0)
+	game_heal_burst(altar_top)
+	await get_tree().create_timer(2.8).timeout
+	if Relics.returned() >= Relics.count():
+		_win()
+		return
+	player.clear_override()
+	player.controls_enabled = true
+	stalker.set_active(day_night.is_dark())
+	for z in zombies: z.set_physics_process(true)
+	busy = false
+
+## A small green-and-white burst of life around a relic coming home.
+func game_heal_burst(at: Vector3) -> void:
+	var p := CPUParticles3D.new()
+	p.one_shot = true; p.amount = 60; p.lifetime = 2.2; p.explosiveness = 0.7
+	var qm := QuadMesh.new(); qm.size = Vector2(0.07, 0.07)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.albedo_texture = preload("res://scripts/lantern.gd")._get_glow_tex()
+	m.albedo_color = Color(0.6, 1.0, 0.55)
+	qm.material = m
+	p.mesh = qm
+	p.direction = Vector3.UP; p.spread = 120.0
+	p.initial_velocity_min = 0.8; p.initial_velocity_max = 3.0
+	p.gravity = Vector3(0, 1.2, 0)
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 1.6
+	add_child(p)
+	p.global_position = at
+	p.emitting = true
+	get_tree().create_timer(3.0).timeout.connect(p.queue_free)
+
+## The ending: the last relic is home, the land comes back all at once, and the valley remembers.
+func _win() -> void:
+	won = true
+	busy = true
+	print("[game] the valley remembers")
+	event("won")
+	player.controls_enabled = false
+	player.auto_input = Vector2.ZERO
+	stalker.set_active(false)
+	for z in zombies: z.set_physics_process(false)
+	hud.set_hint("", 0.0)
+	hud.set_objective("")
+	GameState.clear()
+	GameState.won = true
+	world.set_heal(1.0)
+	day_night.heal = 1.0
+	await get_tree().create_timer(2.2).timeout
 	var white := ColorRect.new()
 	white.color = Color(0.9, 0.95, 1.0, 0.0)
 	white.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -637,10 +744,10 @@ func _win() -> void:
 	hud.add_child(white)
 	hud.move_child(white, hud.fade.get_index())
 	var wt := create_tween()
-	wt.tween_property(white, "color:a", 1.0, 1.6)
+	wt.tween_property(white, "color:a", 1.0, 1.8)
 	await wt.finished
 	hud.fade.color = Color(0, 0, 0, 0)
-	await hud.show_card("THE ALTAR REMEMBERS YOU", "CHAPTER II \u2014 THE HOWLING (coming soon)", 1.8).finished
+	await hud.show_card("THE VALLEY REMEMBERS", "THE FORGOTTEN \u2014 CHAPTER I COMPLETE", 1.8).finished
 	hud.show_footer("Press R to restart")
 
 ## A column of pale light that climbs out of the altar into the sky (additive, ignores fog).
@@ -817,7 +924,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.physical_keycode == KEY_M and not won:
 			open_map()
 		elif event.physical_keycode == KEY_E:
-			if relic != null and _relic_distance() < RELIC_REACH: take_relic()
+			if _nearest_relic() != null: take_relic()
 			elif not busy: survival.interact()
 
 func restart() -> void:
@@ -908,7 +1015,7 @@ func _publish_status(delta: float) -> void:
 	if _status_t > 0.0 or not OS.has_feature("web"): return
 	_status_t = 0.25
 	var pp := player.global_position
-	var s := {"area": area_id, "phase": day_night.phase_name(), "relic": GameState.relic_held, "busy": busy, "won": won,
+	var s := {"area": area_id, "phase": day_night.phase_name(), "relic": GameState.relic_held, "relics_returned": Relics.returned(), "heal": snappedf(Relics.heal_level(), 0.01), "busy": busy, "won": won,
 		"x": snappedf(pp.x, 0.1), "z": snappedf(pp.z, 0.1), "hits": hits_taken, "deaths": GameState.deaths,
 		"pilot": player.pilot_target != null, "stalker": snappedf(stalker.distance_to_player(), 0.1) if stalker.active else -1.0,
 		"danger": snappedf(danger_level(), 0.01), "hidden": player_hidden(),
@@ -1056,12 +1163,14 @@ func _shot_setup() -> void:
 		player.teleport(world.ground_point(c + Vector2(0, -8)) + Vector3(0, 0.2, 0))
 		player.yaw = -PI * 0.5; player.model.rotation.y = player.yaw + PI   # camera looks +X: D/A strafe along the road
 		player.yaw = PI * 0.75
-	if has_meta("relic") and relic:  # stand in front of the pedestal, facing it
-		var rp: Vector3 = relic.global_position
+	if has_meta("relic") and relics.size() > 0:  # stand in front of the first relic of this area, facing it
+		var rp: Vector3 = (relics[0] as Node3D).global_position
 		player.teleport(world.ground_point(Vector2(rp.x, rp.z + 1.4)) + Vector3(0, 0.2, 0))
 		player.yaw = 0.0; player.model.rotation.y = PI
 	if has_meta("take"): take_relic()
 	if has_meta("held"):
+		var hid := String(get_meta("held"))
+		GameState.relics_held = ["tower" if hid == "1" else hid]
 		GameState.relic_held = true
 		if carried_relic == null: _attach_relic_to_back()
 	if has_meta("intro"): play_intro()
@@ -1075,6 +1184,12 @@ func _shot_setup() -> void:
 		survival.test_cmd(["hand", String(get_meta("hand"))])
 	if has_meta("aim"): survival.weapons.start_aim()
 	if has_meta("fishfight"): survival.test_cmd(["fishfight"])
+	if has_meta("heal"):  # pretend N relics are home (screenshots of the healing land)
+		GameState.relics_returned = []
+		for i in mini(int(get_meta("heal")), Relics.count()): GameState.relics_returned.append(String(Relics.ALL[i]["id"]))
+		if world.has_method("set_heal"): world.set_heal(Relics.heal_level())
+		day_night.heal = Relics.heal_level()
+		day_night._apply()
 	if has_meta("herd"): survival.test_cmd(["herd", get_meta("herd")])
 	if has_meta("carry"): survival.test_cmd(["carrynow"])
 	if has_meta("pack"): survival.test_cmd(["pack", get_meta("pack")])

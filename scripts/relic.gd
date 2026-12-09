@@ -3,6 +3,7 @@ extends Node3D
 ## On its pedestal it floats and bobs; carried, it rides on her back and glows faintly.
 
 var carried := false
+var float_y := 1.35     # the height it hovers at (set per site: the pedestal, the pond, the den slab)
 var crystal_mat: StandardMaterial3D
 var glow: Sprite3D
 var ring: MeshInstance3D
@@ -61,4 +62,4 @@ func _process(delta: float) -> void:
 	glow.modulate.a = 0.45 + 0.3 * pulse
 	ring.rotation.y += delta * 0.6
 	crystal.rotation.y -= delta * 0.3
-	position.y = 1.35 + sin(_t * 1.3) * 0.05
+	position.y = float_y + sin(_t * 1.3) * 0.05

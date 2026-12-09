@@ -104,11 +104,21 @@ func _init() -> void:
 	await _wait(1.0)
 	_check("night without the relic: no win", not game.won)
 	_check("night hint: it needs what was taken", game.hud.hint_label.text == "It needs what was taken.")
+	# a relic comes home: the land heals one step, the game goes on
+	GameState.relics_returned = []
+	GameState.relics_held = ["pond"]
 	GameState.relic_held = true
-	await _wait(0.5)
-	_check("with the relic at night: the ending starts", game.won and not pl.controls_enabled)
-	await _wait(12.0)
-	_check("ending card text", game.hud.title.text == "THE ALTAR REMEMBERS YOU" and game.hud.subtitle.text == "CHAPTER II — THE HOWLING (coming soon)", "%s / %s" % [game.hud.title.text, game.hud.subtitle.text])
+	await _wait(4.5)
+	_check("a relic returns: the land heals, the game goes on", Relics.returned() == 1 and not game.won and dn.heal > 0.3, "heal=%.2f won=%s" % [dn.heal, game.won])
+	_check("the altar is ready for the next relic", game.hud.hint_label.text == "It needs what was taken.")
+	# the last of three
+	GameState.relics_returned = ["tower", "pond"]
+	GameState.relics_held = ["den"]
+	GameState.relic_held = true
+	await _wait(4.5)
+	_check("with the last relic at night: the ending starts", game.won and not pl.controls_enabled)
+	await _wait(15.0)
+	_check("ending card text", game.hud.title.text == "THE VALLEY REMEMBERS" and game.hud.subtitle.text.begins_with("THE FORGOTTEN"), "%s / %s" % [game.hud.title.text, game.hud.subtitle.text])
 	print("RESULT: %d failure(s)" % fails)
 	Engine.time_scale = 1.0
 	quit(fails)

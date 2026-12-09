@@ -22,7 +22,7 @@ func _init() -> void:
 	_check("lying on the forest floor (fall clip held)", g.player.anim_override == "death")
 	await _wait(9.0)
 	_check("she is up, controls back", not g.busy and g.player.controls_enabled and g.player.anim_override == "")
-	_check("first objective", g.hud.banner.text == "Find the relic in the Ruins." and g.hud.objective.text.contains("Find the relic in the Ruins."))
+	_check("first objective", g.hud.banner.text.begins_with("Find the tower") and g.hud.objective.text.contains("Find the tower"), g.hud.banner.text)
 	GameState.load_save()
 	_check("intro_done saved", GameState.intro_done)
 	GameState.arrival = "load"

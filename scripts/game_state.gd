@@ -4,7 +4,7 @@ extends RefCounted
 ## save file in user:// (IndexedDB on the web). All state is static, so it survives scene changes without an autoload.
 
 const SAVE_PATH := "user://save.json"
-const SAVE_VERSION := 4
+const SAVE_VERSION := 5
 const AREAS := {
 	"forest": {"scene": "res://scenes/main.tscn", "title": "The Forest"},
 	"ruins": {"scene": "res://scenes/ruins.tscn", "title": "The Ruins"},
@@ -12,7 +12,10 @@ const AREAS := {
 
 static var area := "forest"
 static var time := 30.0                  # seconds into the 12-minute cycle (a new game wakes at dawn)
-static var relic_held := false
+static var day := 1                     # days survived (the moon is full every third night)
+static var relic_held := false            # carrying a relic right now (mirrors relics_held)
+static var relics_held: Array = []        # site ids she is carrying (the tower relic, the drowned relic, ...)
+static var relics_returned: Array = []    # site ids already carried back to the altar
 static var intro_done := false
 static var deaths := 0
 static var won := false
@@ -40,7 +43,8 @@ static func fresh_inventory() -> Array:
 	return inv
 
 static func reset() -> void:
-	area = "forest"; time = 30.0; relic_held = false; intro_done = false; deaths = 0; won = false
+	area = "forest"; time = 30.0; day = 1; relic_held = false; relics_held = []; relics_returned = []
+	intro_done = false; deaths = 0; won = false
 	unlocked = ["forest", "ruins"]; respawn = {"forest": -1, "ruins": -1}
 	inventory = fresh_inventory(); hand = "knife"; health = 100.0; hunger = 100.0; campfires = []
 	coins = 0; looted = []; tent = {}; respawn_tent = false
@@ -50,8 +54,9 @@ static func has_save() -> bool:
 
 static func save() -> void:
 	if won or saving_disabled: return
-	var data := {"version": SAVE_VERSION, "area": area, "time": time, "relic": relic_held, "intro_done": intro_done,
+	var data := {"version": SAVE_VERSION, "area": area, "time": time, "day": day, "relic": relic_held, "intro_done": intro_done,
 		"deaths": deaths, "unlocked": unlocked, "respawn": respawn,
+		"relics_held": relics_held, "relics_returned": relics_returned,
 		"inventory": inventory, "hand": hand, "health": health, "hunger": hunger, "campfires": campfires,
 		"coins": coins, "looted": looted, "tent": tent, "respawn_tent": respawn_tent, "saved_at": Time.get_unix_time_from_system()}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
@@ -67,6 +72,7 @@ static func load_save() -> bool:
 	var d: Dictionary = parsed
 	reset()
 	time = float(d.get("time", time))
+	day = int(d.get("day", 1))
 	deaths = int(d.get("deaths", 0))
 	if int(d.get("version", 1)) < 2:
 		respawn["forest"] = int(d.get("lantern", -1))
@@ -89,6 +95,11 @@ static func load_save() -> bool:
 		hand = String(d.get("hand", "knife"))
 		health = float(d.get("health", 100.0)); hunger = float(d.get("hunger", 100.0))
 		campfires = d.get("campfires", [])
+	relics_held = d.get("relics_held", [])
+	relics_returned = d.get("relics_returned", [])
+	# a v4 (or older) save only knew "relic held": that was the tower relic
+	if relic_held and relics_held.is_empty(): relics_held = ["tower"]
+	relic_held = not relics_held.is_empty()
 	coins = int(d.get("coins", 0))
 	looted = d.get("looted", [])
 	tent = d.get("tent", {})
