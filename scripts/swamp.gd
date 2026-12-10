@@ -22,7 +22,7 @@ const CARDS := 15000               # crossed-card clumps (the bulk of the marsh)
 const CATTAILS := 1200
 const SEDGES := 420
 const LILIES := 220
-const DEAD_TREES := 26
+const DEAD_TREES := 34
 const MIST := 16
 const ROCKS := 90
 const LOGS := 10
@@ -556,7 +556,7 @@ func _build_dead_trees() -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.layers = 1 | REFL_LAYER
 		add_child(n)
-		var sc := rng.randf_range(0.30, 0.46)
+		var sc := rng.randf_range(0.40, 0.62)
 		n.global_position = gp - Vector3(0, 0.3, 0)
 		n.rotation.y = rng.randf() * TAU
 		n.rotation.z = rng.randf_range(-0.16, 0.16)
@@ -701,6 +701,7 @@ func _build_sun_glow() -> void:
 	_glow.transparent = true
 	_glow.pixel_size = 0.001
 	_glow.layers = 1 << 2
+	_glow.no_depth_test = true
 	_glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var m := ShaderMaterial.new()
 	var sh := Shader.new()
@@ -729,6 +730,7 @@ void fragment() {
 	bloom.transparent = true
 	bloom.pixel_size = 0.001
 	bloom.layers = 1 << 2
+	bloom.no_depth_test = true
 	bloom.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var bm := ShaderMaterial.new()
 	bm.shader = sh
@@ -858,11 +860,11 @@ func _process(delta: float) -> void:
 			var near: bool = player.global_position.distance_to(world.ground_point(world.swamp_center())) < 120.0
 			_glow.visible = low > 0.05 and near and e > 0.2
 			bloom.visible = _glow.visible
-			_glow.scale = Vector3.ONE * 132.0
-			bloom.scale = Vector3.ONE * 780.0
+			_glow.scale = Vector3.ONE * 112.0
+			bloom.scale = Vector3.ONE * 460.0
 			(_glow.material_override as ShaderMaterial).set_shader_parameter("strength", 1.0)
-			(_glow.material_override as ShaderMaterial).set_shader_parameter("gain", 3.6)
-			(bloom.material_override as ShaderMaterial).set_shader_parameter("strength", 0.34 * low)
+			(_glow.material_override as ShaderMaterial).set_shader_parameter("gain", 3.0)
+			(bloom.material_override as ShaderMaterial).set_shader_parameter("strength", 0.13 * low)
 		var c: Vector2 = world.swamp_center()
 	# a warm haze settles over the marsh while she is in it
 	var inside: float = clampf(1.0 - (player.global_position.distance_to(world.ground_point(world.swamp_center())) - 26.0) / 40.0, 0.0, 1.0)

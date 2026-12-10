@@ -123,13 +123,13 @@ func _apply() -> void:
 		var w := mood_warm
 		env.fog_light_color = env.fog_light_color.lerp(Color(0.66, 0.545, 0.415), w * 0.9)
 		env.fog_density = lerpf(env.fog_density, 0.0082, w * 0.8)
-		env.fog_sun_scatter = lerpf(env.fog_sun_scatter, 0.16, w)
+		env.fog_sun_scatter = lerpf(env.fog_sun_scatter, 0.22, w)
 		env.fog_height = lerpf(env.fog_height, 0.9, w)
 		env.fog_height_density = lerpf(env.fog_height_density, 0.0, w)
 		env.tonemap_exposure = lerpf(env.tonemap_exposure, 1.12, w * 0.7)
 		env.adjustment_enabled = true
 		env.adjustment_brightness = lerpf(env.adjustment_brightness, 1.0, w)
-		env.adjustment_contrast = lerpf(env.adjustment_contrast, 1.05, w)
+		env.adjustment_contrast = lerpf(env.adjustment_contrast, 1.14, w)
 		env.adjustment_saturation = lerpf(env.adjustment_saturation, 1.06, w)
 		light.light_color = light.light_color.lerp(Color(1.0, 0.80, 0.56), w * 0.85)
 		light.light_energy = lerpf(light.light_energy, 1.25, w * 0.6)
