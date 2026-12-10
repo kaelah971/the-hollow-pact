@@ -371,30 +371,15 @@ func _spawn_dragon() -> void:
 	dragon = DragonScript.new()
 	dragon.name = "Dragon"
 	dragon.game = self; dragon.world = world; dragon.player = player
-	# a little way down her own path, so it is always in front of her wherever the area spawns her
+	# a long way down her own path, so it is a walk away and asleep when she arrives. It does not need a
+	# collider under it: the creature pins itself to the drawn ground every frame.
 	var fwd := Vector3(-sin(player.yaw), 0.0, -cos(player.yaw))
-	var p2 := player.global_position + fwd * 26.0   # asleep until she comes on
+	var p2 := player.global_position + fwd * 26.0
 	var at: Vector3 = world.ground_point(Vector2(p2.x, p2.z))
 	add_child(dragon)
 	dragon.global_position = at + Vector3(0, 0.05, 0)
-	# The mesh gets its own node, created deferred and parented here rather than under the creature:
-	# anything built during _ready is never handed to the renderer. See the note in dragon.gd.
-	_make_dragon_visual.call_deferred(dragon.build_mesh())
-	print("[game] the dragon waits at %s" % str(at.snapped(Vector3.ONE * 0.1)))
+	print("[game] dragon at %s (player spawn %s)" % [str(at.snapped(Vector3.ONE*0.1)), str(player.global_position.snapped(Vector3.ONE*0.1))])
 
-
-func _make_dragon_visual(mesh: Mesh) -> void:
-	if mesh == null:
-		print("[game] dragon mesh missing")
-		return
-	var vis := MeshInstance3D.new()
-	vis.name = "DragonBody"
-	vis.mesh = mesh
-	vis.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(vis)
-	if dragon:
-		dragon.attach_visual(vis)
-	print("[game] dragon body up, %d surfaces" % mesh.get_surface_count())
 
 func on_dragon_slain() -> void:
 	hud.popup("Draalyyr is dead. The tower is yours.", Color(0.9, 0.8, 0.6))

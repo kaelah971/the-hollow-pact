@@ -33,11 +33,11 @@ var dead := false
 var awakened := false
 
 var model: Node3D
-var _visual: MeshInstance3D
-var _mesh: Mesh
 var _flash := 0.0
 var _bob := 0.0
 var _home := Vector3.ZERO
+var _probed := false
+var _age := 0.0
 
 var _mats: Array = []
 var _tools: Array = []
@@ -46,8 +46,10 @@ var _counts := [0, 0, 0]
 
 
 func _ready() -> void:
-	collision_layer = 0
-	collision_mask = 1          # the world, so it does not walk through walls
+	# it must stand on the world like anything else: with layer 0 the physics server never paired it with the
+	# terrain, so it sank through the ground and its body followed it out of sight
+	collision_layer = Layers.MONSTER
+	collision_mask = Layers.WORLD | Layers.LOW
 	_home = global_position
 	_build_body()
 	var shape := CollisionShape3D.new()
@@ -72,7 +74,7 @@ func _build_body() -> void:
 	model.name = "Body"
 	add_child(model)
 	var hide := StandardMaterial3D.new()
-	hide.albedo_color = Color(0.95, 0.15, 0.08)
+	hide.albedo_color = Color(0.22, 0.195, 0.175)
 	hide.roughness = 0.72
 	var belly := StandardMaterial3D.new()
 	belly.albedo_color = Color(0.36, 0.125, 0.095)
@@ -133,21 +135,22 @@ func _build_body() -> void:
 			continue
 		tb.set_material(_mats[i])
 		merged = tb.commit(merged)
-	_mesh = merged
+	_add_mesh.call_deferred(merged)
 
 
-## The finished creature mesh, for the scene to put in a node of its own.
-func build_mesh() -> Mesh:
-	return _mesh
-
-
-## The scene hands the finished mesh its own visible node, because one parented under this node is never
-## submitted to the renderer.
-func attach_visual(v: MeshInstance3D) -> void:
-	_visual = v
-	if _visual:
-		_visual.global_transform = model.global_transform
-
+## The finished body is added a frame later. A MeshInstance3D created during this node's _ready is never
+## handed to the renderer - it reports itself visible, on layer 1, inside the frustum and contributes no
+## primitives at all - while the identical node added one frame later draws perfectly.
+func _add_mesh(merged: Mesh) -> void:
+	await get_tree().process_frame
+	if not is_inside_tree() or model == null:
+		return
+	var mi := MeshInstance3D.new()
+	mi.name = "BodyMesh"
+	mi.mesh = merged
+	mi.scale = Vector3.ONE * 0.78
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	model.add_child(mi)
 
 func _add(mat: Material, mesh: Mesh, xf: Transform3D) -> void:
 	var i: int = _mat_index.get(mat, 0)
@@ -195,14 +198,11 @@ func _physics_process(delta: float) -> void:
 		return
 	state_t += delta
 	_bob += delta
+	_pin_to_ground(delta)
+	_age += delta
 	if _flash > 0.0:
 		_flash -= delta
 		_apply_flash()
-	# the visible body follows the body that fights
-	if _visual and is_instance_valid(_visual):
-		_visual.position = global_position + Vector3(0, model.position.y, 0)
-		_visual.rotation.y = model.rotation.y
-		_visual.rotation.z = model.rotation.z
 	match state:
 		DORMANT:
 			_idle(delta)
@@ -228,6 +228,15 @@ func _physics_process(delta: float) -> void:
 		DEAD:
 			pass
 
+
+## It stands on the ground as drawn, not on whatever colliders happen to be under it: a boss that falls
+## through a gap in the ruins and follows its own body underground is a bug that cost two rounds.
+func _pin_to_ground(delta: float) -> void:
+	if world == null or not world.has_method("ground_point"):
+		return
+	var g: Vector3 = world.ground_point(Vector2(global_position.x, global_position.z))
+	global_position.y = lerpf(global_position.y, g.y + 0.06, clampf(12.0 * delta, 0.0, 1.0))
+	velocity.y = 0.0
 
 func _enter(s: int) -> void:
 	state = s
