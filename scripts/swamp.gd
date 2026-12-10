@@ -67,14 +67,14 @@ void fragment() {
 	vec3 sd = normalize(-sun_dir);
 	vec3 h = normalize(view + sd);
 	float spec = pow(max(dot(h, vec3(0.0, 1.0, 0.0)), 0.0), 40.0);
-	float glint = smoothstep(0.63, 0.97, vnoise(uv * 2.1 + flow * 3.0)) * 0.24;
+	float glint = smoothstep(0.7, 0.99, vnoise(uv * 1.7 + flow * 3.0)) * 0.08;
 	// the low sun's path: strongest looking up the river towards the sun
 	float path_light = pow(max(dot(normalize(sd.xz), normalize(view.xz + vec2(1e-4))), 0.0), 3.0) * 0.15;
 	// a touch of sky in the reflection at grazing angles
 	float fres = pow(1.0 - max(dot(view, vec3(0.0, 1.0, 0.0)), 0.0), 3.0);
 	c = mix(c, c * 1.12 + sun_col.rgb * 0.06, fres * 0.2);
 	c *= 0.82;
-	c += sun_col.rgb * (spec * 1.1 + glint + path_light) * dim;
+	c += sun_col.rgb * (spec * 0.3 + glint + path_light) * dim;
 	ALBEDO = c;
 	ROUGHNESS = 0.08;
 	METALLIC = 0.0;
@@ -150,39 +150,48 @@ func _ready() -> void:
 # ---------------------------------------------------------------------------------------------- water
 ## The water surface follows the ground: quads wherever the ground is under the waterline, so the river and the marsh
 ## are one mesh and the shoreline is exactly where the bank rises.
+## The water is one continuous surface, not a patchwork: a ribbon extruded along the river centreline (width from
+## _river_half) plus a wide sheet over the marsh bowl. Both are laid at the waterline and simply disappear where the
+## bank rises through them, so the shoreline is wherever the ground crosses the water - no cell tests, no holes.
 func _build_water() -> void:
-	var pts: PackedVector2Array = world.river_points()
-	var lo := pts[0]
-	var hi := pts[0]
-	for p in pts:
-		lo = Vector2(minf(lo.x, p.x), minf(lo.y, p.y))
-		hi = Vector2(maxf(hi.x, p.x), maxf(hi.y, p.y))
-	var pad := 34.0
-	lo -= Vector2(pad, pad)
-	hi += Vector2(pad, pad)
+	var y: float = world.water_y
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var quads := 0
-	var nx := int((hi.x - lo.x) / GRID)
-	var nz := int((hi.y - lo.y) / GRID)
-	var y: float = world.water_y
-	for iz in nz:
-		for ix in nx:
-			var a := lo + Vector2(ix * GRID, iz * GRID)
-			var b := a + Vector2(GRID, 0)
-			var c := a + Vector2(GRID, GRID)
-			var d := a + Vector2(0, GRID)
-			# keep a cell if any corner is under the waterline, so the shoreline has no holes
-			var lowest := 1e9
-			for q in [a, b, c, d]:
-				lowest = minf(lowest, world.ground_point(q).y)
-			if lowest > y + 0.02: continue
-			quads += 1
-			for v in [Vector3(a.x, y, a.y), Vector3(b.x, y, b.y), Vector3(c.x, y, c.y),
-					Vector3(a.x, y, a.y), Vector3(c.x, y, c.y), Vector3(d.x, y, d.y)]:
+	# the river ribbon
+	var pts: PackedVector2Array = world.river_points()
+	for i in range(1, pts.size()):
+		var a: Vector2 = pts[i - 1]
+		var b: Vector2 = pts[i]
+		var fwd: Vector2 = b - a
+		if fwd.length() < 0.001: continue
+		fwd = fwd.normalized()
+		var side := Vector2(-fwd.y, fwd.x)
+		var ha: float = world._river_half(a) + 4.0
+		var hb: float = world._river_half(b) + 4.0
+		var a0 := a - side * ha
+		var a1 := a + side * ha
+		var b0 := b - side * hb
+		var b1 := b + side * hb
+		for tri in [[a0, b0, b1], [a0, b1, a1]]:
+			for p in tri:
+				var q: Vector2 = p
 				st.set_normal(Vector3.UP)
-				st.set_uv(Vector2(v.x, v.z) * 0.25)
-				st.add_vertex(v)
+				st.set_uv(q * 0.25)
+				st.add_vertex(Vector3(q.x, y, q.y))
+	# the marsh sheet, a fan around the bowl laid a hair lower so the ribbon wins where they overlap
+	var c: Vector2 = world.swamp_center()
+	var r: float = world.SWAMP_R + 8.0
+	var seg := 56
+	for i in seg:
+		var t0: float = TAU * i / seg
+		var t1: float = TAU * (i + 1) / seg
+		var p0: Vector2 = c + Vector2(cos(t0), sin(t0)) * r
+		var p1: Vector2 = c + Vector2(cos(t1), sin(t1)) * r
+		for p in [c, p0, p1]:
+			var q: Vector2 = p
+			st.set_normal(Vector3.UP)
+			st.set_uv(q * 0.25)
+			st.add_vertex(Vector3(q.x, y - 0.004, q.y))
 	var mi := MeshInstance3D.new()
 	mi.name = "Water"
 	mi.mesh = st.commit()
@@ -192,8 +201,7 @@ func _build_water() -> void:
 	mi.material_override = _mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
-	print("[marsh] water cells: %d" % quads)
-
+	print("[marsh] water: ribbon + marsh sheet at y=%.2f" % y)
 # ---------------------------------------------------------------------------------------------- reeds
 ## A clump of curved, tapered blades in three dimensions (close detail).
 static func _blade_clump(seed_v: int, blades: int, h: float) -> ArrayMesh:
