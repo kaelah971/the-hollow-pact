@@ -541,14 +541,15 @@ func _draw_sword() -> void:
 ## Where the arm has to be at the top of the reach, as a rotation away from rest.
 func _reach_rot(bone: String) -> Quaternion:
 	match bone:
-		"RightShoulder": return Quaternion(Vector3.RIGHT, deg_to_rad(-18.0))
+		# solved numerically (tools/probe_reach.gd): these put her right hand 6 cm from the hilt
+		"RightShoulder": return Quaternion.from_euler(Vector3(0, 0, deg_to_rad(-12.0)))
 		"RightUpperArm":
 			if game != null and game.has_meta("reach"):
 				var parts := String(game.get_meta("reach")).split(",")
 				if parts.size() == 3:
 					return Quaternion.from_euler(Vector3(deg_to_rad(float(parts[0])), deg_to_rad(float(parts[1])), deg_to_rad(float(parts[2]))))
-			return Quaternion(Vector3(-1, 0.35, 0).normalized(), deg_to_rad(-118.0))
-		"RightLowerArm": return Quaternion(Vector3.RIGHT, deg_to_rad(-96.0))
+			return Quaternion.from_euler(Vector3(deg_to_rad(-170.0), 0, deg_to_rad(-75.0)))
+		"RightLowerArm": return Quaternion.from_euler(Vector3(deg_to_rad(-115.0), 0, 0))
 		"RightHand": return Quaternion(Vector3.RIGHT, deg_to_rad(-18.0))
 	return Quaternion.IDENTITY
 
@@ -595,17 +596,14 @@ func _update_draw(delta: float) -> void:
 	# at the top of the reach the blade leaves the scabbard and comes with her hand
 	if _draw_stage == 0 and k >= 0.45:
 		_draw_stage = 1
-		var xf := _knife.global_transform
 		_knife.get_parent().remove_child(_knife)
 		_sword_hand.add_child(_knife)
-		_knife.global_transform = xf
+		# gripped: the hilt is in the hand from this moment, and the hand carries it out of the scabbard
+		_knife.position = Vector3(0.0, 0.07, 0.03)
+		_knife.rotation = Vector3(deg_to_rad(-102.0), 0, deg_to_rad(6.0))
 	if _draw_stage == 1 and k > 0.70:
 		_draw_stage = 2
 	# settle it into the grip over the last stretch
-	if _draw_stage == 2:
-		var t := clampf((k - 0.70) / 0.30, 0.0, 1.0)
-		_knife.position = _knife.position.lerp(Vector3(0.0, 0.07, 0.03), t * 0.35)
-		_knife.rotation = _knife.rotation.lerp(Vector3(deg_to_rad(-102.0), 0, deg_to_rad(6.0)), t * 0.35)
 	if k >= 1.0:
 		_knife.position = Vector3(0.0, 0.07, 0.03)
 		_knife.rotation = Vector3(deg_to_rad(-102.0), 0, deg_to_rad(6.0))
