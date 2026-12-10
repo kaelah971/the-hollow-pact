@@ -34,6 +34,7 @@ var time := 120.0  # seconds into the cycle; start of Morning
 var speed := 1.0
 var phase := -1
 var heal := 0.0    # 0..1 how much of the land the returned relics have healed: clearer air, warmer light
+var mood_warm := 0.0   # 0..1: a local warm haze (the marsh): amber fog, a low golden sun, thicker air
 var day := 1       # days survived (counts up at dawn)
 const FULL_MOON_EVERY := 2   # every second night the moon comes up full (the second night is the first howling)
 
