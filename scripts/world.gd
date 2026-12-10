@@ -66,6 +66,7 @@ func _ready() -> void:
 	_build_trees()
 	_build_debris()
 	_build_props()
+	_build_decay()
 	_build_den()
 	_build_grass()
 	obstacles.build_nav(Vector2(-HALF, -HALF), Vector2(HALF, HALF), 0.45)
@@ -476,6 +477,207 @@ func _build_debris() -> void:
 		obstacles.add_cylinder(p.x, p.y, height(p.x, p.y) - 0.3, r * 0.85, r * 0.9 + 0.3, Layers.WORLD)
 
 # ---------- props ----------
+
+## The abandoned layer: dead leaves underfoot, broken carvings, fallen masonry and a wall that was never
+## finished. The reference is a dead forest around a roofless keep - everything grey, damp and left
+## half-done - so the decay is scattered rather than arranged, and nothing is square to anything else.
+func _build_decay() -> void:
+	var rng := RandomNumberGenerator.new(); rng.seed = SEED + 31
+	var stone: Material = load("res://materials/stone.tres")
+	var holder := Node3D.new(); holder.name = "Decay"; add_child(holder)
+	_seed_leaves(holder, rng)
+	_scatter_rubble(holder, rng, stone)
+	_broken_carvings(holder, rng, stone)
+	_unfinished_wall(holder, rng, stone)
+
+## A leaf: an oval with a notch and a midrib, drawn once and instanced thousands of times.
+func _leaf_texture() -> ImageTexture:
+	var n := 32
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	for y in n:
+		for x in n:
+			var u := (float(x) / (n - 1)) * 2.0 - 1.0
+			var v := (float(y) / (n - 1)) * 2.0 - 1.0
+			# an ellipse, pinched at the stem, with a small bite out of one side
+			var r := pow(u * u + (v * 1.25) * (v * 1.25), 0.5)
+			var inside := r < 1.0 and absf(u) < 0.95
+			if v > 0.55 and u > 0.15:
+				inside = r < 0.72
+			var a := 1.0 if inside else 0.0
+			# darken the midrib so the leaves catch the light along a spine
+			var shade := 1.0 - 0.35 * exp(-absf(u) * 9.0)
+			img.set_pixel(x, y, Color(shade, shade, shade, a))
+	return ImageTexture.create_from_image(img)
+
+func _seed_leaves(holder: Node3D, rng: RandomNumberGenerator) -> void:
+	var tex := _leaf_texture()
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = tex
+	mat.albedo_color = Color(0.52, 0.33, 0.16)
+	mat.vertex_color_use_as_albedo = true
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	mat.alpha_scissor_threshold = 0.4
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.roughness = 0.95
+	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.21, 0.28)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = quad
+	var want := 18000
+	mm.instance_count = want
+	var placed := 0
+	var tries := 0
+	while placed < want and tries < want * 8:
+		tries += 1
+		var p := Vector2(rng.randf_range(-HALF + 6, HALF - 6), rng.randf_range(-HALF + 6, HALF - 6))
+		var td := _trail_dist(p.x, p.y)
+		# thick on and beside the path, thinner out in the trees, none in water
+		# thick where she walks, thinning out into the trees
+		var keep_p := 0.92 if td < 10.0 else (0.45 if td < 20.0 else 0.12)
+		if rng.randf() > keep_p:
+			continue
+		var gy := height(p.x, p.y)
+		if _river_dist(p) < _river_half(p) + 1.0 or p.distance_to(SWAMP_C) < SWAMP_R:
+			continue
+		var b := Basis(Vector3.UP, rng.randf() * TAU)
+		# lying flat, tipped over a little, and a touch of scale variation
+		b = b * Basis(Vector3(rng.randf_range(-0.5, 0.5), 0, rng.randf_range(-0.5, 0.5)).normalized(), rng.randf_range(-0.35, 0.35))
+		b = b.scaled(Vector3.ONE * rng.randf_range(0.45, 1.5))
+		var xf := Transform3D(b, Vector3(p.x, gy + 0.02 + rng.randf() * 0.03, p.y))
+		mm.set_instance_transform(placed, xf)
+		var t := rng.randf()
+		var col := Color(0.30, 0.19, 0.10).lerp(Color(0.47, 0.33, 0.16), t)
+		if rng.randf() < 0.30:
+			col = col.lerp(Color(0.20, 0.14, 0.09), 0.7)   # damp, rotting leaves
+		mm.set_instance_color(placed, col)
+		placed += 1
+	mm.instance_count = placed
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "LeafLitter"
+	mmi.multimesh = mm
+	mmi.material_override = mat
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	holder.add_child(mmi)
+	print("[world] leaf litter: ", placed)
+
+## Fallen masonry: blocks and offcuts strewn around, mostly off the path.
+func _scatter_rubble(holder: Node3D, rng: RandomNumberGenerator, stone: Material) -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	var box := BoxMesh.new(); box.size = Vector3(0.55, 0.32, 0.42)
+	mm.mesh = box
+	var want := 260
+	mm.instance_count = want
+	var placed := 0
+	var tries := 0
+	while placed < want and tries < want * 10:
+		tries += 1
+		var p := Vector2(rng.randf_range(-HALF + 8, HALF - 8), rng.randf_range(-HALF + 8, HALF - 8))
+		if _trail_dist(p.x, p.y) < 2.2: continue
+		if p.distance_to(ALTAR_POS) < CLEARING_R or p.distance_to(trader_pos) < 12.0: continue
+		if _river_dist(p) < _river_half(p) + 2.0 or p.distance_to(SWAMP_C) < SWAMP_R + 3.0: continue
+		if rng.randf() > 0.45 and _trail_dist(p.x, p.y) > 10.0: continue   # most of it near the road
+		var gy := height(p.x, p.y)
+		var b := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(-0.35, 0.35))
+		b = b.scaled(Vector3(rng.randf_range(0.5, 1.6), rng.randf_range(0.4, 1.0), rng.randf_range(0.5, 1.6)))
+		mm.set_instance_transform(placed, Transform3D(b, Vector3(p.x, gy + 0.08, p.y)))
+		var g := rng.randf_range(0.30, 0.46)
+		mm.set_instance_color(placed, Color(g, g * 0.97, g * 0.92))
+		placed += 1
+	mm.instance_count = placed
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "Rubble"
+	mmi.multimesh = mm
+	mmi.material_override = stone
+	holder.add_child(mmi)
+	print("[world] rubble: ", placed)
+
+## A carved figure, broken and left where it fell: a plinth, a torso, and the head lying apart from it.
+func _broken_carvings(holder: Node3D, rng: RandomNumberGenerator, stone: Material) -> void:
+	var sites := [0.18, 0.42, 0.68, 0.88]
+	for f in sites:
+		var i := clampi(int(f * (trail.size() - 1)), 2, trail.size() - 3)
+		var fwd := (trail[i + 1] - trail[i - 1]).normalized()
+		var side := Vector2(-fwd.y, fwd.x) * rng.randf_range(3.5, 6.5) * (1.0 if rng.randf() < 0.5 else -1.0)
+		var p: Vector2 = trail[i] + side
+		var gy := height(p.x, p.y)
+		var root := Node3D.new()
+		root.name = "Carving"
+		root.position = Vector3(p.x, gy, p.y)
+		root.rotation.y = rng.randf() * TAU
+		holder.add_child(root)
+		# the plinth, cracked and sunk into the soil
+		var plinth := MeshInstance3D.new()
+		var pb := BoxMesh.new(); pb.size = Vector3(1.1, 0.5, 0.9)
+		plinth.mesh = pb
+		plinth.material_override = stone
+		plinth.position = Vector3(0, 0.18, 0)
+		root.add_child(plinth)
+		# the torso, leaning and headless
+		var torso := MeshInstance3D.new()
+		var tc := CylinderMesh.new(); tc.top_radius = 0.24; tc.bottom_radius = 0.34; tc.height = 1.15
+		tc.radial_segments = 8
+		torso.mesh = tc
+		torso.material_override = stone
+		torso.position = Vector3(0, 0.95, 0)
+		torso.rotation = Vector3(deg_to_rad(rng.randf_range(-14, 14)), 0, deg_to_rad(rng.randf_range(-12, 12)))
+		root.add_child(torso)
+		# the head, apart, face down in the leaves
+		var head := MeshInstance3D.new()
+		var hs := SphereMesh.new(); hs.radius = 0.23; hs.height = 0.46
+		head.mesh = hs
+		head.material_override = stone
+		head.position = Vector3(rng.randf_range(0.9, 1.7) * (1.0 if rng.randf() < 0.5 else -1.0), 0.20, rng.randf_range(-0.9, 0.9))
+		head.rotation = Vector3(rng.randf_range(1.2, 2.4), rng.randf() * TAU, 0)
+		root.add_child(head)
+		# a broken forearm
+		var arm := MeshInstance3D.new()
+		var ac := CylinderMesh.new(); ac.top_radius = 0.10; ac.bottom_radius = 0.13; ac.height = 0.62
+		ac.radial_segments = 6
+		arm.mesh = ac
+		arm.material_override = stone
+		arm.position = Vector3(rng.randf_range(-1.4, -0.7), 0.12, rng.randf_range(0.4, 1.1))
+		arm.rotation = Vector3(PI * 0.5, rng.randf() * TAU, 0)
+		root.add_child(arm)
+		for gi in root.find_children("*", "GeometryInstance3D", true, false):
+			(gi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+## A run of masonry that was never finished: courses laid, then abandoned, the top ragged.
+func _unfinished_wall(holder: Node3D, rng: RandomNumberGenerator, stone: Material) -> void:
+	for f in [0.26, 0.62]:
+		var i := clampi(int(f * (trail.size() - 1)), 3, trail.size() - 3)
+		var fwd := (trail[i + 1] - trail[i - 1]).normalized()
+		var side := Vector2(-fwd.y, fwd.x) * rng.randf_range(9.0, 13.0) * (1.0 if rng.randf() < 0.5 else -1.0)
+		var p: Vector2 = trail[i] + side
+		var gy := height(p.x, p.y)
+		var root := Node3D.new()
+		root.name = "UnfinishedWall"
+		root.position = Vector3(p.x, gy, p.y)
+		root.rotation.y = atan2(fwd.x, fwd.y) + rng.randf_range(-0.3, 0.3)
+		holder.add_child(root)
+		var courses := 5
+		var length := rng.randf_range(5.0, 7.5)
+		var blocks := 7
+		for c in courses:
+			# the higher the course, the more of it is missing
+			var keep := 1.0 - float(c) / float(courses) * rng.randf_range(0.2, 0.55)
+			for b in blocks:
+				if rng.randf() > keep: continue
+				var blk := MeshInstance3D.new()
+				var bm := BoxMesh.new(); bm.size = Vector3(length / blocks * 0.94, 0.42, 0.55)
+				blk.mesh = bm
+				blk.material_override = stone
+				var x := -length * 0.5 + (b + 0.5) * (length / blocks)
+				blk.position = Vector3(x, 0.21 + c * 0.44, rng.randf_range(-0.05, 0.05))
+				blk.rotation = Vector3(0, deg_to_rad(rng.randf_range(-4, 4)), deg_to_rad(rng.randf_range(-2, 2)))
+				blk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				root.add_child(blk)
+
+
 func _build_props() -> void:
 	var altar: Node3D = (load("res://scenes/props/altar.tscn") as PackedScene).instantiate()
 	altar.name = "Altar"
