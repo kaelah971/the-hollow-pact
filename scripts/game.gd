@@ -573,6 +573,11 @@ var _dig_cd := 0.0
 
 func dig_relic(r: Node3D) -> void:
 	if r == null or _pickup_busy or busy or _dig_cd > 0.0: return
+	# the wyrm is the gate on this relic: she cannot simply walk around it
+	if dragon != null and is_instance_valid(dragon) and not dragon.is_dead():
+		_dig_cd = 0.45
+		hud.popup("Not while the wyrm lives.", Color(0.9, 0.45, 0.35))
+		return
 	_dig_cd = 0.45
 	player.play_override("kneel", 1.4)
 	var done: bool = r.dig_once()

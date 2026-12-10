@@ -10,6 +10,8 @@ var fade: ColorRect
 var title: Label
 var subtitle: Label
 var _vig_mat: ShaderMaterial
+var _danger := 0.0
+var _hit_flash := 0.0
 var eye: Control
 var objective: Label
 var legend: Label
@@ -128,13 +130,21 @@ class EyeIcon extends Control:
 const VIGNETTE_SHADER := "shader_type canvas_item;
 uniform float intensity = 0.0;
 uniform float pulse = 0.0;
+uniform float hit = 0.0;
 void fragment() {
 	vec2 uv = UV - 0.5;
 	float d = length(uv * vec2(1.25, 1.0)) * 1.4;          // 0 centre .. ~1 corners
 	float edge = smoothstep(0.75 - 0.35 * intensity, 1.05, d);
 	float a = edge * clamp(intensity * (0.8 + 0.2 * pulse), 0.0, 1.0);
-	COLOR = vec4(0.22, 0.0, 0.01, a);
+	vec3 c = mix(vec3(0.22, 0.0, 0.01), vec3(0.75, 0.06, 0.03), clamp(hit, 0.0, 1.0));
+	COLOR = vec4(c, a);
 }"
+
+func _process(delta: float) -> void:
+	if _hit_flash > 0.0:
+		_hit_flash = maxf(_hit_flash - delta * 2.4, 0.0)
+		_vig_mat.set_shader_parameter("intensity", maxf(_danger, _hit_flash * 0.85))
+		_vig_mat.set_shader_parameter("hit", _hit_flash)
 
 func _ready() -> void:
 	layer = 5
@@ -331,15 +341,17 @@ func hide_loading() -> void:
 	if loading: loading.visible = false
 
 ## Brief red flash when she is struck.
+## Struck: the edges of the frame bleed red for a moment. This drives the danger vignette that already
+## exists rather than laying a red rectangle over everything - that washed out the whole screen and hid the
+## very thing that had just hit her.
 func flash_hit() -> void:
-	var r := ColorRect.new(); r.color = Color(0.6, 0.0, 0.0, 0.45)
-	r.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); r.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(r)
-	var tw := create_tween(); tw.tween_property(r, "color:a", 0.0, 0.45); tw.tween_callback(r.queue_free)
+	_hit_flash = 1.0
 
 func set_danger(amount: float, pulse: float) -> void:
-	_vig_mat.set_shader_parameter("intensity", amount)
+	_danger = amount
 	_vig_mat.set_shader_parameter("pulse", pulse)
+	_vig_mat.set_shader_parameter("intensity", maxf(amount, _hit_flash * 0.85))
+	_vig_mat.set_shader_parameter("hit", _hit_flash)
 
 ## Fade to black and show a title card. Returns the tween so callers can await it.
 func show_card(t: String, sub: String, fade_time := 1.2) -> Tween:

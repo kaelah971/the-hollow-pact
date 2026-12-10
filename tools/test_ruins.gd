@@ -25,7 +25,7 @@ func _init() -> void:
 	p.yaw = 0.0
 	await _wait(0.3)
 	p.auto_input = Vector2(0, -1)
-	await _wait(5.0)
+	await _wait(7.0)   # her walk is 1.85 m/s to match the animation, so the crossing takes longer than it did
 	p.auto_input = Vector2.ZERO
 	var d := Vector2(p.global_position.x, p.global_position.z).distance_to(w.TOWER_POS)
 	_check("walks through the doorway into the tower", d < 2.5, "dist to centre=%.2f" % d)

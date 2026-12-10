@@ -29,6 +29,10 @@ func _init() -> void:
 	g.player.teleport(g.world.ground_point(Vector2(rp.x, rp.z + 1.4)) + Vector3(0, 0.2, 0))
 	await _wait(0.3)
 	_check("prompt offers to dig", g.hud.prompt.text.contains("Dig"), g.hud.prompt.text)
+	# the wyrm guards the tower relic: put it down first, this test is about the relic
+	if "dragon" in g and g.dragon != null:
+		g.dragon.take_damage(999, g.player.global_position)
+		await _wait(0.2)
 	# nothing floats: three blows in the earth and only then can she lift it
 	for i in 3:
 		g.dig_relic(r)

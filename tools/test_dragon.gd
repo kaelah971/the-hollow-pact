@@ -59,6 +59,15 @@ func _run() -> void:
 	await _wait(0.3)
 	_check("a bite hurts her", GameState.health < health0, "%.0f -> %.0f" % [health0, GameState.health])
 
+	# the relic cannot be dug while it lives
+	g.player.teleport(g.relics[0].global_position + Vector3(1.0, 0.3, 1.0)) if g.relics.size() > 0 else null
+	await _wait(0.4)
+	if g.relics.size() > 0:
+		var digs0: int = g.relics[0].digs
+		g.dig_relic(g.relics[0])
+		await _wait(0.3)
+		_check("its relic cannot be dug while it lives", g.relics[0].digs == digs0, "digs %d" % g.relics[0].digs)
+
 	# and it dies
 	for i in 30:
 		if d.is_dead():

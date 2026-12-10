@@ -324,6 +324,8 @@ func _hit_player() -> void:
 	player.take_hit(global_position)
 	if game.survival:
 		game.survival.damage(BITE_DAMAGE)
+	if game.hud:
+		game.hud.flash_hit()
 	game.event("dragon bite")
 
 

@@ -14,6 +14,11 @@ func _run(scene: String, target_fn: Callable, sprint: bool, limit: float, crouch
 	await process_frame
 	g.day_night.set_phase(1)
 	var p: CharacterBody3D = g.player
+	# this is a navigation test, not a combat one: the boss guards the road to the relic and the autopilot
+	# cannot fight, so it is put down before the walk starts
+	if "dragon" in g and g.dragon != null:
+		g.dragon.take_damage(999, g.player.global_position)
+		await process_frame
 	p.pilot_field = g.world.obstacles
 	p.pilot_sprint = sprint
 	p.pilot_crouch = crouch

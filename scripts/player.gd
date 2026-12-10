@@ -7,7 +7,7 @@ const WALK_SPEED := 1.85
 ## stay planted instead of skating: getting this wrong is what makes a character look like she is gliding.
 const WALK_CLIP := 1.45
 const SPRINT_CLIP := 4.30
-const RUN_SPEED := 4.6
+const RUN_SPEED := 5.6
 const CROUCH_SPEED := 1.25
 const ACCEL := 10.0
 const AIR_ACCEL := 3.0
