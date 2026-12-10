@@ -480,8 +480,27 @@ func _setup_relics() -> void:
 			world.obstacles.add_cylinder(pos.x, pos.z, pos.y - 1.05, 0.45, 1.25, Layers.WORLD)
 		r.global_position = pos
 		r.float_y = pos.y
+		# nothing hangs in the air: every relic is in the ground, and has to be dug out. If its site is in
+		# the water, the dig spot is the nearest dry ground, because you cannot dig a river bed.
+		var spot := _dry_ground_near(pos)
+		r.bury(spot)
 		relics.append(r)
-		print("[game] relic here: %s" % id)
+		print("[game] relic buried: %s at %s" % [id, str(spot.snapped(Vector3.ONE * 0.1))])
+
+## Dry ground close to a point, for burying something where she can actually reach it.
+func _dry_ground_near(p: Vector3) -> Vector3:
+	if not world.has_method("water_depth") or not world.has_method("ground_point"):
+		return p
+	if world.water_depth(p) < 0.04:
+		return world.ground_point(Vector2(p.x, p.z))
+	for ring in [3.0, 5.0, 7.0, 9.0, 12.0, 16.0, 22.0, 28.0, 32.0, 36.0, 42.0]:
+		for i in 20:
+			var a := TAU * i / 20.0
+			var q := Vector2(p.x + cos(a) * ring, p.z + sin(a) * ring)
+			var g: Vector3 = world.ground_point(q)
+			if world.water_depth(g) < 0.04:
+				return g
+	return world.ground_point(Vector2(p.x, p.z))
 
 func _attach_relic_to_back() -> void:
 	var skel: Skeleton3D = player.model.find_child("GeneralSkeleton", true, false)
@@ -509,8 +528,32 @@ func _relic_distance() -> float:
 	return Vector2(player.global_position.x - r.global_position.x, player.global_position.z - r.global_position.z).length()
 
 func _update_relic_prompt() -> void:
-	var near := _nearest_relic() != null and not _pickup_busy and not busy
-	hud.set_prompt("E   Take the relic" if near else (survival.prompt_text if survival and not busy else ""))
+	var near := _nearest_relic()
+	var text := ""
+	if near != null and not _pickup_busy and not busy:
+		if near.buried:
+			text = "E   Dig here" + ("" if near.digs == 0 else "   (%d/%d)" % [near.digs, near.DIG_PRESSES])
+		else:
+			text = "E   Take the relic"
+	if text == "" and survival and not busy:
+		text = survival.prompt_text
+	hud.set_prompt(text)
+
+## E on a buried relic: she kneels and digs. Three blows and it comes out of the earth.
+var _dig_cd := 0.0
+
+func dig_relic(r: Node3D) -> void:
+	if r == null or _pickup_busy or busy or _dig_cd > 0.0: return
+	_dig_cd = 0.45
+	player.play_override("kneel", 1.4)
+	var done: bool = r.dig_once()
+	if done:
+		hud.popup("Something was buried here", Color(0.62, 0.86, 1.0))
+		event("relic dug up")
+	else:
+		hud.popup("Digging...", Color(0.78, 0.74, 0.62))
+	await get_tree().create_timer(0.3).timeout
+	if player.anim_override == "kneel": player.clear_override()
 
 ## E near the pedestal: she reaches out, the relic flies to her hand in a burst of light, then rides on her back.
 ## E near a relic: she reaches out, it flies to her hand in a burst of light, then rides on her back.
@@ -805,6 +848,7 @@ func _process(delta: float) -> void:
 	_update_moon()
 	_update_thieves(delta)
 	hud.set_hidden(player_hidden())
+	_dig_cd = maxf(_dig_cd - delta, 0.0)
 	_update_relic_prompt()
 	_update_objective()
 	if hits_taken > 0:

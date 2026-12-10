@@ -28,7 +28,12 @@ func _init() -> void:
 	var rp: Vector3 = r.global_position
 	g.player.teleport(g.world.ground_point(Vector2(rp.x, rp.z + 1.4)) + Vector3(0, 0.2, 0))
 	await _wait(0.3)
-	_check("prompt shows near the pedestal", g.hud.prompt.text.contains("Take the relic"))
+	_check("prompt offers to dig", g.hud.prompt.text.contains("Dig"), g.hud.prompt.text)
+	# nothing floats: three blows in the earth and only then can she lift it
+	for i in 3:
+		g.dig_relic(r)
+		await _wait(0.55)
+	_check("prompt offers to take it once dug up", g.hud.prompt.text.contains("Take the relic"), g.hud.prompt.text)
 	g.take_relic()
 	await _wait(2.5)
 	_check("relic held", GameState.relic_held and GameState.relics_held == ["tower"] and g.relics.is_empty())
