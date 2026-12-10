@@ -527,6 +527,9 @@ func _draw_sword() -> void:
 	_draw_t = 0.0
 	_draw_stage = 0
 	_reach_done = false
+	if player.anim:
+		# a paused player still writes its pose every frame; take it off the process loop entirely
+		player.anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	_arm_base.clear()
 	var skel := _skel()
 	if skel == null: return
@@ -572,6 +575,9 @@ func debug_reach(w: float) -> void:
 		if i >= 0:
 			_arm_base[i] = skel.get_bone_pose_rotation(i)
 	_debug_w = w
+	if player.anim:
+		player.anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	print("[dbg] reach held w=%.2f bones=%d" % [w, _arm_base.size()])
 
 func _update_draw(delta: float) -> void:
 	if _debug_w >= 0.0:
@@ -606,6 +612,8 @@ func _update_draw(delta: float) -> void:
 		_draw_t = -1.0
 		_reach_done = true
 		_draw_stage = 3
+		if player.anim:
+			player.anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
 
 func _sheathe_sword() -> void:
 	if _knife == null or _sword_back == null: return

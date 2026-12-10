@@ -36,6 +36,9 @@ func _run() -> void:
 	# let the scene settle and the normal maps bake before the first frame
 	for i in 30:
 		await process_frame
+	# slow time down for short animations: a 0.7 s draw is over before the first image is grabbed
+	if sc.has_meta("slow"):
+		Engine.time_scale = float(sc.get_meta("slow"))
 	# a named action to trigger right before recording (action=_draw_sword, action=slash ...)
 	var act := str(sc.get_meta("action", ""))
 	if act != "":
