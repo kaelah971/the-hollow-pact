@@ -531,6 +531,14 @@ func slash() -> void:
 		z.take_damage(1, player.global_position)
 		hit_any = true
 		game.event("knife hit zombie")
+	# the greatsword finds the dragon too
+	if game.dragon and is_instance_valid(game.dragon) and not game.dragon.is_dead():
+		var dt: Vector3 = game.dragon.global_position - player.global_position
+		dt.y = 0
+		var dd := dt.length()
+		if dd < SLASH_RANGE + 2.2 and (dd < 1.4 or fwd.dot(dt / maxf(dd, 0.01)) > 0.05):
+			game.dragon.take_damage(2, player.global_position)
+			hit_any = true
 	if hit_any: _swish(true)
 	await get_tree().create_timer(0.42).timeout
 	if player.anim_override == "slash": player.clear_override()

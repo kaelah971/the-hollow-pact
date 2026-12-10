@@ -1,6 +1,7 @@
 extends CanvasLayer
 ## HUD: fps, phase/time, hints near the altar, danger vignette, fade-to-black title cards.
 
+var boss: Control
 var fps_label: Label
 var phase_label: Label
 var hint_label: Label
@@ -369,6 +370,20 @@ func set_ammo(text: String) -> void:
 	if coin_box.ammo != text:
 		coin_box.ammo = text
 		coin_box.queue_redraw()
+
+## The boss bar: shown when something wakes up and wants her dead.
+func show_boss(n: String, frac: float) -> void:
+	if boss == null:
+		boss = load("res://scripts/boss_bar.gd").new()
+		add_child(boss)
+	boss.show_for(n)
+	boss.set_frac(frac)
+
+func set_boss_health(frac: float) -> void:
+	if boss: boss.set_frac(frac)
+
+func hide_boss() -> void:
+	if boss: boss.fade_out()
 
 func set_hand(id: String) -> void:
 	hand_box.id = id

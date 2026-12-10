@@ -24,6 +24,7 @@ const TraderScript := preload("res://scripts/trader.gd")
 const SwampScript := preload("res://scripts/swamp.gd")
 const AmbienceScript := preload("res://scripts/ambience.gd")
 const MinimapScript := preload("res://scripts/minimap.gd")
+const DragonScript := preload("res://scripts/dragon.gd")
 const WerewolfScript := preload("res://scripts/werewolf.gd")
 const ThiefScript := preload("res://scripts/thief.gd")
 const ThiefLordScript := preload("res://scripts/thief_lord.gd")
@@ -49,6 +50,7 @@ var stalker: Node3D
 var heartbeat: AudioStreamPlayer
 var ambience: Node
 var minimap: Control
+var dragon: Node3D
 var _beat_timer := 0.0
 var _pulse := 0.0
 var busy := false                # a catch / win / travel sequence is playing
@@ -103,6 +105,7 @@ func _ready() -> void:
 	_face_respawn()
 	world.obstacles.refresh()
 	day_night.phase_changed.connect(_on_phase_changed)
+	call_deferred("_spawn_dragon")   # after she is placed, so it can be put in front of her
 	_on_phase_changed(day_night.phase, day_night.phase_name())
 	if DisplayServer.get_name() != "headless":
 		await _warmup()
@@ -361,6 +364,25 @@ func _on_wolf_died(w: Node3D) -> void:
 	event("werewolf down")
 
 ## The Keep's garrison: his men at their posts, and the lord himself by the dais.
+## The dragon is not at every relic: it is in the ruins, in the plaza below the tower, where she has to
+## walk to reach the tower relic. One fight, in one place, unannounced.
+func _spawn_dragon() -> void:
+	if area_id != "ruins": return
+	dragon = DragonScript.new()
+	dragon.name = "Dragon"
+	dragon.game = self; dragon.world = world; dragon.player = player
+	# a little way down her own path, so it is always in front of her wherever the area spawns her
+	var fwd := Vector3(-sin(player.yaw), 0.0, -cos(player.yaw))
+	var p2 := player.global_position + fwd * 26.0   # far enough that it is asleep until she comes on
+	var at: Vector3 = world.ground_point(Vector2(p2.x, p2.z))
+	add_child(dragon)
+	dragon.global_position = at + Vector3(0, 0.05, 0)
+	print("[game] the dragon waits at %s" % str(at.snapped(Vector3.ONE * 0.1)))
+
+
+func on_dragon_slain() -> void:
+	hud.popup("Draalyyr is dead. The tower is yours.", Color(0.9, 0.8, 0.6))
+
 func _spawn_guards() -> void:
 	if not world.has_method("thief_sites"): return
 	var sites: Array = world.thief_sites()
@@ -1347,7 +1369,10 @@ func _shot_setup() -> void:
 	if pos != "":
 		var v := pos.split(",")
 		player.teleport(world.ground_point(Vector2(float(v[0]), float(v[1]))) + Vector3(0, 0.2, 0))
-	print("[shot] player at %s water_depth=%.2f" % [player.global_position.snapped(Vector3.ONE * 0.1), world.water_depth(player.global_position)])
+	if world.has_method("water_depth"):
+		print("[shot] player at %s water_depth=%.2f" % [player.global_position.snapped(Vector3.ONE * 0.1), world.water_depth(player.global_position)])
+	else:
+		print("[shot] player at %s" % str(player.global_position.snapped(Vector3.ONE * 0.1)))
 	if has_meta("trail") and "trail" in world:  # stand on the trail at fraction t, facing along it
 		var tr: PackedVector2Array = world.trail
 		var i := clampi(int(float(get_meta("trail")) * (tr.size() - 1)), 1, tr.size() - 2)
