@@ -281,8 +281,15 @@ func _marsh(g: Node, sv: Node) -> void:
 	_check("the river runs deep at the pond", deep > 0.3, "%.2f" % deep)
 	var bank: Vector3 = w.ground_point(c + Vector2(0, w.SWAMP_R + 8.0))
 	_check("dry ground on the bank", w.water_depth(bank) < 0.05, "%.2f" % w.water_depth(bank))
-	var reeds: MultiMeshInstance3D = m.get_node_or_null("Reeds")
-	_check("reeds stand in the shallows", reeds != null and reeds.multimesh.instance_count > 2000, str(reeds.multimesh.instance_count if reeds else -1))
+	# reeds come in a few mesh variants now (different blade shapes), so count the whole family
+	var reeds: MultiMeshInstance3D = null
+	var reed_total := 0
+	for child in m.get_children():
+		if not (child is MultiMeshInstance3D) or not String(child.name).begins_with("Reed"): continue
+		if String(child.name).begins_with("ReedCards"): continue
+		if reeds == null: reeds = child
+		reed_total += (child as MultiMeshInstance3D).multimesh.instance_count
+	_check("reeds stand in the shallows", reeds != null and reed_total > 2000, str(reed_total))
 	_check("cattails too", m.get_node_or_null("Cattails") != null)
 	var pl: CharacterBody3D = g.player
 	sv.test_cmd(["pos", str(c.x + 5.0), str(c.y + 7.0)])

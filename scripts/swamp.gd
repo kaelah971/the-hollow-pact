@@ -17,8 +17,9 @@ var player: CharacterBody3D
 var survival: Node
 
 const GRID := 1.5                 # water mesh cell
-const BLADES := 2100              # geometry clumps (curved blades, close detail)
-const CARDS := 15000               # crossed-card clumps (the bulk of the marsh)
+const BLADES := 2400              # geometry clumps (curved blades, close detail)
+const CARDS := 17000
+const THICKETS := 5200             # reed stands: each scatters reeds around itself, with clearings between               # crossed-card clumps (the bulk of the marsh)
 const CATTAILS := 1200
 const SEDGES := 420
 const LILIES := 220
@@ -217,15 +218,19 @@ func _blade_clump(seed_v: int, blades: int) -> ArrayMesh:
 	st.generate_normals()
 	return st.commit()
 
-## Two crossed quads per blade, each cut from one quadrant of the four-blade atlas.
-func _card_mesh() -> ArrayMesh:
+## Two crossed quads per blade, each cut from one quadrant of the four-blade atlas. `seed_v` jitters the
+## width, height and which blades a card carries, so the marsh is not one shape repeated.
+func _card_mesh(seed_v := 0) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new(); rng.seed = seed_v
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var qs := [0, 1, 3, 2]
+	if seed_v != 0:
+		qs.shuffle()
 	for k in 4:
 		var q: int = qs[k]
 		var ang := float(k) * PI * 0.25
-		var side := Vector3(cos(ang), 0, sin(ang)) * 0.105
+		var side := Vector3(cos(ang), 0, sin(ang)) * (0.105 if seed_v == 0 else rng.randf_range(0.085, 0.135))
 		var u0 := (q % 2) * 0.5 + 0.012
 		var u1 := (q % 2) * 0.5 + 0.488
 		var v0 := (q / 2) * 0.5 + 0.006      # the tip, at the top of the quadrant
@@ -253,57 +258,121 @@ func _grass_material(base: Color, tip: Color, textured: bool, tex: Texture2D = n
 	_blade_mats.append(m)
 	return m
 
+## A random point in the marsh: the bowl, or the river running through it.
+func _marsh_point(rng: RandomNumberGenerator, pts: PackedVector2Array) -> Vector2:
+	if rng.randf() < 0.62:
+		var a2 := rng.randf() * TAU
+		var r2 := 10.0 + sqrt(rng.randf()) * 26.0
+		return world.swamp_center() + Vector2(cos(a2), sin(a2)) * r2
+	var i := rng.randi_range(1, pts.size() - 2)
+	var a: Vector2 = pts[i]
+	var fwd := (pts[i + 1] - pts[i - 1]).normalized()
+	var side := Vector2(-fwd.y, fwd.x)
+	var hw: float = world._river_half(a)
+	return a + side * rng.randf_range(-hw - 3.0, hw + 3.0)
+
+## Is this a spot reeds will stand in? The open channel stays clear.
+func _reed_ground(p: Vector2) -> bool:
+	var depth: float = world.water_depth(Vector3(p.x, 0, p.y))
+	var lim := 0.30 + (sin(p.x * 0.7) + sin(p.y * 1.3)) * 0.09
+	return depth > -0.15 and depth < lim
+
 ## Geometry blades through the walkable flats, crossed cards for the rest of the marsh out to the fog.
+##
+## Reed beds are not an even lawn: they come in stands. So the marsh is laid out as thickets - centres
+## kept apart, each with its own height, colour and prevailing lean - and each thicket scatters a handful
+## of reeds around itself. A slow noise mask opens clearings between them. Without that, the reeds read as
+## a comb of identical spikes, which is what a marsh stops looking like a marsh.
 func _build_marsh() -> void:
 	var rng := RandomNumberGenerator.new(); rng.seed = 9911
-	var c: Vector2 = world.swamp_center()
 	var pts: PackedVector2Array = world.river_points()
 	var atlas := TEX.blade_atlas()
 	var blade_mat := _grass_material(Color(0.13, 0.15, 0.06), Color(0.58, 0.5, 0.19), false)
 	var card_mat := _grass_material(Color(0.14, 0.16, 0.07), Color(0.68, 0.58, 0.25), true, atlas)
-	var blade_xf: Array = []
-	var card_xf: Array = []
+	var VARIANTS := 3
+	var blade_xf: Array = [[], [], []]
+	var card_xf: Array = [[], [], []]
 	var cat_xf: Array = []
 	var sed_xf: Array = []
+
+	# 1. thicket centres, kept apart by a grid so the test stays cheap
+	var centres: Array = []
+	var grid := {}
 	var tries := 0
-	while (blade_xf.size() < BLADES or card_xf.size() < CARDS) and tries < 260000:
+	while centres.size() < THICKETS and tries < 120000:
 		tries += 1
-		var p: Vector2
-		if rng.randf() < 0.62:
+		var p := _marsh_point(rng, pts)
+		if not _reed_ground(p): continue
+		# a slow mask: dense stands, and clearings of open water between them
+		var patch := 0.62 + 0.38 * sin(p.x * 0.17 + 1.7) * cos(p.y * 0.15 - 0.6)
+		if rng.randf() > patch: continue
+		var key := Vector2i(int(p.x / 3.0), int(p.y / 3.0))
+		var clash := false
+		for dx in range(-1, 2):
+			for dz in range(-1, 2):
+				var k2 := Vector2i(key.x + dx, key.y + dz)
+				if not grid.has(k2): continue
+				for q in grid[k2]:
+					if (q as Vector2).distance_to(p) < 1.15: clash = true; break
+				if clash: break
+			if clash: break
+		if clash: continue
+		if not grid.has(key): grid[key] = []
+		grid[key].append(p)
+		centres.append({
+			"p": p,
+			"h": rng.randf_range(0.55, 1.60),
+			"wind": rng.randf_range(0.0, TAU),
+			"lean": rng.randf_range(0.03, 0.22),
+			"r": rng.randf_range(0.9, 2.6),
+			"n": rng.randi_range(6, 18),
+			"pal": rng.randf(),
+		})
+
+	# 2. scatter each stand around its centre
+	for cc in centres:
+		var centre: Vector2 = cc["p"]
+		var hf: float = cc["h"]
+		var wdir: float = cc["wind"]
+		var lean: float = cc["lean"]
+		var radius: float = cc["r"]
+		var lean_axis := Vector3(cos(wdir + PI * 0.5), 0.0, sin(wdir + PI * 0.5))
+		for i in int(cc["n"]):
 			var a2 := rng.randf() * TAU
-			var r2 := 11.0 + sqrt(rng.randf()) * 24.0
-			p = c + Vector2(cos(a2), sin(a2)) * r2
-		else:
-			var i := rng.randi_range(1, pts.size() - 2)
-			if pts[i].distance_to(c) > 66.0: continue
-			var a: Vector2 = pts[i]
-			var fwd := (pts[i + 1] - pts[i - 1]).normalized()
-			var side := Vector2(-fwd.y, fwd.x)
-			var hw: float = world._river_half(a)
-			p = a + side * rng.randf_range(-hw - 3.0, hw + 3.0)
-		var depth: float = world.water_depth(Vector3(p.x, 0, p.y))
-		var lim := 0.30 + (sin(p.x * 0.7) + sin(p.y * 1.3)) * 0.09
-		if depth < -0.15 or depth > lim: continue        # the deeper channel stays open water
-		var gp: Vector3 = world.ground_point(p)
-		if blade_xf.size() < BLADES and depth > -0.1 and depth < 0.22 and rng.randf() < 0.85:
-			var sc := rng.randf_range(1.0, 1.5)
-			blade_xf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(sc, rng.randf_range(1.0, 1.45), sc)), gp + Vector3(0, -0.06, 0)))
-			continue
-		if card_xf.size() < CARDS:
-			var sc2 := rng.randf_range(1.0, 1.6)
-			card_xf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(sc2, rng.randf_range(1.2, 2.0), sc2)), gp + Vector3(0, -0.04, 0)))
-		var r2b := rng.randf()
-		if r2b < 0.16 and cat_xf.size() < CATTAILS:
-			cat_xf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(1.0, 1.35)), gp))
-		elif r2b < 0.22 and sed_xf.size() < SEDGES:
-			sed_xf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.85, 1.2)), gp))
-	_add_multimesh("Reeds", _blade_clump(11, 10), blade_xf, blade_mat, 55.0)
-	_add_multimesh("ReedCards", _card_mesh(), card_xf, card_mat, 120.0)
+			var rr := sqrt(rng.randf()) * radius
+			var p := centre + Vector2(cos(a2), sin(a2)) * rr
+			if not _reed_ground(p): continue
+			var depth: float = world.water_depth(Vector3(p.x, 0, p.y))
+			var gp: Vector3 = world.ground_point(p)
+			var yaw := rng.randf() * TAU
+			var yscale := hf * rng.randf_range(0.82, 1.24)
+			var xscale := rng.randf_range(0.85, 1.30)
+			var bas := Basis(lean_axis, lean * rng.randf_range(0.6, 1.4)) * Basis(Vector3.UP, yaw)
+			# standing reeds, in the water she can wade
+			if blade_xf[0].size() + blade_xf[1].size() + blade_xf[2].size() < BLADES \
+					and depth > -0.1 and depth < 0.22 and rng.randf() < 0.55:
+				var vi := rng.randi_range(0, VARIANTS - 1)
+				blade_xf[vi].append(Transform3D(bas.scaled(Vector3(xscale, yscale, xscale)), gp + Vector3(0, -0.06, 0)))
+				continue
+			if card_xf[0].size() + card_xf[1].size() + card_xf[2].size() < CARDS:
+				var vi2 := rng.randi_range(0, VARIANTS - 1)
+				card_xf[vi2].append(Transform3D(bas.scaled(Vector3(xscale, yscale * 1.35, xscale)), gp + Vector3(0, -0.04, 0)))
+			var r2b := rng.randf()
+			if r2b < 0.20 and cat_xf.size() < CATTAILS:
+				cat_xf.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * hf * rng.randf_range(1.0, 1.3)), gp))
+			elif r2b < 0.30 and sed_xf.size() < SEDGES:
+				sed_xf.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * hf * rng.randf_range(0.85, 1.2)), gp))
+
+	for vi in VARIANTS:
+		_add_multimesh("Reeds%d" % vi, _blade_clump(11 + vi * 37, 10), blade_xf[vi], blade_mat, 55.0)
+		_add_multimesh("ReedCards%d" % vi, _card_mesh(vi * 13), card_xf[vi], card_mat, 120.0)
 	var cat_mat := _grass_material(Color(0.16, 0.17, 0.08), Color(0.42, 0.34, 0.15), false)
 	_add_multimesh("Cattails", _cattail(12), cat_xf, cat_mat, 120.0)
 	var sed_mat := _grass_material(Color(0.26, 0.24, 0.14), Color(0.78, 0.68, 0.44), false)
 	_add_multimesh("Sedges", _sedge(13), sed_xf, sed_mat, 100.0)
-	print("[marsh] blades %d, cards %d, cattails %d, sedges %d" % [blade_xf.size(), card_xf.size(), cat_xf.size(), sed_xf.size()])
+	print("[marsh] stands %d, blades %d, cards %d, cattails %d, sedges %d" % [centres.size(),
+		blade_xf[0].size() + blade_xf[1].size() + blade_xf[2].size(),
+		card_xf[0].size() + card_xf[1].size() + card_xf[2].size(), cat_xf.size(), sed_xf.size()])
 
 ## The cattail: a thin stem with the fat brown seed head near the top.
 func _cattail(seed_v: int) -> ArrayMesh:
