@@ -23,6 +23,7 @@ const CHANNEL := 4.6            # half-width of the open channel
 
 const TEX := preload("res://scripts/marsh_tex.gd")
 const SH := preload("res://scripts/marsh_shaders.gd")
+const WATER_NOR := preload("res://scripts/water_normals.gd")
 
 var water_y := 0.0
 var sun: DirectionalLight3D
@@ -81,6 +82,7 @@ func _ready() -> void:
 	_build_halo()
 	_build_vignette()
 	_build_reflection()
+	_bake_water_normals()
 	print("[marsh_art] built: %d clumps, %d cards, %d cattails, %d trees" % [CLUMPS, CARDS, CATTAILS, TREES])
 
 func _build_env() -> void:
@@ -200,6 +202,9 @@ func _build_water() -> void:
 	water_mat = ShaderMaterial.new()
 	var sh := Shader.new(); sh.code = SH.WATER
 	water_mat.shader = sh
+	var flat := Image.create(4, 4, false, Image.FORMAT_RGBA8)
+	flat.fill(Color(0.5, 0.5, 1.0, 1.0))
+	water_mat.set_shader_parameter("water_nor", ImageTexture.create_from_image(flat))
 	mi.material_override = water_mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.layers = 1 << 1
@@ -902,6 +907,11 @@ func _process(delta: float) -> void:
 
 ## Reflect the camera through the water plane. Reflecting every axis flips the handedness (triangles would
 ## cull inside-out), so the right axis is negated again and the shader samples the texture mirrored in x.
+func _bake_water_normals() -> void:
+	var tex: Texture2D = await WATER_NOR.bake(self, 1.0)
+	if tex and water_mat:
+		water_mat.set_shader_parameter("water_nor", tex)
+
 func _mirror_camera() -> void:
 	if refl_cam == null: return
 	var t := cam.global_transform

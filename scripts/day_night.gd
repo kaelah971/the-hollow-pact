@@ -3,6 +3,8 @@ extends Node
 ## smoothly toward the next phase across the phase's duration. One DirectionalLight is the sun by day
 ## and the moon by night.
 
+const SKY_BAKE := preload("res://scripts/water_normals.gd")
+
 signal phase_changed(index: int, phase_name: String)
 
 const CYCLE := 720.0  # 12 minutes
@@ -53,6 +55,14 @@ func _ready() -> void:
 	sky_mat = env.sky.sky_material
 	castle_mat = load("res://materials/castle_silhouette.tres")
 	_apply()
+	_bake_sky_cover()
+
+## The cloud deck is baked once, two frames in; until then the sky is the plain gradient it always was.
+func _bake_sky_cover() -> void:
+	var tex: Texture2D = await SKY_BAKE.bake_clouds(self)
+	if tex:
+		sky_mat.sky_cover = tex
+		print("[sky] cloud deck baked")
 
 func phase_name() -> String:
 	return NAMES[max(phase, 0)]
@@ -96,6 +106,9 @@ func _apply() -> void:
 	sky_mat.sky_top_color = (a[3] as Color).lerp(b[3], t) * sky_mult
 	sky_mat.sky_horizon_color = (a[4] as Color).lerp(b[4], t) * sky_mult
 	sky_mat.ground_horizon_color = sky_mat.sky_horizon_color
+	# a broken cloud deck: without it the sky is a smooth gradient, and the river mirrors that gradient,
+	# which is exactly why the water read as a flat board no matter what the water shader did
+	sky_mat.sky_cover_modulate = Color(1.0, 0.92, 0.80)
 	sky_mat.ground_bottom_color = sky_mat.sky_horizon_color * 0.3
 	env.fog_light_color = (a[5] as Color).lerp(b[5], t) * sky_mult
 	env.fog_density = lerpf(a[6], b[6], t) * fog_mult
@@ -121,12 +134,12 @@ func _apply() -> void:
 		# the marsh's own weather: a thick warm haze, a low gold sun, and the golden-hour grade that the
 		# reference has. It fades in as she walks down to the water, so the sun never visibly jumps.
 		var w := mood_warm
-		env.fog_light_color = env.fog_light_color.lerp(Color(0.66, 0.545, 0.415), w * 0.9)
+		env.fog_light_color = env.fog_light_color.lerp(Color(0.57, 0.475, 0.365), w * 0.9)
 		env.fog_density = lerpf(env.fog_density, 0.0082, w * 0.8)
 		env.fog_sun_scatter = lerpf(env.fog_sun_scatter, 0.22, w)
 		env.fog_height = lerpf(env.fog_height, 0.9, w)
 		env.fog_height_density = lerpf(env.fog_height_density, 0.0, w)
-		env.tonemap_exposure = lerpf(env.tonemap_exposure, 1.12, w * 0.7)
+		env.tonemap_exposure = lerpf(env.tonemap_exposure, 1.02, w * 0.7)
 		env.adjustment_enabled = true
 		env.adjustment_brightness = lerpf(env.adjustment_brightness, 1.0, w)
 		env.adjustment_contrast = lerpf(env.adjustment_contrast, 1.14, w)

@@ -3,16 +3,21 @@ extends RefCounted
 ## Every material in scripts/swamp.gd and scripts/marsh_art.gd builds from these.
 
 const WATER := "shader_type spatial;
-render_mode unshaded, cull_disabled, depth_draw_opaque, shadows_disabled;
+// transparent, because a river shows its bed: the shallow margins are see-through and the channel is not
+render_mode unshaded, cull_disabled, blend_mix, depth_draw_never, shadows_disabled;
 uniform sampler2D refl_tex : filter_linear, repeat_disable;
+uniform sampler2D water_nor : filter_linear_mipmap, repeat_enable;
+uniform sampler2D depth_tex : hint_depth_texture, filter_linear;
 uniform vec4 silt : source_color = vec4(0.125, 0.100, 0.072, 1.0);
 uniform vec4 silt_deep : source_color = vec4(0.042, 0.036, 0.028, 1.0);
+uniform vec4 shallow_tint : source_color = vec4(0.30, 0.26, 0.16, 1.0);
 uniform vec3 to_sun = vec3(0.4, 0.16, -0.9);
 uniform vec4 sun_col : source_color = vec4(1.0, 0.85, 0.60, 1.0);
-uniform float refl_distort = 0.0062;
+uniform float refl_distort = 0.017;
+uniform float nor_scale = 1.25;
 uniform float chop = 1.0;
 uniform float dim = 1.0;
-uniform float murk_mix = 0.0;
+uniform float murk = 1.0;          // how quickly water stops being see-through
 varying vec3 wpos;
 
 float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -21,57 +26,63 @@ float vn(vec2 p) {
 	return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y);
 }
 
-// The surface slope, not a height: real water reads as many small waves travelling in different
-// directions. Four octaves from ~2 m down to ~10 cm, each drifting at its own speed.
-vec2 slopes(vec2 p, float t) {
-	vec2 s = vec2(0.0);
-	s += vec2(sin(p.x * 1.90 + p.y * 0.45 + t * 1.05), cos(p.y * 2.30 - p.x * 0.30 + t * 0.85)) * 0.078;
-	s += vec2(sin(p.x * 4.70 - p.y * 2.90 + t * 1.60), cos(p.x * 3.70 + p.y * 5.30 - t * 1.40)) * 0.046;
-	s += vec2(sin(p.x * 11.3 + p.y * 8.10 - t * 2.30), cos(p.x * 9.10 - p.y * 12.7 + t * 2.05)) * 0.015;
-	s += vec2(sin(p.x * 23.0 - p.y * 19.0 + t * 3.30), cos(p.x * 21.0 + p.y * 26.0 - t * 2.90)) * 0.0075;
-	return s;
-}
-
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	VERTEX.y += sin(wpos.x * 0.5 + TIME * 0.7) * sin(wpos.z * 0.42 - TIME * 0.5) * 0.008;
 }
 
+// three copies of the baked spectrum, each at its own scale and drifting at its own speed
+vec2 surface_slope(vec2 p, float t, float near) {
+	vec3 a = texture(water_nor, p * 0.085 + vec2(t * 0.0130, t * 0.0080)).xyz * 2.0 - 1.0;
+	vec3 b = texture(water_nor, p * 0.205 + vec2(-t * 0.0190, t * 0.0120)).xyz * 2.0 - 1.0;
+	vec3 c = texture(water_nor, p * 0.470 + vec2(t * 0.0300, -t * 0.0240)).xyz * 2.0 - 1.0;
+	// the finest layer fades out with distance, otherwise it aliases into noise
+	return a.xy + b.xy * 0.58 + c.xy * (0.34 * near);
+}
+
 void fragment() {
 	vec2 p = wpos.xz;
 	float t = TIME;
-	// the chop flattens with distance, otherwise the far water aliases into noise
-	float near = 1.0 / (1.0 + length(CAMERA_POSITION_WORLD.xz - p) * 0.022);
-	float amp = mix(0.55, 1.0, near) * chop;
-	vec2 sl = slopes(p, t) * amp;
-	sl += slopes(p * 1.73 + 11.0, t * 0.71) * amp * 0.34;
-	vec3 N = normalize(vec3(-sl.x, 1.0, -sl.y));
+	float near = 1.0 / (1.0 + length(CAMERA_POSITION_WORLD.xz - p) * 0.045);
+
+	vec2 slope = surface_slope(p, t, near) * chop;
+	// one long low swell underneath, so the surface is never perfectly flat
+	slope += vec2(sin(p.x * 0.42 + t * 0.23), cos(p.y * 0.37 - t * 0.19)) * 0.035;
+	vec3 N = normalize(vec3(slope.x * nor_scale, 1.0, slope.y * nor_scale));
 
 	vec3 V = normalize(CAMERA_POSITION_WORLD - wpos);
 	float ndv = clamp(dot(N, V), 0.0, 1.0);
-	// Schlick: a mirror at grazing angles, the silt almost bare when you look straight down
-	float fres = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
+	// real water is strongly reflective well before grazing: Schlick, with the usual nudge upward that
+	// every water shader needs, or the surface reads as wet mud until you are almost lying on it
+	float fres = 0.04 + 0.96 * pow(1.0 - ndv, 4.6);
 
-	// the mirrored camera draws upside down, so the texture is sampled mirrored in x
-	vec2 suv = vec2(1.0 - SCREEN_UV.x, SCREEN_UV.y);
+	// --- how deep is the water here? the depth buffer knows
+	float raw = texture(depth_tex, SCREEN_UV).r;
+	vec4 view = INV_PROJECTION_MATRIX * vec4(vec3(SCREEN_UV, raw) * 2.0 - 1.0, 1.0);
+	view.xyz /= view.w;
+	float thickness = max(-view.z - (-VERTEX.z), 0.0);
+	float deep = clamp(thickness * murk * 1.8, 0.0, 1.0);
+
+	// --- the mirror
+	vec2 suv = vec2(1.0 - SCREEN_UV.x, SCREEN_UV.y);      // the mirror camera renders flipped in x
 	vec2 d = N.xz * refl_distort;
 	vec3 refl = texture(refl_tex, clamp(suv + d, vec2(0.001), vec2(0.999))).rgb;
-	// a second tap a hair lower stretches the tall reflections towards the viewer
 	refl = mix(refl, texture(refl_tex, clamp(suv + d + vec2(0.0, 0.004), vec2(0.001), vec2(0.999))).rgb, 0.16);
+	refl *= vec3(0.78, 0.84, 0.96);                       // darker and cooler: what it mirrors is not this bright
 
-	float m = vn(p * 0.20 + vec2(t * 0.02, -t * 0.05));
-	vec3 bedc = mix(silt_deep.rgb, silt.rgb, m * 0.75 + 0.25 * vn(p * 0.85));
-	// the sky it mirrors is not quite this warm: a touch of cool keeps the water from going sepia
-	refl *= vec3(0.90, 0.96, 1.05);
-	vec3 col = mix(bedc, refl, clamp(fres * 1.02 + murk_mix + 0.03, 0.0, 0.985));
+	// --- what is under it
+	vec3 bed = mix(silt_deep.rgb, silt.rgb, vn(p * 0.22));
+	vec3 body = mix(shallow_tint.rgb, bed, deep);
 
-	// the sun on the water: a few sharp sparkles riding the chop, and a weak broad sheen under them
+	vec3 col = mix(body, refl, clamp(fres * 1.15 + 0.03, 0.0, 0.97));
+
+	// --- the sun on it
 	vec3 H = normalize(V + normalize(to_sun));
 	float ndh = max(dot(N, H), 0.0);
-	float sparkle = pow(ndh, 1500.0) * 4.2;
-	float sheen = pow(ndh, 70.0) * 0.075;
-	col += sun_col.rgb * (sparkle + sheen);
+	col += sun_col.rgb * (pow(ndh, 1500.0) * 4.2 + pow(ndh, 70.0) * 0.075);
 
+	// shallow water is clear at the edges, the channel is opaque
+	ALPHA = clamp(mix(0.30, 0.97, deep) + fres * 0.55, 0.0, 0.99);
 	ALBEDO = col * dim;
 }"
 

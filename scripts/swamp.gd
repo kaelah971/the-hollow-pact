@@ -33,6 +33,11 @@ const PUSH_RADIUS := 1.6
 ## Marsh art lives on this layer as well as layer 1, so the reflection camera can draw the reeds and trees
 ## without drawing the terrain (whose underside would block the whole reflection).
 const REFL_LAYER := 1 << 19
+## The water sits alone on this layer, so the reflection camera can skip it (a mirror must not mirror itself).
+const WATER_LAYER := 1 << 5
+## What the mirrored camera draws: the whole valley. The world's trees live on layer 3, and while they were
+## left out the water only ever reflected empty sky - which is exactly what made it read as a flat board.
+const REFL_MASK := 1 | 2 | 4 | REFL_LAYER
 
 var _mat: ShaderMaterial           # water
 var _blade_mats: Array = []        # every grass material (player position is pushed to each)
@@ -55,6 +60,7 @@ var _fireflies: Array = []
 
 const TEX := preload("res://scripts/marsh_tex.gd")
 const SH := preload("res://scripts/marsh_shaders.gd")
+const WATER_NOR := preload("res://scripts/water_normals.gd")
 
 ## Water: murky olive silt under a mirror. The reflection comes from a small mirrored camera under the
 ## surface; the ripples are four layers of drifting sine, which give both the fine chop and the glitter.
@@ -76,6 +82,7 @@ func _ready() -> void:
 	_build_splash()
 	_build_vignette()
 	_build_reflection()
+	_bake_water_normals()
 	_frogs = AudioStreamPlayer3D.new()
 	_frogs.stream = _croak()
 	_frogs.max_distance = 70.0
@@ -132,8 +139,13 @@ func _build_water() -> void:
 	var sh := Shader.new(); sh.code = SH.WATER
 	_mat.shader = sh
 	_mat.set_shader_parameter("water_y", y)
+	# a flat normal until the baked one arrives two frames later
+	var flat := Image.create(4, 4, false, Image.FORMAT_RGBA8)
+	flat.fill(Color(0.5, 0.5, 1.0, 1.0))
+	_mat.set_shader_parameter("water_nor", ImageTexture.create_from_image(flat))
 	mi.material_override = _mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.layers = WATER_LAYER
 	add_child(mi)
 	print("[marsh] water: ribbon + marsh sheet at y=%.2f" % y)
 
@@ -750,13 +762,22 @@ func _build_reflection() -> void:
 	_refl_cam.fov = 70.0
 	_refl_cam.near = 0.08
 	_refl_cam.far = 260.0
-	_refl_cam.cull_mask = REFL_LAYER
+	_refl_cam.cull_mask = REFL_MASK
 	_refl_vp.add_child(_refl_cam)
 	_refl_cam.current = true
 	_mat.set_shader_parameter("refl_tex", _refl_vp.get_texture())
 	if String(game.get_meta("refl", "1")) == "0":
 		_refl_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		refl_off = true
+
+## The surface detail is baked once, on the GPU, two frames after load: a wave spectrum rather than a
+## handful of sines. Until it lands the water falls back to a flat normal, which is invisible for those
+## two frames.
+func _bake_water_normals() -> void:
+	var tex: Texture2D = await WATER_NOR.bake(self, 1.0)
+	if tex and _mat:
+		_mat.set_shader_parameter("water_nor", tex)
+		print("[marsh] water normals baked")
 
 func _mirror_camera(cam: Camera3D) -> void:
 	var t := cam.global_transform
