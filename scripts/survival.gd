@@ -62,6 +62,7 @@ var _draw_t := -1.0
 var _draw_stage := 0
 var _arm_base := {}
 var _reach_done := false
+var _debug_w := -1.0
 const DRAW_TIME := 0.72
 var _sword_back: BoneAttachment3D
 var _time_speed_set := false
@@ -71,6 +72,7 @@ var _cook_note := false
 static var _meshes := {}
 
 func _ready() -> void:
+	process_priority = 100   # our posed bones must land after the AnimationPlayer's
 	var t0 := Time.get_ticks_msec()
 	forage_on = "trail" in world
 	_build_knife()
@@ -434,9 +436,9 @@ func _build_knife() -> void:
 	if mesh != null:
 		var blade := MeshInstance3D.new()
 		blade.mesh = mesh
-		blade.scale = Vector3.ONE * 0.56
-		blade.rotation = Vector3(0, 0, deg_to_rad(90.0))
-		blade.position = Vector3(0.0, 0.72, 0.0)
+		blade.scale = Vector3.ONE * 0.44
+		blade.rotation = Vector3(0, 0, deg_to_rad(-90.0))
+		blade.position = Vector3(0.0, -0.56, 0.0)
 		_knife.add_child(blade)
 	else:
 		_fallback_blade()
@@ -537,7 +539,12 @@ func _draw_sword() -> void:
 func _reach_rot(bone: String) -> Quaternion:
 	match bone:
 		"RightShoulder": return Quaternion(Vector3.RIGHT, deg_to_rad(-18.0))
-		"RightUpperArm": return Quaternion(Vector3(-1, 0.35, 0).normalized(), deg_to_rad(-118.0))
+		"RightUpperArm":
+			if game != null and game.has_meta("reach"):
+				var parts := String(game.get_meta("reach")).split(",")
+				if parts.size() == 3:
+					return Quaternion.from_euler(Vector3(deg_to_rad(float(parts[0])), deg_to_rad(float(parts[1])), deg_to_rad(float(parts[2]))))
+			return Quaternion(Vector3(-1, 0.35, 0).normalized(), deg_to_rad(-118.0))
 		"RightLowerArm": return Quaternion(Vector3.RIGHT, deg_to_rad(-96.0))
 		"RightHand": return Quaternion(Vector3.RIGHT, deg_to_rad(-18.0))
 	return Quaternion.IDENTITY
@@ -555,7 +562,21 @@ func _skel() -> Skeleton3D:
 	if player == null or player.model == null: return null
 	return player.model.find_child("GeneralSkeleton", true, false)
 
+## Debug/capture hook: hold the reach at strength w so the arm angles can be judged in a still.
+func debug_reach(w: float) -> void:
+	_arm_base.clear()
+	var skel := _skel()
+	if skel == null: return
+	for bn in ["RightShoulder", "RightUpperArm", "RightLowerArm", "RightHand"]:
+		var i := skel.find_bone(bn)
+		if i >= 0:
+			_arm_base[i] = skel.get_bone_pose_rotation(i)
+	_debug_w = w
+
 func _update_draw(delta: float) -> void:
+	if _debug_w >= 0.0:
+		_pose_reach(_debug_w)
+		return
 	if _draw_t < 0.0: return
 	_draw_t += delta
 	var k := clampf(_draw_t / DRAW_TIME, 0.0, 1.0)
@@ -591,8 +612,8 @@ func _sheathe_sword() -> void:
 	if _knife.get_parent() != _sword_back:
 		_knife.get_parent().remove_child(_knife)
 		_sword_back.add_child(_knife)
-	_knife.position = Vector3(0.0, 0.16, -0.10)
-	_knife.rotation = Vector3(deg_to_rad(-6.0), 0, deg_to_rad(24.0))
+	_knife.position = Vector3(0.04, 0.16, -0.13)
+	_knife.rotation = Vector3(deg_to_rad(-16.0), 0, deg_to_rad(52.0))
 	_draw_t = -1.0
 	_reach_done = false
 	_draw_stage = 0
@@ -610,39 +631,44 @@ func _build_harness(parent: Node3D) -> void:
 	leather.roughness = 0.88
 	var brass := StandardMaterial3D.new()
 	brass.albedo_color = Color(0.42, 0.32, 0.14); brass.metallic = 0.65; brass.roughness = 0.45
-	# the scabbard: a flat, slightly tapered sheath angled across the back
-	var sc := MeshInstance3D.new()
-	var box := BoxMesh.new(); box.size = Vector3(0.085, 1.02, 0.035)
-	sc.mesh = box
-	sc.material_override = leather
-	sc.position = Vector3(0.0, 0.72, -0.02)
-	sc.rotation = Vector3(deg_to_rad(-10.0), 0, deg_to_rad(26.0))
-	parent.add_child(sc)
-	# its chape (the metal end)
-	var chape := MeshInstance3D.new()
-	var cm := BoxMesh.new(); cm.size = Vector3(0.075, 0.10, 0.032)
-	chape.mesh = cm
-	chape.material_override = brass
-	chape.position = Vector3(0.0, 0.20, -0.02)
-	chape.rotation = sc.rotation
-	parent.add_child(chape)
-	# two straps over the shoulders, crossing the chest and the back
 	for side in [-1.0, 1.0]:
 		var strap := MeshInstance3D.new()
-		var sm := BoxMesh.new(); sm.size = Vector3(0.055, 0.60, 0.022)
+		var sm := BoxMesh.new(); sm.size = Vector3(0.055, 0.62, 0.020)
 		strap.mesh = sm
 		strap.material_override = leather
-		strap.position = Vector3(side * 0.11, 0.02, -0.02)
-		strap.rotation = Vector3(deg_to_rad(-6.0), 0, side * deg_to_rad(17.0))
+		strap.position = Vector3(side * 0.115, 0.10, -0.055)
+		strap.rotation = Vector3(deg_to_rad(-8.0), 0, side * deg_to_rad(16.0))
 		parent.add_child(strap)
 		var buckle := MeshInstance3D.new()
-		var bm := BoxMesh.new(); bm.size = Vector3(0.055, 0.05, 0.028)
+		var bm := BoxMesh.new(); bm.size = Vector3(0.05, 0.045, 0.026)
 		buckle.mesh = bm
 		buckle.material_override = brass
-		buckle.position = Vector3(side * 0.11, 0.06, -0.025)
+		buckle.position = strap.position + Vector3(0, 0.06, -0.004)
 		buckle.rotation = strap.rotation
 		parent.add_child(buckle)
-	_scabbard = sc
+	var sheath := Node3D.new()
+	sheath.position = Vector3(0.04, 0.16, -0.13)
+	sheath.rotation = Vector3(deg_to_rad(-16.0), 0, deg_to_rad(52.0))
+	parent.add_child(sheath)
+	var mouth := MeshInstance3D.new()
+	var mm := BoxMesh.new(); mm.size = Vector3(0.085, 0.30, 0.052)
+	mouth.mesh = mm
+	mouth.material_override = leather
+	mouth.position = Vector3(0.0, -0.17, 0.0)
+	sheath.add_child(mouth)
+	var body := MeshInstance3D.new()
+	var bdm := BoxMesh.new(); bdm.size = Vector3(0.075, 0.72, 0.045)
+	body.mesh = bdm
+	body.material_override = leather
+	body.position = Vector3(0.0, -0.52, 0.0)
+	sheath.add_child(body)
+	var chape := MeshInstance3D.new()
+	var cm := BoxMesh.new(); cm.size = Vector3(0.07, 0.12, 0.042)
+	chape.mesh = cm
+	chape.material_override = brass
+	chape.position = Vector3(0.0, -0.86, 0.0)
+	sheath.add_child(chape)
+	_scabbard = sheath
 
 func _swish(_hit: bool) -> void:
 	pass
