@@ -2,8 +2,12 @@ extends CharacterBody3D
 ## Third-person player: WASD + mouse, Shift sprint, Ctrl/C crouch, Space jump.
 ## Animations are Mixamo / Quaternius clips retargeted to the humanoid profile (AnimUtil).
 
-const WALK_SPEED := 2.2
-const RUN_SPEED := 5.6
+const WALK_SPEED := 1.85
+## The ground speed each locomotion clip was authored at. Playback is scaled by speed / this, so her feet
+## stay planted instead of skating: getting this wrong is what makes a character look like she is gliding.
+const WALK_CLIP := 1.45
+const SPRINT_CLIP := 4.30
+const RUN_SPEED := 4.6
 const CROUCH_SPEED := 1.25
 const ACCEL := 10.0
 const AIR_ACCEL := 3.0
@@ -200,7 +204,7 @@ func _physics_process(delta: float) -> void:
 func _animate(speed: float) -> void:
 	if anim_override != "": return
 	if speed_mult < 0.9 and speed_mult > 0.0 and speed > 0.3 and is_on_floor() and not crouched:
-		_play("walk", speed / WALK_SPEED * 0.95)   # laden: no sprint gait
+		_play("walk", speed / WALK_CLIP)   # laden: no sprint gait
 		return
 	if not is_on_floor() and _air_time > 0.05:
 		if _since_jump < 0.35: return               # jump_start plays out

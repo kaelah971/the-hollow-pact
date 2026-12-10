@@ -160,12 +160,21 @@ func _die() -> void:
 	_dead_t = 0.0
 	(get_node("Shape") as CollisionShape3D).disabled = true
 	velocity = Vector3.ZERO
-	mat.set_shader_parameter("amp", 0.0)
-	mat.set_shader_parameter("graze", 0.0)
+	# announce the death before anything cosmetic: the herd's reaction (and the HUD, and the quest state)
+	# must not depend on a tween being able to start
+	died.emit()
+	if mat:
+		mat.set_shader_parameter("amp", 0.0)
+		mat.set_shader_parameter("graze", 0.0)
+	if not is_inside_tree():
+		return
 	var tw := create_tween().set_parallel(true).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.tween_property(model, "rotation:z", PI * 0.5, 0.45)
 	tw.tween_property(model, "position:y", 0.22 * float(def["scale"]) / 0.62, 0.45)
 	tw.tween_method(func(v): mat.set_shader_parameter("dead", v), 0.0, 1.0, 1.0)
+	# a death in the herd scatters it just as surely as a wound does - which matters now that one
+	# greatsword blow can drop a pig where it stands
+	alarmed.emit()
 	died.emit()
 
 ## Pack/herd reaction: a frightened herd-mate makes the others bolt too.

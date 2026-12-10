@@ -158,7 +158,7 @@ func _ready() -> void:
 	legend = _label(14, Vector2.ZERO)
 	legend.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	legend.offset_left = 12; legend.offset_top = -30; legend.offset_right = 900; legend.offset_bottom = -8
-	legend.text = "WASD move   Shift sprint   Ctrl/C crouch   Space jump   E interact   LMB attack / shoot   RMB aim   1-4 weapons   Tab/I backpack   X sit   M map"
+	legend.text = "WASD move   Shift run   Ctrl/C crouch   Space jump   E interact   LMB attack / shoot   RMB aim   1-4 weapons   Tab/I backpack   X sit   M map"
 	legend.modulate = Color(0.8, 0.8, 0.8, 0.55)
 	objective = _label(17, Vector2(12, 34))
 	objective.modulate = Color(0.92, 0.88, 0.75)

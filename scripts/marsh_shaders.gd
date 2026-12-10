@@ -18,6 +18,8 @@ uniform float nor_scale = 1.25;
 uniform float chop = 1.0;
 uniform float dim = 1.0;
 uniform float murk = 1.0;          // how quickly water stops being see-through
+uniform vec2 flow_dir = vec2(0.14, -1.0);   // the river runs north-south through the marsh
+uniform float flow_speed = 0.85;            // metres per second downstream
 varying vec3 wpos;
 
 float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -33,9 +35,14 @@ void vertex() {
 
 // three copies of the baked spectrum, each at its own scale and drifting at its own speed
 vec2 surface_slope(vec2 p, float t, float near) {
-	vec3 a = texture(water_nor, p * 0.085 + vec2(t * 0.0130, t * 0.0080)).xyz * 2.0 - 1.0;
-	vec3 b = texture(water_nor, p * 0.205 + vec2(-t * 0.0190, t * 0.0120)).xyz * 2.0 - 1.0;
-	vec3 c = texture(water_nor, p * 0.470 + vec2(t * 0.0300, -t * 0.0240)).xyz * 2.0 - 1.0;
+	// the whole surface is carried downstream, and the layers are stretched along the current, so the
+	// chop reads as water moving past rather than a still sheet with noise on it
+	vec2 f = normalize(flow_dir);
+	vec2 fp = p - f * (t * flow_speed);
+	vec2 stretch = vec2(1.0 - abs(f.x) * 0.45, 1.0 - abs(f.y) * 0.45);
+	vec3 a = texture(water_nor, fp * 0.085 * stretch + vec2(t * 0.0130, t * 0.0080)).xyz * 2.0 - 1.0;
+	vec3 b = texture(water_nor, fp * 0.205 * stretch + vec2(-t * 0.0190, t * 0.0120)).xyz * 2.0 - 1.0;
+	vec3 c = texture(water_nor, fp * 0.470 * stretch + vec2(t * 0.0300, -t * 0.0240)).xyz * 2.0 - 1.0;
 	// the finest layer fades out with distance, otherwise it aliases into noise
 	return a.xy + b.xy * 0.58 + c.xy * (0.34 * near);
 }
@@ -82,7 +89,7 @@ void fragment() {
 	col += sun_col.rgb * (pow(ndh, 1500.0) * 1.3 + pow(ndh, 70.0) * 0.11);
 
 	// shallow water is clear at the edges, the channel is opaque
-	ALPHA = clamp(mix(0.30, 0.97, deep) + fres * 0.55, 0.0, 0.99);
+	ALPHA = clamp(mix(0.62, 0.97, deep) + fres * 0.45, 0.0, 0.99);
 	ALBEDO = col * dim;
 }"
 

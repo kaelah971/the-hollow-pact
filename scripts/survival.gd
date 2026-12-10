@@ -25,7 +25,7 @@ const FORAGE_RESPAWN := 240.0
 const ANIMAL_RESPAWN := 200.0
 const HUNGER_DRAIN := 100.0 / 840.0   # full -> empty in ~14 minutes
 const CARRY_SPEED := 0.62
-const SLASH_RANGE := 2.1
+const SLASH_RANGE := 2.7      # a greatsword reaches past a wolf's snap
 const FIRE_REAL_LIGHT := false    # an omni light costs a pass per lit object on the web: glow pool + warm fill instead
 
 var game: Node
@@ -55,6 +55,8 @@ var _slash_cd := 0.0
 var _sit_phase := ""
 var _starve_note := 0.0
 var _knife: Node3D
+var _sword_hand: BoneAttachment3D
+var _sword_back: BoneAttachment3D
 var _time_speed_set := false
 var _respawn_t := 0.0
 var _cook_note := false
@@ -306,13 +308,23 @@ func _on_alarmed(a: Node3D) -> void:
 			o.flee_with(player.global_position, randf_range(5.0, 7.0))
 
 func _on_animal_died(a: Node3D) -> void:
-	game.event("killed " + a.kind)
-	hud.popup("The %s is dead" % a.display_name(), Color(0.95, 0.85, 0.6))
-	groups[a.group_id]["respawn"] = ANIMAL_RESPAWN
+
+	# behaviour first. The HUD's popup animates, and if that tween cannot start it used to abort this
+	# handler - so the herd never bolted and the pack never broke on a kill.
 	if a.kind == "hyena":
 		_break_pack(a.group_id, player.global_position)   # losing one breaks the pack
 	else:
-		_on_alarmed(a)
+		# a death scatters the whole herd, not only the pigs that happened to be grazing: one greatsword
+		# blow can drop several at once, and the survivors still bolt
+		for o in animals:
+			if o == a or o.kind != "pig" or o.is_dead() or o.state == o.FLEE: continue
+			if o.global_position.distance_to(a.global_position) < 60.0:
+				o.flee_with(player.global_position, randf_range(5.0, 7.0))
+	if groups.has(a.group_id):
+		groups[a.group_id]["respawn"] = ANIMAL_RESPAWN
+	game.event("killed " + a.kind)
+	if hud and hud.is_inside_tree():
+		hud.popup("The %s is dead" % a.display_name(), Color(0.95, 0.85, 0.6))
 
 var _pack_hits := {}
 ## Pack morale: three knife wounds (or a death) and the whole pack breaks and runs.
@@ -393,27 +405,89 @@ func _nearest_body(max_d: float) -> Node3D:
 			if d < bd: bd = d; best = a
 	return best
 
-# =====================================================================================================  knife
+# =====================================================================================================  sword
+## A greatsword rather than a knife: long enough to reach past a wolf's snap, heavy enough that a swing is a
+## commitment. Built from a diamond-section blade so it catches the light down its fuller.
 func _build_knife() -> void:
 	var skel: Skeleton3D = player.model.find_child("GeneralSkeleton", true, false)
-	var ba := BoneAttachment3D.new(); ba.bone_name = "RightHand"
-	skel.add_child(ba)
+	_sword_hand = BoneAttachment3D.new(); _sword_hand.bone_name = "RightHand"
+	skel.add_child(_sword_hand)
+	_sword_back = BoneAttachment3D.new()
+	# a scabbard sits high on the back, between the shoulder blades
+	for bn in ["Spine2", "Spine1", "Spine", "Hips"]:
+		if skel.find_bone(bn) >= 0:
+			_sword_back.bone_name = bn
+			break
+	skel.add_child(_sword_back)
 	_knife = Node3D.new()
-	ba.add_child(_knife)
-	var blade := MeshInstance3D.new(); var bm := PrismMesh.new(); bm.size = Vector3(0.035, 0.2, 0.008)
-	blade.mesh = bm
-	var steel := StandardMaterial3D.new(); steel.albedo_color = Color(0.75, 0.77, 0.8); steel.metallic = 0.6; steel.roughness = 0.35
+	_sword_back.add_child(_knife)
+
+	var steel := StandardMaterial3D.new()
+	steel.albedo_color = Color(0.66, 0.68, 0.72); steel.metallic = 0.75; steel.roughness = 0.28
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color(0.10, 0.10, 0.11); dark.metallic = 0.5; dark.roughness = 0.5
+	var leather := StandardMaterial3D.new()
+	leather.albedo_color = Color(0.20, 0.13, 0.09); leather.roughness = 0.85
+	var brass := StandardMaterial3D.new()
+	brass.albedo_color = Color(0.52, 0.40, 0.18); brass.metallic = 0.7; brass.roughness = 0.42
+
+	# blade: a flattened diamond, 1.02 m from the guard to the point, tapering over the last third
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var blen := 1.02
+	var half_w := 0.055
+	var half_t := 0.012
+	var rings := 6
+	for i in rings:
+		var t0 := float(i) / rings
+		var t1 := float(i + 1) / rings
+		var w0 := half_w * (1.0 - pow(t0, 2.2) * 0.96)
+		var w1 := half_w * (1.0 - pow(t1, 2.2) * 0.96)
+		var y0 := 0.20 + blen * t0
+		var y1 := 0.20 + blen * t1
+		# four edges per ring: left, front, right, back - a diamond cross-section
+		for side in 4:
+			var a0 := TAU * side / 4.0
+			var a1 := TAU * (side + 1) / 4.0
+			var e0 := Vector3(cos(a0) * w0, 0, sin(a0) * half_t)
+			var e1 := Vector3(cos(a1) * w0, 0, sin(a1) * half_t)
+			var f0 := Vector3(cos(a0) * w1, 0, sin(a0) * half_t)
+			var f1 := Vector3(cos(a1) * w1, 0, sin(a1) * half_t)
+			for tri in [[Vector3(0, y0, 0), e0 + Vector3(0, y0, 0), f0 + Vector3(0, y1, 0)],
+					[Vector3(0, y0, 0), f0 + Vector3(0, y1, 0), e1 + Vector3(0, y0, 0)],
+					[Vector3(0, y0, 0), e1 + Vector3(0, y0, 0), f1 + Vector3(0, y1, 0)]]:
+				for v in tri:
+					st.set_uv(Vector2(0, 0))
+					st.add_vertex(v)
+	st.generate_normals()
+	var blade := MeshInstance3D.new()
+	blade.mesh = st.commit()
 	blade.material_override = steel
-	blade.position = Vector3(0, 0.19, 0)
 	_knife.add_child(blade)
-	var grip := MeshInstance3D.new(); var gm := CylinderMesh.new(); gm.top_radius = 0.016; gm.bottom_radius = 0.018; gm.height = 0.1; gm.radial_segments = 6
-	grip.mesh = gm
-	var wood := StandardMaterial3D.new(); wood.albedo_color = Color(0.3, 0.18, 0.1)
-	grip.material_override = wood
-	grip.position = Vector3(0, 0.05, 0)
+
+	# crossguard
+	var guard := MeshInstance3D.new()
+	var gm := BoxMesh.new(); gm.size = Vector3(0.26, 0.028, 0.05)
+	guard.mesh = gm
+	guard.material_override = brass
+	guard.position = Vector3(0, 0.19, 0)
+	_knife.add_child(guard)
+
+	# grip and pommel
+	var grip := MeshInstance3D.new()
+	var grm := CylinderMesh.new(); grm.top_radius = 0.019; grm.bottom_radius = 0.022; grm.height = 0.17; grm.radial_segments = 8
+	grip.mesh = grm
+	grip.material_override = leather
+	grip.position = Vector3(0, 0.10, 0)
 	_knife.add_child(grip)
-	_knife.position = Vector3(0.0, 0.07, 0.03)
-	_knife.rotation = Vector3(0, 0, 0)
+	var pommel := MeshInstance3D.new()
+	var pm := SphereMesh.new(); pm.radius = 0.028; pm.height = 0.05; pm.radial_segments = 8; pm.rings = 4
+	pommel.mesh = pm
+	pommel.material_override = dark
+	pommel.position = Vector3(0, 0.012, 0)
+	_knife.add_child(pommel)
+
+	_sheathe_sword()
 	for gi in _knife.find_children("*", "GeometryInstance3D", true, false):
 		(gi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		(gi as GeometryInstance3D).layers = 1 | 2
@@ -429,12 +503,13 @@ func slash() -> void:
 	if GameState.hand != "knife":
 		if Items.DEFS.get(GameState.hand, {}).get("eat", false): eat(GameState.hand)
 		return
-	_slash_cd = 0.75
+	_slash_cd = 0.95
 	action_busy = true
+	_draw_sword()
 	# strike where the camera looks
 	player.model.rotation.y = player.yaw + PI
 	player.speed_mult = 0.25
-	player.play_override("slash", 2.1)
+	player.play_override("slash", 1.55)   # heavy: the swing is a commitment
 	game.event("slash")
 	await get_tree().create_timer(0.3).timeout
 	var fwd: Vector3 = player.model.global_transform.basis.z; fwd.y = 0; fwd = fwd.normalized()
@@ -461,6 +536,25 @@ func slash() -> void:
 	if player.anim_override == "slash": player.clear_override()
 	player.speed_mult = _carry_mult()
 	action_busy = false
+	await get_tree().create_timer(0.9).timeout
+	_sheathe_sword()
+
+## The sword rides in a scabbard across her back and comes out for a swing. Carrying a metre of steel in
+## her hand while she walks made every step a wild arc, because the arm swing drove it.
+func _draw_sword() -> void:
+	if _knife == null or _sword_hand == null or _knife.get_parent() == _sword_hand: return
+	_knife.get_parent().remove_child(_knife)
+	_sword_hand.add_child(_knife)
+	_knife.position = Vector3(0.0, 0.07, 0.03)
+	_knife.rotation = Vector3(deg_to_rad(-102.0), 0, deg_to_rad(6.0))
+
+func _sheathe_sword() -> void:
+	if _knife == null or _sword_back == null: return
+	if _knife.get_parent() != _sword_back:
+		_knife.get_parent().remove_child(_knife)
+		_sword_back.add_child(_knife)
+	_knife.position = Vector3(-0.02, 0.07, -0.11)
+	_knife.rotation = Vector3(deg_to_rad(-10.0), 0, deg_to_rad(26.0))
 
 func _swish(_hit: bool) -> void:
 	pass
