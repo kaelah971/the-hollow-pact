@@ -36,6 +36,16 @@ func _run() -> void:
 	# let the scene settle and the normal maps bake before the first frame
 	for i in 30:
 		await process_frame
+	# a named action to trigger right before recording (action=_draw_sword, action=slash ...)
+	var act := str(sc.get_meta("action", ""))
+	if act != "":
+		for i in 180:
+			if sc.get("survival") != null:
+				break
+			await process_frame
+		print("[capture] action=%s survival=%s" % [act, str(sc.get("survival") != null)])
+		if sc.get("survival") != null:
+			sc.survival.call(act)
 	for i in count:
 		for j in stride:
 			await process_frame

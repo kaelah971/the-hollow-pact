@@ -56,6 +56,13 @@ var _sit_phase := ""
 var _starve_note := 0.0
 var _knife: Node3D
 var _sword_hand: BoneAttachment3D
+var _scabbard: Node3D
+# the draw: her arm reaches over her shoulder, the blade comes free, and she presents it
+var _draw_t := -1.0
+var _draw_stage := 0
+var _arm_base := {}
+var _reach_done := false
+const DRAW_TIME := 0.72
 var _sword_back: BoneAttachment3D
 var _time_speed_set := false
 var _respawn_t := 0.0
@@ -413,7 +420,6 @@ func _build_knife() -> void:
 	_sword_hand = BoneAttachment3D.new(); _sword_hand.bone_name = "RightHand"
 	skel.add_child(_sword_hand)
 	_sword_back = BoneAttachment3D.new()
-	# a scabbard sits high on the back, between the shoulder blades
 	for bn in ["Spine2", "Spine1", "Spine", "Hips"]:
 		if skel.find_bone(bn) >= 0:
 			_sword_back.bone_name = bn
@@ -422,75 +428,35 @@ func _build_knife() -> void:
 	_knife = Node3D.new()
 	_sword_back.add_child(_knife)
 
-	var steel := StandardMaterial3D.new()
-	steel.albedo_color = Color(0.66, 0.68, 0.72); steel.metallic = 0.75; steel.roughness = 0.28
-	var dark := StandardMaterial3D.new()
-	dark.albedo_color = Color(0.10, 0.10, 0.11); dark.metallic = 0.5; dark.roughness = 0.5
-	var leather := StandardMaterial3D.new()
-	leather.albedo_color = Color(0.20, 0.13, 0.09); leather.roughness = 0.85
-	var brass := StandardMaterial3D.new()
-	brass.albedo_color = Color(0.52, 0.40, 0.18); brass.metallic = 0.7; brass.roughness = 0.42
+	# The Meshy arming sword. It is authored lying along X, 1.9 m long; turned upright, scaled to about a
+	# metre, with the grip at the bottom so the hand and the scabbard agree about where it ends.
+	var mesh: Mesh = load("res://assets/weapons/sword_mesh.res")
+	if mesh != null:
+		var blade := MeshInstance3D.new()
+		blade.mesh = mesh
+		blade.scale = Vector3.ONE * 0.56
+		blade.rotation = Vector3(0, 0, deg_to_rad(90.0))
+		blade.position = Vector3(0.0, 0.72, 0.0)
+		_knife.add_child(blade)
+	else:
+		_fallback_blade()
 
-	# blade: a flattened diamond, 1.02 m from the guard to the point, tapering over the last third
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var blen := 1.02
-	var half_w := 0.055
-	var half_t := 0.012
-	var rings := 6
-	for i in rings:
-		var t0 := float(i) / rings
-		var t1 := float(i + 1) / rings
-		var w0 := half_w * (1.0 - pow(t0, 2.2) * 0.96)
-		var w1 := half_w * (1.0 - pow(t1, 2.2) * 0.96)
-		var y0 := 0.20 + blen * t0
-		var y1 := 0.20 + blen * t1
-		# four edges per ring: left, front, right, back - a diamond cross-section
-		for side in 4:
-			var a0 := TAU * side / 4.0
-			var a1 := TAU * (side + 1) / 4.0
-			var e0 := Vector3(cos(a0) * w0, 0, sin(a0) * half_t)
-			var e1 := Vector3(cos(a1) * w0, 0, sin(a1) * half_t)
-			var f0 := Vector3(cos(a0) * w1, 0, sin(a0) * half_t)
-			var f1 := Vector3(cos(a1) * w1, 0, sin(a1) * half_t)
-			for tri in [[Vector3(0, y0, 0), e0 + Vector3(0, y0, 0), f0 + Vector3(0, y1, 0)],
-					[Vector3(0, y0, 0), f0 + Vector3(0, y1, 0), e1 + Vector3(0, y0, 0)],
-					[Vector3(0, y0, 0), e1 + Vector3(0, y0, 0), f1 + Vector3(0, y1, 0)]]:
-				for v in tri:
-					st.set_uv(Vector2(0, 0))
-					st.add_vertex(v)
-	st.generate_normals()
-	var blade := MeshInstance3D.new()
-	blade.mesh = st.commit()
-	blade.material_override = steel
-	_knife.add_child(blade)
-
-	# crossguard
-	var guard := MeshInstance3D.new()
-	var gm := BoxMesh.new(); gm.size = Vector3(0.26, 0.028, 0.05)
-	guard.mesh = gm
-	guard.material_override = brass
-	guard.position = Vector3(0, 0.19, 0)
-	_knife.add_child(guard)
-
-	# grip and pommel
-	var grip := MeshInstance3D.new()
-	var grm := CylinderMesh.new(); grm.top_radius = 0.019; grm.bottom_radius = 0.022; grm.height = 0.17; grm.radial_segments = 8
-	grip.mesh = grm
-	grip.material_override = leather
-	grip.position = Vector3(0, 0.10, 0)
-	_knife.add_child(grip)
-	var pommel := MeshInstance3D.new()
-	var pm := SphereMesh.new(); pm.radius = 0.028; pm.height = 0.05; pm.radial_segments = 8; pm.rings = 4
-	pommel.mesh = pm
-	pommel.material_override = dark
-	pommel.position = Vector3(0, 0.012, 0)
-	_knife.add_child(pommel)
-
+	_build_harness(_sword_back)
 	_sheathe_sword()
 	for gi in _knife.find_children("*", "GeometryInstance3D", true, false):
 		(gi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		(gi as GeometryInstance3D).layers = 1 | 2
+
+## A plain blade, used only if the Meshy mesh is missing.
+func _fallback_blade() -> void:
+	var steel := StandardMaterial3D.new()
+	steel.albedo_color = Color(0.66, 0.68, 0.72); steel.metallic = 0.75; steel.roughness = 0.28
+	var blade := MeshInstance3D.new()
+	var bm := BoxMesh.new(); bm.size = Vector3(0.07, 1.0, 0.02)
+	blade.mesh = bm
+	blade.material_override = steel
+	blade.position = Vector3(0.0, 0.7, 0.0)
+	_knife.add_child(blade)
 
 func _update_knife() -> void:
 	if _knife: _knife.visible = GameState.hand == "knife" and carrying == null
@@ -549,20 +515,134 @@ func slash() -> void:
 
 ## The sword rides in a scabbard across her back and comes out for a swing. Carrying a metre of steel in
 ## her hand while she walks made every step a wild arc, because the arm swing drove it.
+## Reaches over her shoulder and pulls the blade free. The animation is hers, not the clip's: the clip is
+## held still for the duration and the right arm is posed by hand, because no clip in the pack draws a sword
+## from the back.
 func _draw_sword() -> void:
-	if _knife == null or _sword_hand == null or _knife.get_parent() == _sword_hand: return
-	_knife.get_parent().remove_child(_knife)
-	_sword_hand.add_child(_knife)
-	_knife.position = Vector3(0.0, 0.07, 0.03)
-	_knife.rotation = Vector3(deg_to_rad(-102.0), 0, deg_to_rad(6.0))
+	if _knife == null or _sword_hand == null: return
+	if _draw_t >= 0.0: return
+	if _knife.get_parent() == _sword_hand and _reach_done: return
+	_draw_t = 0.0
+	_draw_stage = 0
+	_reach_done = false
+	_arm_base.clear()
+	var skel := _skel()
+	if skel == null: return
+	for bn in ["RightShoulder", "RightUpperArm", "RightLowerArm", "RightHand"]:
+		var i := skel.find_bone(bn)
+		if i >= 0:
+			_arm_base[i] = skel.get_bone_pose_rotation(i)
+
+## Where the arm has to be at the top of the reach, as a rotation away from rest.
+func _reach_rot(bone: String) -> Quaternion:
+	match bone:
+		"RightShoulder": return Quaternion(Vector3.RIGHT, deg_to_rad(-18.0))
+		"RightUpperArm": return Quaternion(Vector3(-1, 0.35, 0).normalized(), deg_to_rad(-118.0))
+		"RightLowerArm": return Quaternion(Vector3.RIGHT, deg_to_rad(-96.0))
+		"RightHand": return Quaternion(Vector3.RIGHT, deg_to_rad(-18.0))
+	return Quaternion.IDENTITY
+
+## w runs 0 -> 1 -> 0: out to the shoulder and back down again.
+func _pose_reach(w: float) -> void:
+	var skel := _skel()
+	if skel == null: return
+	for i in _arm_base:
+		var base: Quaternion = _arm_base[i]
+		var target := _reach_rot(skel.get_bone_name(i))
+		skel.set_bone_pose_rotation(i, base.slerp(target, w))
+
+func _skel() -> Skeleton3D:
+	if player == null or player.model == null: return null
+	return player.model.find_child("GeneralSkeleton", true, false)
+
+func _update_draw(delta: float) -> void:
+	if _draw_t < 0.0: return
+	_draw_t += delta
+	var k := clampf(_draw_t / DRAW_TIME, 0.0, 1.0)
+	# reach out to the hilt, then pull it clear, then settle into the grip
+	var w := 0.0
+	if k < 0.45: w = smoothstep(0.0, 0.45, k)
+	elif k < 0.62: w = 1.0
+	else: w = 1.0 - smoothstep(0.62, 1.0, k)
+	_pose_reach(w)
+	# at the top of the reach the blade leaves the scabbard and comes with her hand
+	if _draw_stage == 0 and k >= 0.45:
+		_draw_stage = 1
+		var xf := _knife.global_transform
+		_knife.get_parent().remove_child(_knife)
+		_sword_hand.add_child(_knife)
+		_knife.global_transform = xf
+	if _draw_stage == 1 and k > 0.70:
+		_draw_stage = 2
+	# settle it into the grip over the last stretch
+	if _draw_stage == 2:
+		var t := clampf((k - 0.70) / 0.30, 0.0, 1.0)
+		_knife.position = _knife.position.lerp(Vector3(0.0, 0.07, 0.03), t * 0.35)
+		_knife.rotation = _knife.rotation.lerp(Vector3(deg_to_rad(-102.0), 0, deg_to_rad(6.0)), t * 0.35)
+	if k >= 1.0:
+		_knife.position = Vector3(0.0, 0.07, 0.03)
+		_knife.rotation = Vector3(deg_to_rad(-102.0), 0, deg_to_rad(6.0))
+		_draw_t = -1.0
+		_reach_done = true
+		_draw_stage = 3
 
 func _sheathe_sword() -> void:
 	if _knife == null or _sword_back == null: return
 	if _knife.get_parent() != _sword_back:
 		_knife.get_parent().remove_child(_knife)
 		_sword_back.add_child(_knife)
-	_knife.position = Vector3(-0.02, 0.07, -0.11)
-	_knife.rotation = Vector3(deg_to_rad(-10.0), 0, deg_to_rad(26.0))
+	_knife.position = Vector3(0.0, 0.16, -0.10)
+	_knife.rotation = Vector3(deg_to_rad(-6.0), 0, deg_to_rad(24.0))
+	_draw_t = -1.0
+	_reach_done = false
+	_draw_stage = 0
+	var skel := _skel()
+	if skel:
+		for i in _arm_base:
+			skel.set_bone_pose_rotation(i, _arm_base[i])
+	_arm_base.clear()
+
+## The straps that hold the scabbard across her back, and the scabbard itself, so the blade is not simply
+## stuck to her spine.
+func _build_harness(parent: Node3D) -> void:
+	var leather := StandardMaterial3D.new()
+	leather.albedo_color = Color(0.155, 0.105, 0.075)
+	leather.roughness = 0.88
+	var brass := StandardMaterial3D.new()
+	brass.albedo_color = Color(0.42, 0.32, 0.14); brass.metallic = 0.65; brass.roughness = 0.45
+	# the scabbard: a flat, slightly tapered sheath angled across the back
+	var sc := MeshInstance3D.new()
+	var box := BoxMesh.new(); box.size = Vector3(0.085, 1.02, 0.035)
+	sc.mesh = box
+	sc.material_override = leather
+	sc.position = Vector3(0.0, 0.72, -0.02)
+	sc.rotation = Vector3(deg_to_rad(-10.0), 0, deg_to_rad(26.0))
+	parent.add_child(sc)
+	# its chape (the metal end)
+	var chape := MeshInstance3D.new()
+	var cm := BoxMesh.new(); cm.size = Vector3(0.075, 0.10, 0.032)
+	chape.mesh = cm
+	chape.material_override = brass
+	chape.position = Vector3(0.0, 0.20, -0.02)
+	chape.rotation = sc.rotation
+	parent.add_child(chape)
+	# two straps over the shoulders, crossing the chest and the back
+	for side in [-1.0, 1.0]:
+		var strap := MeshInstance3D.new()
+		var sm := BoxMesh.new(); sm.size = Vector3(0.055, 0.60, 0.022)
+		strap.mesh = sm
+		strap.material_override = leather
+		strap.position = Vector3(side * 0.11, 0.02, -0.02)
+		strap.rotation = Vector3(deg_to_rad(-6.0), 0, side * deg_to_rad(17.0))
+		parent.add_child(strap)
+		var buckle := MeshInstance3D.new()
+		var bm := BoxMesh.new(); bm.size = Vector3(0.055, 0.05, 0.028)
+		buckle.mesh = bm
+		buckle.material_override = brass
+		buckle.position = Vector3(side * 0.11, 0.06, -0.025)
+		buckle.rotation = strap.rotation
+		parent.add_child(buckle)
+	_scabbard = sc
 
 func _swish(_hit: bool) -> void:
 	pass
@@ -1002,6 +1082,7 @@ func open_shop() -> void:
 	game.event("shop open")
 
 func _process(delta: float) -> void:
+	_update_draw(delta)
 	_slash_cd = maxf(_slash_cd - delta, 0.0)
 	if forage_on: _update_forage(delta)
 	_update_animals(delta)
