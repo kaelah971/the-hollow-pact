@@ -625,6 +625,55 @@
           }
         }
       }
+    },
+    "dragon": {
+      "preview": {
+        "task_id": "01a26059-e5f5-718b-b9f6-e2b604a7d295",
+        "submitted": "2026-12-10T15:27:16",
+        "request": {
+          "mode": "preview",
+          "prompt": "hulking wingless wyrm dragon, charcoal and dried-blood scales, long spiked neck and tail, heavy clawed forelegs, scarred hide, grounded stance",
+          "ai_model": "meshy-6-lite",
+          "should_remesh": true,
+          "topology": "triangle",
+          "target_polycount": 6000,
+          "target_formats": [
+            "glb"
+          ]
+        },
+        "est_cost": 5,
+        "status": "SUCCEEDED",
+        "consumed_credits": 5,
+        "result": {
+          "model_urls": {
+            "glb": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a26059-e5f5-718b-b9f6-e2b604a7d295/output/model.glb?Expires=4950460800&Signature=C1q63Lt9jAoUSncXPfgNMrjAacJVRf57Mi4upB89MWWsoRwFKTOYldkuX10x0KnvqIyYi8NDKrgbya01WjIuresKBGd1gHwrf1JL0GEifRMFJZhd5wwSR62YMQfep5zvvX9eaoYKKFk4Eoa1KaX11LJIAQF2at5PdpLn2MY3tDbHOW7L~1CrttPIZTWFsYdD480Q~Ldd3Ou67KqdlMwWdTzuk8dRWap95hfRR9i-Oqd4nq37elZYDQBYBNmgVwSjSDOVy7qc-JFwhSZrOjka42l-GO-~IsjAqhx2bmUGnfUlyLVITzVsJwetCv-q-AhVjOpj3Y9ui-q8nL3xmYNTww__&Key-Pair-Id=K1VGYTHIYLM9UM"
+          },
+          "thumbnail_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a26059-e5f5-718b-b9f6-e2b604a7d295/output/preview.png?Expires=4950460800&Signature=i~puWGWa6-C1ajdKFh-dLNnGSJG3afECRZym3jnHq-gEfHwnthgfE8~SHLk6P7MLjaDx3iUnrL5iY819Ah3Bs1fC6Z-Y3XlufMUAnRoKp174HUMDKrVlNTPj-6Hk7UMXTqpXtjhBgAgMKiQ8Zf7LUnJcMsunRDBU~Z8645ZY8zaXpMwS2nlhm2ae18Br2Ui-cYiQw~SfCnLBvihR8PUZ-R98uJDf073A9u~WyDzLtDISnfug8uSkQMtEvScAomDSckLpfZC4nY~a0B66yArAdGCkW1NpjJCgE3wuWlRFdtfpFDfvrxIMdic7nmD4PWJVv1M2bAsLavEfZtPx9F3tPQ__&Key-Pair-Id=K1VGYTHIYLM9UM"
+        }
+      },
+      "refine": {
+        "task_id": "01a2605a-e752-70e3-9fce-151216e37157",
+        "submitted": "2026-12-10T15:28:21",
+        "request": {
+          "mode": "refine",
+          "preview_task_id": "01a26059-e5f5-718b-b9f6-e2b604a7d295",
+          "enable_pbr": true,
+          "texture_prompt": "charcoal and dried-blood red scales, scarred hide, bone spikes along the spine, wet reptilian sheen",
+          "texture_resolution": "2k",
+          "target_formats": [
+            "glb"
+          ]
+        },
+        "est_cost": 10,
+        "status": "SUCCEEDED",
+        "consumed_credits": 10,
+        "result": {
+          "model_urls": {
+            "glb": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a2605a-e752-70e3-9fce-151216e37157/output/model.glb?Expires=4950460800&Signature=AT~g7r2~2vIjvkMA846Er4cQSXbUpRfFckc4e9pUtZ9IzLG00Yljt6XmeINqeYwT9Co3-Lk44lvA-3FoJ3CNs-DdiU96MxFL83ZO5XN~zZ0Ea1EXeIDRsKGIaKg0yNA2gOoMn9seZzP2p5ABAwbn1aeWyhXXEZbHQ97jFr1da65-kIPtT9DVKFlDHKdvCTZHjb4dBJd5rxjIzDwHs0~oniS0sSO8lplNoQye1fC~SPFjgFqFjzqEKIScRGSmxyzBdPPvEYHA43MV6D3ltlU2UJTmmXf47KZg0NGtjroze7odRXEZMl-yJ7azCi3IfUtETzKglhaEQwmdcnLeEtY8bA__&Key-Pair-Id=K1VGYTHIYLM9UM"
+          },
+          "thumbnail_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a2605a-e752-70e3-9fce-151216e37157/output/preview.png?Expires=4950460800&Signature=KLoyE~VOkZaFPlPaGZZwrnkCOciMvLSRz69EW4mN0lQJLlPg1SUrM6g8I3D1YB6TD4HjPS60jsfS8nY2O9jNPpaH6OaokfL0y6flPd5WYRkRqSzAAkTolNCf~Pq6o6kcUhUt-cL88hbXPq-MGtBdbQ1EIU3oDxvCEq-UtXBFfEIafXVlI3g9L8IXJRO-oKPOGvKXEqa4TMVOuCBrsE46ThoNFdxajYm83huXqptiXT9nEvRLv2vpoVE4TDwR5Z~lWouvQSFz9FXbVsHV~X6kUx2FJBN206FzjOfuiVuYvzM8u~SUSFtw3f9nF4heCDqX44WDtK712yYfhEHI61GpEg__&Key-Pair-Id=K1VGYTHIYLM9UM"
+        }
+      }
     }
   },
   "balances": [
@@ -795,6 +844,18 @@
     {
       "at": "2026-12-09T18:46:38",
       "balance": 136
+    },
+    {
+      "at": "2026-12-10T15:26:43",
+      "balance": 136
+    },
+    {
+      "at": "2026-12-10T15:27:12",
+      "balance": 136
+    },
+    {
+      "at": "2026-12-10T15:28:18",
+      "balance": 131
     }
   ]
 }
