@@ -115,6 +115,9 @@ func _ready() -> void:
 
 ## Begins play once the area is ready (warmed, and activated if the title screen preloaded it).
 func _start_play(t_ready: int) -> void:
+	# look around straight away: the mouse is captured as play begins, Esc lets go, a click takes it back
+	if DisplayServer.get_name() != "headless":
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if GameState.arrival == "travel": _arrival_card()
 	elif not GameState.intro_done and area_id == "forest": play_intro()
 	if test_hooks_enabled():

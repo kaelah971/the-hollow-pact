@@ -98,10 +98,13 @@ func _play(n: String, speed := 1.0, blend := 0.25) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and controls_enabled:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and controls_enabled:
 		yaw -= event.relative.x * MOUSE_SENS
-		var top := 1.0 if first_person else 0.5
-		pitch = clamp(pitch - event.relative.y * MOUSE_SENS, -1.35 if first_person else -1.1, top)
+		# look anywhere: straight up and down in first person, and as far as the over-the-shoulder rig can
+		# go without the camera climbing inside her back
+		var lo := -1.45 if first_person else -1.15
+		var hi := 1.45 if first_person else 1.35
+		pitch = clamp(pitch - event.relative.y * MOUSE_SENS, lo, hi)
 	if event.is_action_pressed("ui_cancel"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
