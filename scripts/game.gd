@@ -22,6 +22,7 @@ const RelicScript := preload("res://scripts/relic.gd")
 const SurvivalScript := preload("res://scripts/survival.gd")
 const TraderScript := preload("res://scripts/trader.gd")
 const SwampScript := preload("res://scripts/swamp.gd")
+const AmbienceScript := preload("res://scripts/ambience.gd")
 const WerewolfScript := preload("res://scripts/werewolf.gd")
 const ThiefScript := preload("res://scripts/thief.gd")
 const ThiefLordScript := preload("res://scripts/thief_lord.gd")
@@ -45,6 +46,7 @@ const ALTAR_HINT_RANGE := 14.0
 var lanterns: Array = []
 var stalker: Node3D
 var heartbeat: AudioStreamPlayer
+var ambience: Node
 var _beat_timer := 0.0
 var _pulse := 0.0
 var busy := false                # a catch / win / travel sequence is playing
@@ -82,6 +84,10 @@ func _ready() -> void:
 	heartbeat = AudioStreamPlayer.new()
 	heartbeat.stream = _make_heartbeat()
 	add_child(heartbeat)
+	ambience = AmbienceScript.new()
+	ambience.name = "Ambience"
+	ambience.game = self; ambience.world = world; ambience.player = player
+	add_child(ambience)
 	day_night.day = GameState.day
 	day_night.heal = Relics.heal_level()
 	if world.has_method("set_heal"): world.set_heal(Relics.heal_level())
