@@ -600,13 +600,13 @@ func _update_draw(delta: float) -> void:
 		_sword_hand.add_child(_knife)
 		# gripped: the hilt is in the hand from this moment, and the hand carries it out of the scabbard
 		_knife.position = Vector3(0.0, 0.07, 0.03)
-		_knife.rotation = Vector3(deg_to_rad(-102.0), 0, deg_to_rad(6.0))
+		_knife.rotation = Vector3(deg_to_rad(108.0), 0, deg_to_rad(6.0))
 	if _draw_stage == 1 and k > 0.70:
 		_draw_stage = 2
 	# settle it into the grip over the last stretch
 	if k >= 1.0:
 		_knife.position = Vector3(0.0, 0.07, 0.03)
-		_knife.rotation = Vector3(deg_to_rad(-102.0), 0, deg_to_rad(6.0))
+		_knife.rotation = Vector3(deg_to_rad(108.0), 0, deg_to_rad(6.0))
 		_draw_t = -1.0
 		_reach_done = true
 		_draw_stage = 3
