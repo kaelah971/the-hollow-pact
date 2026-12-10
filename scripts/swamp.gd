@@ -53,146 +53,15 @@ var _mats: Array = []              # every material that needs the sun direction
 var _fireflies: Array = []
 
 const TEX := preload("res://scripts/marsh_tex.gd")
+const SH := preload("res://scripts/marsh_shaders.gd")
 
 ## Water: murky olive silt under a mirror. The reflection comes from a small mirrored camera under the
 ## surface; the ripples are four layers of drifting sine, which give both the fine chop and the glitter.
-const WATER_SHADER := "shader_type spatial;
-render_mode unshaded, cull_disabled, depth_draw_opaque, shadows_disabled;
-uniform sampler2D refl_tex : filter_linear, repeat_disable;
-uniform vec4 silt : source_color = vec4(0.135, 0.110, 0.080, 1.0);
-uniform vec4 silt_deep : source_color = vec4(0.055, 0.045, 0.034, 1.0);
-uniform vec3 to_sun = vec3(0.4, 0.16, -0.9);
-uniform vec4 sun_col : source_color = vec4(1.0, 0.85, 0.60, 1.0);
-uniform float refl_tint = 1.0;
-uniform float ripple = 1.0;
-uniform float refl_distort = 0.042;
-uniform float murk_mix = 0.0;
-uniform float dim = 1.0;
-varying vec3 wpos;
-
-float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float vn(vec2 p) {
-	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y);
-}
-vec2 ripple_n(vec2 p, float t) {
-	vec2 n = vec2(0.0);
-	n += vec2(sin(p.x * 2.6 + t * 1.3), cos(p.y * 3.1 - t * 1.1)) * 0.55;
-	n += vec2(sin(p.x * 5.7 - p.y * 4.3 + t * 1.9), cos(p.x * 4.9 + p.y * 6.1 - t * 1.7)) * 0.30;
-	n += vec2(sin(p.x * 11.3 + p.y * 9.1 - t * 2.6), cos(p.x * 9.7 - p.y * 12.9 + t * 2.2)) * 0.15;
-	n += vec2(sin(p.x * 23.1 - p.y * 19.7 + t * 3.7), cos(p.x * 21.1 + p.y * 24.3 - t * 3.1)) * 0.07;
-	return n;
-}
-void vertex() {
-	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	VERTEX.y += sin(wpos.x * 0.5 + TIME * 0.7) * sin(wpos.z * 0.42 - TIME * 0.5) * 0.010;
-}
-void fragment() {
-	vec2 p = wpos.xz;
-	float t = TIME;
-	vec2 big = ripple_n(p * 0.5, t * 0.5) * ripple;
-	vec2 fine = ripple_n(p * 2.1 + 7.0, t * 0.95) * ripple;
-	vec2 n2 = big * 0.55 + fine * 0.45;
-	vec3 N = normalize(vec3(n2.x * 0.125, 1.0, n2.y * 0.125));
-
-	vec3 V = normalize(CAMERA_POSITION_WORLD - wpos);
-	float ndv = clamp(dot(N, V), 0.0, 1.0);
-	float fres = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
-
-	vec2 suv = vec2(1.0 - SCREEN_UV.x, SCREEN_UV.y);
-	vec2 d = N.xz * refl_distort;
-	vec3 refl = texture(refl_tex, clamp(suv + d, vec2(0.001), vec2(0.999))).rgb;
-	refl = mix(refl, texture(refl_tex, clamp(suv + d * 1.9 + vec2(0.0, 0.008), vec2(0.001), vec2(0.999))).rgb, 0.40);
-	float mott = vn(p * 0.66 + vec2(t * 0.03, -t * 0.07));
-	refl *= 0.80 + 0.34 * mott;
-
-	float m = vn(p * 0.20 + vec2(t * 0.02, -t * 0.05));
-	vec3 bedc = mix(silt_deep.rgb, silt.rgb, m * 0.75 + 0.25 * vn(p * 0.85));
-	vec3 col = mix(bedc, refl * refl_tint, clamp(fres + murk_mix + 0.05, 0.0, 0.98));
-
-	vec3 H = normalize(V + normalize(to_sun));
-	float dnh = max(dot(N, H), 0.0);
-	float glitter = pow(dnh, 720.0) * 2.6;
-	float path = pow(dnh, 14.0) * 0.26;
-	col += sun_col.rgb * (glitter + path);
-
-	ALBEDO = col * dim;
-}"
 
 ## Grass: blades that sway, lean away from her, and glow where the low sun is behind them. One shader for the
 ## geometry blades, the atlas cards, the cattail stalks, the sedge heads and the lily pads.
-const BLADE_SHADER := "shader_type spatial;
-render_mode cull_disabled, specular_disabled;
-uniform vec3 player_pos;
-uniform float push_radius = 1.6;
-uniform float push_strength = 0.85;
-uniform float wind_strength = 0.05;
-uniform vec4 tip_glow : source_color = vec4(1.0, 0.82, 0.46, 1.0);
-uniform sampler2D blade_tex : source_color, filter_linear_mipmap;
-uniform bool textured = false;
-uniform vec4 tint : source_color = vec4(1.0, 1.0, 1.0, 1.0);
-uniform float lit = 1.0;
-uniform float alpha_cut = 0.38;
-varying float hgt;
-varying vec3 wpos_v;
-void vertex() {
-	hgt = textured ? UV.y : UV2.x;
-	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	wpos_v = w;
-	float ph = w.x * 0.42 + w.z * 0.31;
-	vec2 sway = vec2(sin(ph + TIME * 1.1), cos(ph * 0.83 + 1.7 + TIME * 0.95)) * wind_strength * hgt * hgt;
-	vec2 d = w.xz - player_pos.xz;
-	float dist = length(d);
-	float k = clamp(1.0 - dist / push_radius, 0.0, 1.0);
-	k = k * k * (3.0 - 2.0 * k);
-	vec2 push = normalize(d + vec2(1e-4)) * k * push_strength * hgt;
-	mat3 B = mat3(MODEL_MATRIX);
-	vec3 s = vec3(length(B[0]), length(B[1]), length(B[2]));
-	vec3 off = vec3(sway.x + push.x, -k * hgt * hgt * 0.34, sway.y + push.y);
-	vec3 lo = vec3(dot(off, normalize(B[0])), dot(off, normalize(B[1])), dot(off, normalize(B[2]))) / max(s, vec3(1e-4));
-	VERTEX += lo;
-}
-void fragment() {
-	vec3 base = COLOR.rgb * tint.rgb;
-	float t = hgt;
-	if (textured) {
-		vec4 tex = texture(blade_tex, UV);
-		base *= 0.62 + 0.72 * tex.r;
-		base *= mix(1.0, 1.25, t);
-		ALPHA = tex.a;
-		ALPHA_SCISSOR_THRESHOLD = alpha_cut;
-	}
-	float rim = pow(1.0 - abs(dot(normalize(NORMAL), normalize(VIEW))), 2.2);
-	base += tip_glow.rgb * rim * pow(t, 1.4) * 0.09 * lit;
-	ALBEDO = base * lit;
-	ROUGHNESS = 0.93;
-	BACKLIGHT = tip_glow.rgb * 0.35;
-}"
 
 ## The bed and the margins: wet mud under the waterline, leaf litter and roots above it.
-const BED_SHADER := "shader_type spatial;
-render_mode cull_disabled;
-uniform vec4 wet : source_color = vec4(0.15, 0.115, 0.075, 1.0);
-uniform vec4 dry : source_color = vec4(0.185, 0.135, 0.090, 1.0);
-uniform vec4 litter : source_color = vec4(0.30, 0.155, 0.080, 1.0);
-uniform float water_y = 0.0;
-varying vec3 wp;
-float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float vn(vec2 p) {
-	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y);
-}
-void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
-void fragment() {
-	float up = clamp((wp.y - water_y) / 0.55, 0.0, 1.0);
-	vec3 c = mix(wet.rgb, dry.rgb, up);
-	float n = vn(wp.xz * 0.9) * 0.6 + vn(wp.xz * 3.3) * 0.4;
-	c *= 0.8 + n * 0.4;
-	float l = smoothstep(0.55, 0.95, vn(wp.xz * 1.6 + 11.0)) * smoothstep(0.15, 0.7, up);
-	c = mix(c, litter.rgb * (0.8 + n * 0.5), l * 0.55);
-	ALBEDO = c;
-	ROUGHNESS = 0.96;
-}"
 
 func _ready() -> void:
 	_sun = game.get_node_or_null("Sun")
@@ -259,7 +128,7 @@ func _build_water() -> void:
 	mi.name = "Water"
 	mi.mesh = st.commit()
 	_mat = ShaderMaterial.new()
-	var sh := Shader.new(); sh.code = WATER_SHADER
+	var sh := Shader.new(); sh.code = SH.WATER
 	_mat.shader = sh
 	_mat.set_shader_parameter("water_y", y)
 	mi.material_override = _mat
@@ -375,7 +244,7 @@ func _card_mesh() -> ArrayMesh:
 
 func _grass_material(base: Color, tip: Color, textured: bool, tex: Texture2D = null) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
-	var sh := Shader.new(); sh.code = BLADE_SHADER
+	var sh := Shader.new(); sh.code = SH.BLADE
 	m.shader = sh
 	m.set_shader_parameter("push_radius", PUSH_RADIUS)
 	m.set_shader_parameter("textured", textured)
@@ -530,7 +399,7 @@ func _build_dead_trees() -> void:
 	var c: Vector2 = world.swamp_center()
 	var scene: PackedScene = load("res://scenes/props/tree_dead.tscn")
 	var moss_mat := ShaderMaterial.new()
-	var msh := Shader.new(); msh.code = BLADE_SHADER
+	var msh := Shader.new(); msh.code = SH.BLADE
 	moss_mat.shader = msh
 	moss_mat.set_shader_parameter("textured", true)
 	moss_mat.set_shader_parameter("blade_tex", TEX.moss())
@@ -801,7 +670,7 @@ func _build_splash() -> void:
 func _build_reflection() -> void:
 	_refl_vp = SubViewport.new()
 	_refl_vp.name = "Reflection"
-	_refl_vp.size = Vector2i(320, 180)
+	_refl_vp.size = Vector2i(640, 360)
 	_refl_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	_refl_vp.transparent_bg = false
 	_refl_vp.msaa_3d = Viewport.MSAA_DISABLED

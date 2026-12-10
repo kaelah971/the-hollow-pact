@@ -22,6 +22,7 @@ const X_HALF := 27.0
 const CHANNEL := 4.6            # half-width of the open channel
 
 const TEX := preload("res://scripts/marsh_tex.gd")
+const SH := preload("res://scripts/marsh_shaders.gd")
 
 var water_y := 0.0
 var sun: DirectionalLight3D
@@ -56,149 +57,11 @@ void sky() {
 
 ## Water: a mirror that knows about the sun. The reflection comes from a small mirrored camera; the
 ## ripples are four layers of drifting sine, which give both the fine chop and the glitter.
-const WATER_SHADER := "shader_type spatial;
-render_mode unshaded, cull_disabled, depth_draw_opaque, shadows_disabled;
-uniform sampler2D refl_tex : filter_linear, repeat_disable;
-uniform vec4 silt : source_color = vec4(0.135, 0.110, 0.080, 1.0);
-uniform vec4 silt_deep : source_color = vec4(0.055, 0.045, 0.034, 1.0);
-uniform vec3 to_sun = vec3(0.4, 0.16, -0.9);
-uniform vec4 sun_col : source_color = vec4(1.0, 0.85, 0.60, 1.0);
-uniform float refl_tint = 1.0;
-uniform float ripple = 1.0;
-uniform float refl_distort = 0.042;
-uniform float murk_mix = 0.0;
-varying vec3 wpos;
-
-float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float vn(vec2 p) {
-	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y);
-}
-vec2 ripple_n(vec2 p, float t) {
-	vec2 n = vec2(0.0);
-	n += vec2(sin(p.x * 2.6 + t * 1.3), cos(p.y * 3.1 - t * 1.1)) * 0.55;
-	n += vec2(sin(p.x * 5.7 - p.y * 4.3 + t * 1.9), cos(p.x * 4.9 + p.y * 6.1 - t * 1.7)) * 0.30;
-	n += vec2(sin(p.x * 11.3 + p.y * 9.1 - t * 2.6), cos(p.x * 9.7 - p.y * 12.9 + t * 2.2)) * 0.15;
-	n += vec2(sin(p.x * 23.1 - p.y * 19.7 + t * 3.7), cos(p.x * 21.1 + p.y * 24.3 - t * 3.1)) * 0.07;
-	return n;
-}
-void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
-void fragment() {
-	vec2 p = wpos.xz;
-	float t = TIME;
-	vec2 big = ripple_n(p * 0.5, t * 0.5) * ripple;
-	vec2 fine = ripple_n(p * 2.1 + 7.0, t * 0.95) * ripple;
-	vec2 n2 = big * 0.55 + fine * 0.45;
-	vec3 N = normalize(vec3(n2.x * 0.125, 1.0, n2.y * 0.125));
-
-	vec3 V = normalize(CAMERA_POSITION_WORLD - wpos);
-	float ndv = clamp(dot(N, V), 0.0, 1.0);
-	// Schlick: a mirror at grazing angles, almost transparent mud looking straight down
-	float fres = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
-
-	// the mirrored camera draws the world upside down in its own screen space, so the texture is sampled mirrored
-	vec2 suv = vec2(1.0 - SCREEN_UV.x, SCREEN_UV.y);
-	vec2 d = N.xz * refl_distort;
-	vec3 refl = texture(refl_tex, clamp(suv + d, vec2(0.001), vec2(0.999))).rgb;
-	// one extra sample a little lower smears tall thin things into the vertical streaks the reference has
-	refl = mix(refl, texture(refl_tex, clamp(suv + d * 1.9 + vec2(0.0, 0.008), vec2(0.001), vec2(0.999))).rgb, 0.40);
-	// and the surface is never a clean mirror: the chop breaks the reflection into patches
-	float mott = vn(p * 0.66 + vec2(t * 0.03, -t * 0.07));
-	refl *= 0.80 + 0.34 * mott;
-
-	float m = vn(p * 0.20 + vec2(t * 0.02, -t * 0.05));
-	vec3 bedc = mix(silt_deep.rgb, silt.rgb, m * 0.75 + 0.25 * vn(p * 0.85));
-	vec3 col = mix(bedc, refl * refl_tint, clamp(fres + murk_mix + 0.05, 0.0, 0.98));
-
-	vec3 H = normalize(V + normalize(to_sun));
-	float dnh = max(dot(N, H), 0.0);
-	float glitter = pow(dnh, 720.0) * 2.6;
-	float path = pow(dnh, 14.0) * 0.26;
-	col += sun_col.rgb * (glitter + path);
-
-	ALBEDO = col;
-}"
 
 ## Grass: blades that sway, lean away from her, and glow where the low sun is behind them. One shader for
 ## the geometry blades, the atlas cards and everything that is a thin leaf.
-const BLADE_SHADER := "shader_type spatial;
-render_mode cull_disabled, specular_disabled;
-uniform vec3 player_pos;
-uniform float push_radius = 1.45;
-uniform float push_strength = 0.85;
-uniform float wind_strength = 0.05;
-uniform vec4 tip_glow : source_color = vec4(1.0, 0.82, 0.46, 1.0);
-uniform sampler2D blade_tex : source_color, filter_linear_mipmap;
-uniform bool textured = false;
-uniform float lit = 1.0;
-uniform float alpha_cut = 0.38;
-varying float hgt;
-varying vec3 wpos_v;
-void vertex() {
-	hgt = textured ? UV.y : UV2.x;
-	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	wpos_v = w;
-	float ph = w.x * 0.42 + w.z * 0.31;
-	vec2 sway = vec2(sin(ph + TIME * 1.1), cos(ph * 0.83 + 1.7 + TIME * 0.95)) * wind_strength * hgt * hgt;
-	vec2 d = w.xz - player_pos.xz;
-	float dist = length(d);
-	float k = clamp(1.0 - dist / push_radius, 0.0, 1.0);
-	k = k * k * (3.0 - 2.0 * k);
-	vec2 push = normalize(d + vec2(1e-4)) * k * push_strength * hgt;
-	mat3 B = mat3(MODEL_MATRIX);
-	vec3 s = vec3(length(B[0]), length(B[1]), length(B[2]));
-	vec3 off = vec3(sway.x + push.x, -k * hgt * hgt * 0.34, sway.y + push.y);
-	vec3 lo = vec3(dot(off, normalize(B[0])), dot(off, normalize(B[1])), dot(off, normalize(B[2]))) / max(s, vec3(1e-4));
-	VERTEX += lo;
-}
-void fragment() {
-	vec3 base = COLOR.rgb;
-	float t = hgt;
-	if (textured) {
-		vec4 tex = texture(blade_tex, UV);
-		base *= 0.62 + 0.72 * tex.r;
-		base *= mix(1.0, 1.25, t);
-		ALPHA = tex.a;
-		ALPHA_SCISSOR_THRESHOLD = alpha_cut;
-	}
-	// the tips are thin enough for the sun to come through them
-	float rim = pow(1.0 - abs(dot(normalize(NORMAL), normalize(VIEW))), 2.2);
-	base += tip_glow.rgb * rim * pow(t, 1.4) * 0.13 * lit;
-	ALBEDO = base * lit;
-	ROUGHNESS = 0.93;
-	BACKLIGHT = tip_glow.rgb * 0.35;
-}"
 
 ## The bed: wet mud where the water covers it, leaf litter and roots where it climbs out.
-const BED_SHADER := "shader_type spatial;
-render_mode cull_disabled;
-uniform vec4 wet : source_color = vec4(0.15, 0.115, 0.075, 1.0);
-uniform vec4 dry : source_color = vec4(0.185, 0.135, 0.090, 1.0);
-uniform vec4 litter : source_color = vec4(0.30, 0.155, 0.080, 1.0);
-uniform float water_y = 0.0;
-varying vec3 wp;
-float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float vn(vec2 p) {
-	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y);
-}
-void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
-void fragment() {
-	float up = clamp((wp.y - water_y) / 0.55, 0.0, 1.0);
-	vec3 c = mix(wet.rgb, dry.rgb, up);
-	float n = vn(wp.xz * 0.9) * 0.6 + vn(wp.xz * 3.3) * 0.4;
-	c *= 0.8 + n * 0.4;
-	// leaf litter catches the light on the dry banks only
-	float l = smoothstep(0.55, 0.95, vn(wp.xz * 1.6 + 11.0)) * smoothstep(0.15, 0.7, up);
-	c = mix(c, litter.rgb * (0.8 + n * 0.5), l * 0.55);
-	// a rough, lumpy surface: without this the bank is a smooth ramp and reads as concrete
-	vec2 dn = vec2(vn(wp.xz * 2.3 + 3.0) - 0.5, vn(wp.xz * 2.1 + 9.0) - 0.5);
-	dn += vec2(vn(wp.xz * 7.0) - 0.5, vn(wp.xz * 6.3 + 2.0) - 0.5) * 0.45;
-	NORMAL = normalize(vec3(dn.x * 1.5, 1.0, dn.y * 1.5));
-	c *= 0.9 + (dn.x + dn.y) * 0.25;
-	ALBEDO = c;
-	ROUGHNESS = 0.96;
-}"
 
 # --------------------------------------------------------------------------------------------- build
 func _ready() -> void:
@@ -236,10 +99,10 @@ func _build_env() -> void:
 
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
-	env.fog_light_color = Color(0.72, 0.60, 0.465)
+	env.fog_light_color = Color(0.60, 0.50, 0.385)
 	env.fog_light_energy = 1.0
 	env.fog_density = 0.0125
-	env.fog_sky_affect = 0.16
+	env.fog_sky_affect = 0.10
 	env.fog_sun_scatter = 0.14
 	env.fog_height = 0.9
 	env.fog_height_density = 0.14
@@ -335,7 +198,7 @@ func _build_water() -> void:
 	mi.name = "Water"
 	mi.mesh = st.commit()
 	water_mat = ShaderMaterial.new()
-	var sh := Shader.new(); sh.code = WATER_SHADER
+	var sh := Shader.new(); sh.code = SH.WATER
 	water_mat.shader = sh
 	mi.material_override = water_mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -366,7 +229,7 @@ func _build_bed() -> void:
 	mi.name = "Bed"
 	mi.mesh = st.commit()
 	var m := ShaderMaterial.new()
-	var sh := Shader.new(); sh.code = BED_SHADER
+	var sh := Shader.new(); sh.code = SH.BED
 	m.shader = sh
 	m.set_shader_parameter("water_y", water_y)
 	mi.material_override = m
@@ -471,7 +334,7 @@ func _build_reeds() -> void:
 
 func _blade_material(_tint: Color, textured: bool) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
-	var sh := Shader.new(); sh.code = BLADE_SHADER
+	var sh := Shader.new(); sh.code = SH.BLADE
 	m.shader = sh
 	m.set_shader_parameter("textured", textured)
 	m.set_shader_parameter("player_pos", walker)
@@ -664,7 +527,7 @@ func _build_lilies() -> void:
 	mi.name = "Lilies"
 	mi.mesh = st.commit()
 	var m := ShaderMaterial.new()
-	var sh := Shader.new(); sh.code = BLADE_SHADER
+	var sh := Shader.new(); sh.code = SH.BLADE
 	m.shader = sh
 	m.set_shader_parameter("textured", false)
 	m.set_shader_parameter("player_pos", walker)
@@ -706,6 +569,19 @@ func _moss_card(st: SurfaceTool, at: Vector3, length: float, width: float) -> vo
 				st.set_color(Color(0.28, 0.30, 0.21))
 				st.add_vertex(q[idx])
 
+## Hanging moss as real geometry: a few thin strands drooping from the branch, each curling as it falls.
+## Flat cards of moss read as rags once they are more than a few metres away; strands keep their shape.
+func _moss_strand(st: SurfaceTool, at: Vector3, length: float, spread: float, rng: RandomNumberGenerator) -> void:
+	for k in rng.randi_range(3, 6):
+		var a := rng.randf_range(0.0, TAU)
+		var off := Vector3(cos(a), 0.0, sin(a)) * rng.randf_range(0.0, spread)
+		var p0 := at + off
+		var p1 := p0 + Vector3(rng.randf_range(-0.10, 0.10), -length * 0.55, rng.randf_range(-0.10, 0.10))
+		var p2 := p1 + Vector3(rng.randf_range(-0.16, 0.16), -length * 0.55, rng.randf_range(-0.16, 0.16))
+		var col := Color(0.115, 0.130, 0.082).lerp(Color(0.215, 0.225, 0.145), rng.randf())
+		_pole(st, p0, p1, 0.012, 3, col, col * 1.15, false)
+		_pole(st, p1, p2, 0.009, 3, col, col * 1.2, true)
+
 func _build_trees() -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -740,21 +616,36 @@ func _build_trees() -> void:
 			var br := r0 * rng.randf_range(0.16, 0.34)
 			_pole(st, from, to, br, 5, Color(0.050, 0.043, 0.037), Color(0.100, 0.086, 0.074))
 			# twigs: two or three off each branch, so nothing is a bare stick
-			var ntw := rng.randi_range(2, 4)
+			var ntw := rng.randi_range(3, 6)
 			for w in ntw:
 				var fw := from.lerp(to, rng.randf_range(0.45, 1.0))
 				var aw := a + rng.randf_range(-1.5, 1.5)
 				var dw := Vector3(cos(aw), rng.randf_range(-0.1, 0.55), sin(aw)).normalized()
 				var tw := fw + dw * rng.randf_range(0.5, 1.7)
 				_pole(st, fw, tw, br * rng.randf_range(0.3, 0.5), 4, Color(0.048, 0.041, 0.035), Color(0.090, 0.078, 0.066))
-				if rng.randf() < 0.55:
-					_leaf_card(leaf_st, tw, rng.randf_range(0.45, 1.05), Color(0.095, 0.108, 0.056).lerp(Color(0.19, 0.185, 0.098), rng.randf()))
+				if rng.randf() < 0.16:
+					_leaf_card(leaf_st, tw, rng.randf_range(0.18, 0.40), Color(0.095, 0.108, 0.056).lerp(Color(0.19, 0.185, 0.098), rng.randf()))
 				# moss drapes in long, soft curtains - one of the strongest notes in the reference
 				if rng.randf() < 0.7:
-					_moss_card(moss_st, tw, rng.randf_range(0.9, 2.6), rng.randf_range(0.35, 0.95))
+					_moss_card(moss_st, tw, rng.randf_range(0.8, 2.2), rng.randf_range(0.16, 0.42))
 			if rng.randf() < 0.5:
-				_leaf_card(leaf_st, to, rng.randf_range(0.7, 1.6), Color(0.10, 0.115, 0.058).lerp(Color(0.20, 0.19, 0.10), rng.randf()))
-			_moss_card(moss_st, from.lerp(to, rng.randf_range(0.3, 0.95)), rng.randf_range(1.0, 2.4), rng.randf_range(0.4, 0.9))
+				_leaf_card(leaf_st, to, rng.randf_range(0.22, 0.50), Color(0.10, 0.115, 0.058).lerp(Color(0.20, 0.19, 0.10), rng.randf()))
+			_moss_strand(moss_st, from.lerp(to, rng.randf_range(0.3, 0.95)), rng.randf_range(0.9, 2.2), 0.30, rng)
+	var framing := [[CHANNEL + 1.1, 4.5, 12.5], [-CHANNEL - 0.8, -2.0, 11.0], [CHANNEL + 2.4, -13.0, 13.0], [-CHANNEL - 2.2, -24.0, 12.0]]
+	for f in framing:
+		var x: float = f[0]
+		var z2: float = f[1]
+		var base := Vector3(x, water_y - 0.25, z2)
+		var h2: float = f[2]
+		var top := base + Vector3(rng.randf_range(-0.5, 0.5), h2, rng.randf_range(-0.5, 0.5))
+		_pole(st, base, top, rng.randf_range(0.14, 0.21), 7, Color(0.050, 0.042, 0.036), Color(0.105, 0.090, 0.078))
+		for b in rng.randi_range(3, 5):
+			var t2 := rng.randf_range(0.5, 0.95)
+			var from2 := base.lerp(top, t2)
+			var a2 := rng.randf_range(0.0, TAU)
+			var to2 := from2 + Vector3(cos(a2), rng.randf_range(0.1, 0.6), sin(a2)).normalized() * rng.randf_range(1.2, 3.2)
+			_pole(st, from2, to2, 0.05, 5, Color(0.050, 0.043, 0.037), Color(0.100, 0.086, 0.074))
+			_moss_strand(moss_st, from2.lerp(to2, rng.randf_range(0.4, 1.0)), rng.randf_range(1.0, 2.4), 0.26, rng)
 	st.generate_normals()
 	var bark := MeshInstance3D.new()
 	bark.name = "Trunks"
@@ -987,7 +878,7 @@ void fragment() {
 func _build_reflection() -> void:
 	refl_vp = SubViewport.new()
 	refl_vp.name = "Reflection"
-	refl_vp.size = Vector2i(320, 180)
+	refl_vp.size = Vector2i(480, 270)
 	refl_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	refl_vp.transparent_bg = false
 	refl_vp.msaa_3d = Viewport.MSAA_DISABLED
@@ -1024,9 +915,9 @@ func _mirror_camera() -> void:
 	refl_cam.fov = cam.fov
 	var vs := get_viewport().get_visible_rect().size
 	if vs.y > 0.0:
-		var h := int(round(320.0 * vs.y / vs.x))
-		if refl_vp.size != Vector2i(320, h):
-			refl_vp.size = Vector2i(320, maxi(h, 60))
+		var h := int(round(480.0 * vs.y / vs.x))
+		if refl_vp.size != Vector2i(480, h):
+			refl_vp.size = Vector2i(480, maxi(h, 60))
 
 # --------------------------------------------------------------------------------------------- shot hooks
 func _m(k: String, d: String) -> String:
@@ -1045,7 +936,7 @@ func _shot_setup() -> void:
 		walker = cam.position + Vector3(0, -1.0, 0)
 	# warm grade strength, for comparing against the reference
 	var mood := float(_m("mood", "1.0"))
-	env.fog_density = lerpf(0.010, 0.0135, mood)
+	env.fog_density = lerpf(0.0032, 0.0042, mood)
 	env.adjustment_saturation = lerpf(0.9, 1.08, mood)
 	var gl := float(_m("glow", "1.0"))
 	env.glow_enabled = gl > 0.001

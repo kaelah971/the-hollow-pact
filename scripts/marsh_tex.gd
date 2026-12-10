@@ -124,22 +124,22 @@ static func leaf_cluster() -> ImageTexture:
 ## Hanging moss: a curtain of fine strands, longest in the middle, ragged at the bottom.
 static func moss() -> ImageTexture:
 	if _cache.has("moss"): return _cache["moss"]
-	var w := 128
-	var h := 256
+	var w := 256
+	var h := 512
 	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
 	for x in w:
 		# each strand hangs a different length
-		var strand := _vnoise(float(x) * 0.11, 0.0, 31)
+		var strand := _vnoise(float(x) * 0.055, 0.0, 31)
 		var len_t := 0.35 + strand * 0.65
 		for y in h:
 			var t := float(y) / float(h)                    # 0 at the top, 1 at the bottom
 			var cov := 0.0
 			if t < len_t:
 				# strands are vertical fibres; thin them with noise so gaps show through
-				var fibre := _vnoise(float(x) * 0.9, float(y) * 0.06, 37)
+				var fibre := _vnoise(float(x) * 0.5, float(y) * 0.03, 37)
 				cov = smoothstep(0.35, 0.62, fibre) * (1.0 - smoothstep(len_t * 0.55, len_t, t))
 				cov *= smoothstep(0.0, 0.08, t)          # gather at the branch
-			var bright := 0.82 + (_vnoise(float(x) * 0.7, float(y) * 0.2, 41) - 0.5) * 0.3
+			var bright := 0.82 + (_vnoise(float(x) * 0.4, float(y) * 0.11, 41) - 0.5) * 0.3
 			img.set_pixel(x, y, Color(bright, bright, bright, clampf(cov, 0.0, 1.0)))
 	img.generate_mipmaps()
 	var tex := ImageTexture.create_from_image(img)
