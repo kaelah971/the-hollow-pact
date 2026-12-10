@@ -53,6 +53,7 @@ var _refl_vp: SubViewport
 var _refl_cam: Camera3D
 var _refl_tick := 0
 var refl_off := false
+var _wake: MeshInstance3D
 var _vignette: CanvasLayer
 var _vignette_mat: ShaderMaterial
 var _mats: Array = []              # every material that needs the sun direction
@@ -138,6 +139,7 @@ func _build_water() -> void:
 	_mat = ShaderMaterial.new()
 	var sh := Shader.new(); sh.code = SH.WATER
 	_mat.shader = sh
+	_mat.render_priority = 0
 	_mat.set_shader_parameter("water_y", y)
 	# a flat normal until the baked one arrives two frames later
 	var flat := Image.create(4, 4, false, Image.FORMAT_RGBA8)
@@ -723,6 +725,48 @@ void fragment() {
 	_vignette = cl
 	_vignette_mat = m
 
+## A wake around her feet: rings spreading out from where she breaks the surface, so she is visibly *in* the
+## river rather than sliding over it. One quad, one draw call, drawn on the water plane.
+const WAKE_SHADER := "shader_type spatial;
+render_mode unshaded, cull_disabled, blend_add, depth_draw_never, shadows_disabled;
+uniform vec4 tint : source_color = vec4(1.0, 0.94, 0.80, 1.0);
+uniform float strength = 0.0;
+uniform float rush = 0.0;
+varying vec2 quad_uv;
+void vertex() { quad_uv = UV; }
+void fragment() {
+	vec2 p = quad_uv * 2.0 - 1.0;
+	float r = length(p);
+	float ring = 0.0;
+	// two rings, half a cycle apart, wrapping outward and fading as they go
+	for (int i = 0; i < 2; i++) {
+		float ph = fract(TIME * (0.55 + rush) + float(i) * 0.5);
+		ring += smoothstep(0.055, 0.0, abs(r - ph)) * (1.0 - ph);
+	}
+	// a soft plinth of disturbed water right against her legs
+	ring += (1.0 - smoothstep(0.0, 0.30, r)) * 0.55;
+	ring *= 1.0 - smoothstep(0.72, 1.0, r);
+	ALBEDO = tint.rgb;
+	ALPHA = clamp(ring * strength, 0.0, 1.0);
+}"
+
+func _build_wake() -> void:
+	_wake = MeshInstance3D.new()
+	_wake.name = "Wake"
+	var qm := PlaneMesh.new()
+	qm.size = Vector2(2.6, 2.6)
+	qm.orientation = PlaneMesh.FACE_Y
+	_wake.mesh = qm
+	var m := ShaderMaterial.new()
+	var sh := Shader.new(); sh.code = WAKE_SHADER
+	m.shader = sh
+	m.render_priority = 2
+	_wake.material_override = m
+	_wake.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_wake.layers = WATER_LAYER
+	add_child(_wake)
+	_wake.visible = false
+
 ## Spray at her feet while she wades.
 func _build_splash() -> void:
 	var p := CPUParticles3D.new()
@@ -845,11 +889,26 @@ func _process(delta: float) -> void:
 		if not refl_off and _refl_tick % stride == 0:
 			_refl_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	var depth: float = world.water_depth(player.global_position)
-	player.wade_mult = 0.62 if depth > 0.12 else 1.0
+	# she fights the water: the deeper it gets the harder she goes, down to a slow wade in the channel
+	var wade := clampf(1.0 - depth * 0.85, 0.34, 1.0)
+	player.wade_mult = wade
+	player.wade_dip = clampf(depth * 0.32, 0.0, 0.30)
+	var speed := Vector2(player.velocity.x, player.velocity.z).length()
+	if _wake:
+		_wake.visible = depth > 0.05
+		if _wake.visible:
+			_wake.global_position = Vector3(player.global_position.x, world.water_y + 0.012, player.global_position.z)
+			var rush := clampf(speed / 3.0, 0.0, 1.0)
+			var mat := _wake.material_override as ShaderMaterial
+			mat.set_shader_parameter("strength", clampf(0.16 + depth * 0.26 + rush * 0.22, 0.0, 0.62))
+			mat.set_shader_parameter("rush", rush * 0.9)
+			_wake.scale = Vector3.ONE * lerpf(0.75, 1.15, rush)
 	_splash_t -= delta
-	if depth > 0.12 and Vector2(player.velocity.x, player.velocity.z).length() > 0.9 and _splash_t <= 0.0 and player.is_on_floor():
-		_splash_t = SPLASH_CD
+	if depth > 0.10 and speed > 0.6 and _splash_t <= 0.0 and player.is_on_floor():
+		_splash_t = SPLASH_CD * (1.25 - clampf(depth, 0.0, 0.8) * 0.6)
 		_splash.global_position = Vector3(player.global_position.x, world.water_y + 0.03, player.global_position.z)
+		_splash.amount = int(lerpf(14.0, 30.0, clampf(depth * 1.6, 0.0, 1.0)))
+		_splash.initial_velocity_max = lerpf(1.4, 2.6, clampf(depth * 1.6, 0.0, 1.0))
 		_splash.restart()
 		_splash.emitting = true
 	_frog_t -= delta

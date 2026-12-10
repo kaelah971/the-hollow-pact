@@ -112,8 +112,12 @@ func height(x: float, z: float) -> float:
 		var hw := _river_half(Vector2(x, z))
 		if rd < hw + RIVER_BANK:
 			var t := clampf((rd - hw) / RIVER_BANK, 0.0, 1.0)
-			var depth := lerpf(0.45, 0.03, t * t)
-			h = minf(h, lerpf(water_y - depth, h, t))
+			# the channel is deep enough to come up to her thighs in the middle and shallows out to the bank,
+			# so wading is a real traversal rather than a puddle: she sinks, she slows, she has to commit
+			var depth := lerpf(0.92, 0.03, pow(t, 1.5))
+			# the bank still climbs out where it used to: the carve blends back to the terrain faster than
+			# the depth falls away, so deepening the channel did not move the waterline up the shore
+			h = minf(h, lerpf(water_y - depth, h, pow(t, 0.55)))
 	# the trader's camp sits on a small flat terrace so his cart and crates stand level
 	var cd := Vector2(x, z).distance_to(trader_pos)
 	if cd < 12.0:

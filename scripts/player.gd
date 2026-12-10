@@ -55,6 +55,7 @@ var cam_height_override := -1.0  # cutscenes move the camera pivot (>= 0 overrid
 var speed_mult := 1.0            # carrying a kill slows her; actions (slash, pick up) hold her still
 var aim_mult := 1.0              # aiming a bow slows her to a walk
 var wade_mult := 1.0             # wading in the swamp slows her
+var wade_dip := 0.0             # ... and sinking into it pulls the camera down with her
 
 func _ready() -> void:
 	collision_layer = Layers.PLAYER
@@ -160,7 +161,7 @@ func _physics_process(delta: float) -> void:
 	# camera
 	cam_pivot.rotation = Vector3(pitch, yaw, 0)
 	if cam_height_override >= 0.0: cam_pivot.position.y = cam_height_override
-	else: cam_pivot.position.y = lerpf(cam_pivot.position.y, CAM_CROUCH if crouched else CAM_STAND, clampf(8.0 * delta, 0.0, 1.0))
+	else: cam_pivot.position.y = lerpf(cam_pivot.position.y, (CAM_CROUCH if crouched else CAM_STAND) - wade_dip, clampf(8.0 * delta, 0.0, 1.0))
 	# horizontal movement
 	var dir := Basis(Vector3.UP, yaw) * Vector3(input.x, 0, input.y)
 	var max_speed := CROUCH_SPEED if crouched else (RUN_SPEED if sprinting else WALK_SPEED)

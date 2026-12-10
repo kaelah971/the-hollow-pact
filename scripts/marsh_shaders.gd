@@ -8,9 +8,9 @@ render_mode unshaded, cull_disabled, blend_mix, depth_draw_never, shadows_disabl
 uniform sampler2D refl_tex : filter_linear, repeat_disable;
 uniform sampler2D water_nor : filter_linear_mipmap, repeat_enable;
 uniform sampler2D depth_tex : hint_depth_texture, filter_linear;
-uniform vec4 silt : source_color = vec4(0.125, 0.100, 0.072, 1.0);
-uniform vec4 silt_deep : source_color = vec4(0.042, 0.036, 0.028, 1.0);
-uniform vec4 shallow_tint : source_color = vec4(0.30, 0.26, 0.16, 1.0);
+uniform vec4 silt : source_color = vec4(0.195, 0.160, 0.118, 1.0);
+uniform vec4 silt_deep : source_color = vec4(0.080, 0.068, 0.052, 1.0);
+uniform vec4 shallow_tint : source_color = vec4(0.34, 0.30, 0.20, 1.0);
 uniform vec3 to_sun = vec3(0.4, 0.16, -0.9);
 uniform vec4 sun_col : source_color = vec4(1.0, 0.85, 0.60, 1.0);
 uniform float refl_distort = 0.017;
@@ -79,7 +79,7 @@ void fragment() {
 	// --- the sun on it
 	vec3 H = normalize(V + normalize(to_sun));
 	float ndh = max(dot(N, H), 0.0);
-	col += sun_col.rgb * (pow(ndh, 1500.0) * 4.2 + pow(ndh, 70.0) * 0.075);
+	col += sun_col.rgb * (pow(ndh, 1500.0) * 1.3 + pow(ndh, 70.0) * 0.11);
 
 	// shallow water is clear at the edges, the channel is opaque
 	ALPHA = clamp(mix(0.30, 0.97, deep) + fres * 0.55, 0.0, 0.99);
