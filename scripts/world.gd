@@ -404,7 +404,7 @@ func _build_trees() -> void:
 		var base := Transform3D(Basis(Vector3.UP, c[3]).scaled(Vector3.ONE * s), Vector3(x, height(x, z) - 0.15, z))
 		buckets[key][kind].append(base * (kinds[kind][1] as Transform3D))
 		if absf(x) < HALF + 6 and absf(z) < HALF + 6:
-			obstacles.add_cylinder(x, z, height(x, z) - 0.5, radius[kind] * s, 9.0, Layers.WORLD)
+			obstacles.add_cylinder(x, z, height(x, z) - 0.5, radius[kind] * s * 1.35, 9.0, Layers.WORLD)
 	# HLOD: per chunk, full detail up close, then two decimated levels.
 	var lods := []
 	for k in 3: lods.append([kinds[k][0], _decimate(kinds[k][0], 1900), _decimate(kinds[k][0], 600)])

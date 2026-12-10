@@ -106,11 +106,14 @@ func segment_clear(a: Vector2, b: Vector2, r: float) -> bool:
 	return true
 
 ## Adds a vertical cylinder obstacle (trunk, post, rock core).
-func add_cylinder(x: float, z: float, ground_y: float, r: float, h: float, layer := 1) -> void:
+## A cylinder obstacle. steer_r lets the physics be wider than the steering circle: a tree's trunk core is
+## several metres across, but telling the pathfinder it is that wide seals the trail. Collide against the
+## wood, steer around a post.
+func add_cylinder(x: float, z: float, ground_y: float, r: float, h: float, layer := 1, steer_r := -1.0) -> void:
 	var shape := CylinderShape3D.new()
 	shape.radius = r; shape.height = h
 	_add_shape(shape, Transform3D(Basis(), Vector3(x, ground_y + h * 0.5, z)), layer)
-	_add_circle(x, z, r)
+	_add_circle(x, z, r if steer_r < 0.0 else steer_r)
 
 ## Adds an oriented box obstacle (wall segment, slab); steering gets a chain of circles along it.
 func add_box(center: Vector3, size: Vector3, yaw: float, layer := 1, steer := true) -> void:
