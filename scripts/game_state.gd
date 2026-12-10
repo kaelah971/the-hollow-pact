@@ -42,6 +42,8 @@ static func fresh_inventory() -> Array:
 	var inv: Array = []
 	inv.resize(Items.SLOTS)
 	inv[0] = {"id": "knife", "n": 1}
+	# everyone carries the map; it is part of her kit, not something to find
+	inv[1] = {"id": "map", "n": 1}
 	return inv
 
 static func reset() -> void:

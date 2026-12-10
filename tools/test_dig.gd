@@ -58,6 +58,7 @@ func _run() -> void:
 	g.take_relic()
 	await _wait(1.2)
 	_check("she can take it once it is dug up", GameState.relic_held)
+	_check("carrying a relic weighs on her", g.player.relic_mult < 1.0, "x%.2f" % g.player.relic_mult)
 
 	print("RESULT: %d failure(s)" % failures)
 	quit(1 if failures > 0 else 0)

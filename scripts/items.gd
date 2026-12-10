@@ -5,6 +5,7 @@ class_name Items
 const SLOTS := 16
 const DEFS := {
 	"knife": {"name": "Sword", "desc": "A greatsword, notched and heavy. Left click to swing; it reaches past a snap. Butchers game at camp.", "stack": 1, "hold": true},
+	"map": {"name": "Folded map", "desc": "A square of parchment, folded small and creased soft. It shows the way. Press M.", "stack": 1},
 	"stick": {"name": "Stick", "desc": "A dry stick from the forest floor. Burns quickly.", "stack": 20, "wood": true},
 	"branch": {"name": "Branch", "desc": "A fallen dead branch. Good firewood.", "stack": 20, "wood": true},
 	"leaves": {"name": "Withered leaves", "desc": "Dry dead leaves. Tinder: a fire lights faster with them.", "stack": 30},

@@ -60,6 +60,7 @@ var speed_mult := 1.0            # carrying a kill slows her; actions (slash, pi
 var aim_mult := 1.0              # aiming a bow slows her to a walk
 var wade_mult := 1.0             # wading in the swamp slows her
 var wade_dip := 0.0             # ... and sinking into it pulls the camera down with her
+var relic_mult := 1.0           # a relic on her back is a weight she carries
 
 func _ready() -> void:
 	collision_layer = Layers.PLAYER
@@ -173,7 +174,7 @@ func _physics_process(delta: float) -> void:
 		_stagger -= delta
 		input = Vector2.ZERO
 	if _land_lock > 0.0: max_speed *= 0.5
-	max_speed *= speed_mult * aim_mult * wade_mult
+	max_speed *= speed_mult * aim_mult * wade_mult * relic_mult
 	var accel := ACCEL if on_floor else AIR_ACCEL
 	var hv := Vector3(velocity.x, 0, velocity.z).lerp(dir * max_speed * input.length(), clampf(accel * delta, 0.0, 1.0))
 	velocity.x = hv.x; velocity.z = hv.z

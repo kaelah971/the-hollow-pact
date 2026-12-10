@@ -16,7 +16,10 @@ func _init() -> void:
 	var sv: Node = g.survival
 	g.day_night.set_phase(1)
 	_check("starts with a knife in hand", Inventory.count("knife") == 1 and GameState.hand == "knife")
-	_check("stacking", Inventory.add("stick", 25) == 25 and GameState.inventory[1]["n"] == 20 and GameState.inventory[2]["n"] == 5)
+	# stacks fill to 20 and overflow into the next free slot, wherever that is
+	var added := Inventory.add("stick", 25)
+	var sticks: Array = GameState.inventory.filter(func(s): return s != null and s["id"] == "stick").map(func(s): return s["n"])
+	_check("stacking", added == 25 and sticks == [20, 5], str(sticks))
 	Inventory.remove("stick", 25)
 	_check("forage scattered", sv._forage.size() > 60, str(sv._forage.size()))
 	_check("animals spawned", sv.animals.filter(func(a): return a.kind == "pig").size() == 9 and sv.animals.filter(func(a): return a.kind == "hyena").size() == 5)

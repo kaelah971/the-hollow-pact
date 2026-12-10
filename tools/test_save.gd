@@ -12,6 +12,9 @@ func _init() -> void:
 	GameState.deaths = 2; GameState.respawn = {"forest": 3, "ruins": 1}
 	GameState.save()
 	_check("save file written", GameState.has_save(), FileAccess.get_file_as_string("user://save.json"))
+	# the map is part of her kit from the first minute, not something to find
+	_check("she starts with the folded map", Inventory.count("map") == 1, "x%d" % Inventory.count("map"))
+	_check("and it has a name in the pack", String(Items.DEFS["map"]["name"]) == "Folded map")
 	GameState.reset()
 	_check("load restores", GameState.load_save())
 	_check("area", GameState.area == "ruins")
