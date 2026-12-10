@@ -63,6 +63,7 @@ var _draw_stage := 0
 var _arm_base := {}
 var _reach_done := false
 var _debug_w := -1.0
+var _sheathing := false
 const DRAW_TIME := 0.72
 var _sword_back: BoneAttachment3D
 var _time_speed_set := false
@@ -594,40 +595,59 @@ func _update_draw(delta: float) -> void:
 	else: w = 1.0 - smoothstep(0.62, 1.0, k)
 	_pose_reach(w)
 	# at the top of the reach the blade leaves the scabbard and comes with her hand
-	if _draw_stage == 0 and k >= 0.45:
-		_draw_stage = 1
-		_knife.get_parent().remove_child(_knife)
-		_sword_hand.add_child(_knife)
-		# gripped: the hilt is in the hand from this moment, and the hand carries it out of the scabbard
-		_knife.position = Vector3(0.0, 0.07, 0.03)
-		_knife.rotation = Vector3(deg_to_rad(108.0), 0, deg_to_rad(6.0))
+	if _sheathing:
+		if _draw_stage == 0 and k >= 0.50:
+			_draw_stage = 1
+			_place_sheathed()
+	else:
+		if _draw_stage == 0 and k >= 0.45:
+			_draw_stage = 1
+			_knife.get_parent().remove_child(_knife)
+			_sword_hand.add_child(_knife)
+			# gripped: the hilt is in the hand from this moment, and the hand carries it out of the scabbard
+			_knife.position = Vector3(0.0, 0.07, 0.03)
+			_knife.rotation = Vector3(deg_to_rad(108.0), 0, deg_to_rad(6.0))
 	if _draw_stage == 1 and k > 0.70:
 		_draw_stage = 2
 	# settle it into the grip over the last stretch
 	if k >= 1.0:
-		_knife.position = Vector3(0.0, 0.07, 0.03)
-		_knife.rotation = Vector3(deg_to_rad(108.0), 0, deg_to_rad(6.0))
+		if not _sheathing:
+			_knife.position = Vector3(0.0, 0.07, 0.03)
+			_knife.rotation = Vector3(deg_to_rad(108.0), 0, deg_to_rad(6.0))
 		_draw_t = -1.0
-		_reach_done = true
+		_reach_done = not _sheathing
 		_draw_stage = 3
+		_sheathing = false
 		if player.anim:
 			player.anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
 
+## Puts the blade away the same way it came out: she reaches up over her shoulder and slides it home.
+## The instant version is kept for setting up the scene, which must not play an animation.
 func _sheathe_sword() -> void:
 	if _knife == null or _sword_back == null: return
+	if _knife.get_parent() == _sword_back: return
+	if _draw_t >= 0.0: return
+	_sheathing = true
+	_draw_t = 0.0
+	_draw_stage = 0
+	_reach_done = false
+	_arm_base.clear()
+	var skel := _skel()
+	if skel == null: return
+	for bn in ["RightShoulder", "RightUpperArm", "RightLowerArm", "RightHand"]:
+		var i := skel.find_bone(bn)
+		if i >= 0:
+			_arm_base[i] = skel.get_bone_pose_rotation(i)
+	if player.anim:
+		player.anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+
+## Where the blade rests when it is not in her hand.
+func _place_sheathed() -> void:
 	if _knife.get_parent() != _sword_back:
 		_knife.get_parent().remove_child(_knife)
 		_sword_back.add_child(_knife)
 	_knife.position = Vector3(0.04, 0.16, -0.13)
 	_knife.rotation = Vector3(deg_to_rad(-16.0), 0, deg_to_rad(52.0))
-	_draw_t = -1.0
-	_reach_done = false
-	_draw_stage = 0
-	var skel := _skel()
-	if skel:
-		for i in _arm_base:
-			skel.set_bone_pose_rotation(i, _arm_base[i])
-	_arm_base.clear()
 
 ## The straps that hold the scabbard across her back, and the scabbard itself, so the blade is not simply
 ## stuck to her spine.
