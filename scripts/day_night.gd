@@ -117,6 +117,28 @@ func _apply() -> void:
 		env.ambient_light_energy *= 1.0 + 0.25 * heal
 		light.light_energy *= 1.0 + 0.12 * heal
 		sky_mat.sky_top_color = sky_mat.sky_top_color.lerp(Color(0.36, 0.52, 0.64) * sky_mult, heal * 0.3)
+	if mood_warm > 0.001:
+		# the marsh's own weather: a thick warm haze, a low gold sun, and the golden-hour grade that the
+		# reference has. It fades in as she walks down to the water, so the sun never visibly jumps.
+		var w := mood_warm
+		env.fog_light_color = env.fog_light_color.lerp(Color(0.66, 0.545, 0.415), w * 0.9)
+		env.fog_density = lerpf(env.fog_density, 0.0082, w * 0.8)
+		env.fog_sun_scatter = lerpf(env.fog_sun_scatter, 0.16, w)
+		env.fog_height = lerpf(env.fog_height, 0.9, w)
+		env.fog_height_density = lerpf(env.fog_height_density, 0.0, w)
+		env.tonemap_exposure = lerpf(env.tonemap_exposure, 1.12, w * 0.7)
+		env.adjustment_enabled = true
+		env.adjustment_brightness = lerpf(env.adjustment_brightness, 1.0, w)
+		env.adjustment_contrast = lerpf(env.adjustment_contrast, 1.05, w)
+		env.adjustment_saturation = lerpf(env.adjustment_saturation, 1.06, w)
+		light.light_color = light.light_color.lerp(Color(1.0, 0.80, 0.56), w * 0.85)
+		light.light_energy = lerpf(light.light_energy, 1.25, w * 0.6)
+		env.ambient_light_color = env.ambient_light_color.lerp(Color(0.50, 0.42, 0.33), w * 0.7)
+		env.ambient_light_energy = lerpf(env.ambient_light_energy, 0.55, w * 0.7)
+		# the sun sits low over the water even at midday, so the marsh always reads as golden hour
+		var want_elev := minf(elev, 12.0)
+		var e2 := lerpf(elev, want_elev, w * 0.85)
+		light.rotation_degrees = Vector3(-e2, az, 0)
 	if i != phase:
 		phase = i
 		phase_changed.emit(i, NAMES[i])

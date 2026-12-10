@@ -1289,6 +1289,7 @@ func _shot_setup() -> void:
 	if pos != "":
 		var v := pos.split(",")
 		player.teleport(world.ground_point(Vector2(float(v[0]), float(v[1]))) + Vector3(0, 0.2, 0))
+	print("[shot] player at %s water_depth=%.2f" % [player.global_position.snapped(Vector3.ONE * 0.1), world.water_depth(player.global_position)])
 	if has_meta("trail") and "trail" in world:  # stand on the trail at fraction t, facing along it
 		var tr: PackedVector2Array = world.trail
 		var i := clampi(int(float(get_meta("trail")) * (tr.size() - 1)), 1, tr.size() - 2)
