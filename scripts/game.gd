@@ -105,7 +105,7 @@ func _ready() -> void:
 	_face_respawn()
 	world.obstacles.refresh()
 	day_night.phase_changed.connect(_on_phase_changed)
-	call_deferred("_spawn_dragon")   # after she is placed, so it can be put in front of her
+	_spawn_dragon()   # after she is placed, so it can be put in front of her
 	_on_phase_changed(day_night.phase, day_night.phase_name())
 	if DisplayServer.get_name() != "headless":
 		await _warmup()
@@ -373,12 +373,28 @@ func _spawn_dragon() -> void:
 	dragon.game = self; dragon.world = world; dragon.player = player
 	# a little way down her own path, so it is always in front of her wherever the area spawns her
 	var fwd := Vector3(-sin(player.yaw), 0.0, -cos(player.yaw))
-	var p2 := player.global_position + fwd * 26.0   # far enough that it is asleep until she comes on
+	var p2 := player.global_position + fwd * 26.0   # asleep until she comes on
 	var at: Vector3 = world.ground_point(Vector2(p2.x, p2.z))
 	add_child(dragon)
 	dragon.global_position = at + Vector3(0, 0.05, 0)
+	# The mesh gets its own node, created deferred and parented here rather than under the creature:
+	# anything built during _ready is never handed to the renderer. See the note in dragon.gd.
+	_make_dragon_visual.call_deferred(dragon.build_mesh())
 	print("[game] the dragon waits at %s" % str(at.snapped(Vector3.ONE * 0.1)))
 
+
+func _make_dragon_visual(mesh: Mesh) -> void:
+	if mesh == null:
+		print("[game] dragon mesh missing")
+		return
+	var vis := MeshInstance3D.new()
+	vis.name = "DragonBody"
+	vis.mesh = mesh
+	vis.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(vis)
+	if dragon:
+		dragon.attach_visual(vis)
+	print("[game] dragon body up, %d surfaces" % mesh.get_surface_count())
 
 func on_dragon_slain() -> void:
 	hud.popup("Draalyyr is dead. The tower is yours.", Color(0.9, 0.8, 0.6))

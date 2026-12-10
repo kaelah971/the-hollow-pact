@@ -1,8 +1,8 @@
 extends CharacterBody3D
 ## Draalyyr, the Twin-Maw: a thing that should not be in the ruins, and is.
 ##
-## It has no skeleton - the Meshy model is a single static mesh - so its movement is sold with the body
-## instead of a rig: it surges forward on the strike, rears back on the wind-up, and settles when it dies.
+## It has no skeleton, so its movement is sold with the body instead of a rig: it surges forward on the
+## strike, rears back on the wind-up, and settles when it dies.
 ##
 ## The fight is deliberately unfair to begin with: it sees her from a long way off, closes fast, and its
 ## bite takes a quarter of her health. It only becomes winnable because the strike leaves it open - for
@@ -33,13 +33,16 @@ var dead := false
 var awakened := false
 
 var model: Node3D
+var _visual: MeshInstance3D
+var _mesh: Mesh
 var _flash := 0.0
 var _bob := 0.0
 var _home := Vector3.ZERO
 
-const DRAGON := preload("res://assets/dragon/dragon.glb")
-
 var _mats: Array = []
+var _tools: Array = []
+var _mat_index := {}
+var _counts := [0, 0, 0]
 
 
 func _ready() -> void:
@@ -57,15 +60,19 @@ func _ready() -> void:
 	state = DORMANT
 
 
-## Draalyyr's body, in primitives. The Meshy mesh will not submit in the Compatibility renderer - it
-## uploads, reports a sane AABB, and never draws, even rebuilt from its own vertex arrays - so rather than
-## ship an invisible boss it is built here out of the same shapes the rest of the game uses. It faces -Z.
+## Draalyyr's body, built from primitives and merged into one mesh.
+##
+## The visual is parented to the scene root, not to this body, and is created a frame after the creature
+## spawns. A mesh added anywhere under this CharacterBody3D - or added during its _ready - is never handed
+## to the renderer: it reports itself visible, on layer 1, inside the camera frustum, and contributes no
+## primitives at all. The identical mesh parented to the root a frame later draws perfectly, so it lives
+## there and follows the body every frame. It faces -Z.
 func _build_body() -> void:
 	model = Node3D.new()
 	model.name = "Body"
 	add_child(model)
 	var hide := StandardMaterial3D.new()
-	hide.albedo_color = Color(0.21, 0.185, 0.165)
+	hide.albedo_color = Color(0.95, 0.15, 0.08)
 	hide.roughness = 0.72
 	var belly := StandardMaterial3D.new()
 	belly.albedo_color = Color(0.36, 0.125, 0.095)
@@ -74,6 +81,11 @@ func _build_body() -> void:
 	horn.albedo_color = Color(0.55, 0.50, 0.42)
 	horn.roughness = 0.55
 	_mats = [hide, belly, horn]
+	for i in 3:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		_tools.append(st)
+	_mat_index = {hide: 0, belly: 1, horn: 2}
 
 	# torso: hips and chest, the chest heavier
 	_ball(Vector3(1.55, 1.20, 1.85), hide, Vector3(0, 1.55, 0.85))
@@ -113,50 +125,68 @@ func _build_body() -> void:
 		for k in 3:
 			_cone(0.05, 0.28, horn, Vector3(side * 1.04, 0.10, -1.48 + k * 0.30), Vector3(1.4, 0, 0))
 
+	# merge the whole creature into one mesh, one surface per material
+	var merged := ArrayMesh.new()
+	for i in 3:
+		var tb: SurfaceTool = _tools[i]
+		if _counts[i] == 0:
+			continue
+		tb.set_material(_mats[i])
+		merged = tb.commit(merged)
+	_mesh = merged
 
-func _ball(scale_v: Vector3, mat: Material, pos: Vector3) -> MeshInstance3D:
+
+## The finished creature mesh, for the scene to put in a node of its own.
+func build_mesh() -> Mesh:
+	return _mesh
+
+
+## The scene hands the finished mesh its own visible node, because one parented under this node is never
+## submitted to the renderer.
+func attach_visual(v: MeshInstance3D) -> void:
+	_visual = v
+	if _visual:
+		_visual.global_transform = model.global_transform
+
+
+func _add(mat: Material, mesh: Mesh, xf: Transform3D) -> void:
+	var i: int = _mat_index.get(mat, 0)
+	var st: SurfaceTool = _tools[i]
+	st.append_from(mesh, 0, xf)
+	_counts[i] += 1
+
+
+func _ball(scale_v: Vector3, mat: Material, pos: Vector3) -> void:
 	var s := SphereMesh.new()
 	s.radius = 1.0
 	s.height = 2.0
 	s.radial_segments = 12
 	s.rings = 6
-	return _attach(s, mat, pos, Vector3.ZERO, scale_v)
+	_add(mat, s, Transform3D(Basis().scaled(scale_v), pos))
 
 
-func _box(size_v: Vector3, mat: Material, pos: Vector3) -> MeshInstance3D:
+func _box(size_v: Vector3, mat: Material, pos: Vector3) -> void:
 	var b := BoxMesh.new()
 	b.size = size_v
-	return _attach(b, mat, pos)
+	_add(mat, b, Transform3D(Basis(), pos))
 
 
-func _limb(r0: float, r1: float, h: float, mat: Material, pos: Vector3, rot: Vector3) -> MeshInstance3D:
+func _limb(r0: float, r1: float, h: float, mat: Material, pos: Vector3, rot: Vector3) -> void:
 	var c := CylinderMesh.new()
 	c.top_radius = r0
 	c.bottom_radius = r1
 	c.height = h
 	c.radial_segments = 8
-	return _attach(c, mat, pos, rot)
+	_add(mat, c, Transform3D(Basis.from_euler(rot), pos))
 
 
-func _cone(r: float, h: float, mat: Material, pos: Vector3, rot: Vector3) -> MeshInstance3D:
+func _cone(r: float, h: float, mat: Material, pos: Vector3, rot: Vector3) -> void:
 	var c := CylinderMesh.new()
 	c.top_radius = 0.0
 	c.bottom_radius = r
 	c.height = h
 	c.radial_segments = 6
-	return _attach(c, mat, pos, rot)
-
-
-func _attach(mesh: Mesh, mat: Material, pos: Vector3, rot := Vector3.ZERO, scl := Vector3.ONE) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
-	mi.material_override = mat
-	mi.position = pos
-	mi.rotation = rot
-	mi.scale = scl
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	model.add_child(mi)
-	return mi
+	_add(mat, c, Transform3D(Basis.from_euler(rot), pos))
 
 
 # ------------------------------------------------------------------------------------------------- state
@@ -168,6 +198,11 @@ func _physics_process(delta: float) -> void:
 	if _flash > 0.0:
 		_flash -= delta
 		_apply_flash()
+	# the visible body follows the body that fights
+	if _visual and is_instance_valid(_visual):
+		_visual.position = global_position + Vector3(0, model.position.y, 0)
+		_visual.rotation.y = model.rotation.y
+		_visual.rotation.z = model.rotation.z
 	match state:
 		DORMANT:
 			_idle(delta)
@@ -179,7 +214,6 @@ func _physics_process(delta: float) -> void:
 			_chase(delta)
 		WINDUP:
 			_face(delta, 1.6)
-			# it rears back before it comes down
 			if state_t < 0.05:
 				game.event("dragon winds up")
 			if state_t > WINDUP_TIME:
@@ -208,7 +242,8 @@ func _idle(delta: float) -> void:
 	else:
 		velocity.y = 0.0
 	move_and_slide()
-	model.position.y = sin(_bob * 0.9) * 0.04
+	if model:
+		model.position.y = sin(_bob * 0.9) * 0.04
 	if player and global_position.distance_to(player.global_position) < AGGRO:
 		wake()
 
@@ -227,7 +262,7 @@ func wake() -> void:
 func _face(delta: float, rate: float) -> void:
 	var to := player.global_position - global_position
 	to.y = 0.0
-	if to.length() < 0.1:
+	if to.length() < 0.1 or model == null:
 		return
 	model.rotation.y = lerp_angle(model.rotation.y, atan2(to.x, to.z) + PI, clampf(rate * delta, 0.0, 1.0))
 
@@ -248,9 +283,9 @@ func _chase(delta: float) -> void:
 	else:
 		velocity.y = 0.0
 	move_and_slide()
-	# a heavy, rolling gait
-	model.position.y = absf(sin(_bob * 3.2)) * 0.12
-	model.rotation.z = sin(_bob * 3.2) * 0.03
+	if model:
+		model.position.y = absf(sin(_bob * 3.2)) * 0.12
+		model.rotation.z = sin(_bob * 3.2) * 0.03
 	if d > AGGRO * 2.2:
 		# she has run far enough: it settles and the bar goes away
 		_enter(DORMANT)
@@ -260,7 +295,6 @@ func _chase(delta: float) -> void:
 
 
 func _bite() -> void:
-	# lunge
 	var fwd := -model.global_transform.basis.z
 	fwd.y = 0.0
 	velocity = fwd.normalized() * 6.5
@@ -300,7 +334,6 @@ func take_damage(dmg: int, from: Vector3) -> void:
 	if hp <= 0.0:
 		_die()
 		return
-	# it turns on whoever cut it
 	if not awakened:
 		wake()
 
@@ -309,7 +342,8 @@ func _apply_flash() -> void:
 	var on := _flash > 0.0
 	for m in _mats:
 		var sm := m as StandardMaterial3D
-		if sm == null: continue
+		if sm == null:
+			continue
 		sm.emission_enabled = on
 		sm.emission = Color(0.9, 0.2, 0.15)
 		sm.emission_energy_multiplier = 1.4 if on else 0.0
