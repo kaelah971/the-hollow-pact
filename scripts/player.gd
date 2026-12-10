@@ -54,6 +54,7 @@ var _pilot_stuck := 0.0
 signal pilot_arrived
 var anim_override := ""          # cutscenes (intro, pickup) drive the animation directly
 var first_person := false         # V: first person, otherwise the over-the-shoulder camera
+var cam_orbit := 0.0              # debug/capture only: swing the camera around her to watch a gait
 var fov_base := 70.0              # the resting field of view for the current camera mode
 var cam_height_override := -1.0  # cutscenes move the camera pivot (>= 0 overrides)
 var speed_mult := 1.0            # carrying a kill slows her; actions (slash, pick up) hold her still
@@ -164,7 +165,7 @@ func _physics_process(delta: float) -> void:
 	_set_crouch(want_crouch and on_floor and not want_jump)
 	sprinting = want_sprint and not crouched and input.length() > 0.1
 	# camera
-	cam_pivot.rotation = Vector3(pitch, yaw, 0)
+	cam_pivot.rotation = Vector3(pitch, yaw + cam_orbit, 0)
 	if cam_height_override >= 0.0: cam_pivot.position.y = cam_height_override
 	else: cam_pivot.position.y = lerpf(cam_pivot.position.y, (CAM_CROUCH if crouched else CAM_STAND) - wade_dip, clampf(8.0 * delta, 0.0, 1.0))
 	# horizontal movement
