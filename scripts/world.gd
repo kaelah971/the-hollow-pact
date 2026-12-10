@@ -128,7 +128,7 @@ func height(x: float, z: float) -> float:
 func _marsh_profile(sd: float) -> float:
 	if sd >= SWAMP_R: return 0.0
 	var k := 1.0 - sd / SWAMP_R
-	return 0.05 + 0.30 * pow(k, 1.3)
+	return 0.18 + 0.32 * pow(k, 1.3)
 
 ## Distance from a point to the river centreline (999 when it is nowhere near).
 func _river_dist(p: Vector2) -> float:
