@@ -1392,6 +1392,7 @@ func _shot_setup() -> void:
 		player.yaw = player.model.rotation.y + deg_to_rad(float(get_meta("front")))
 	if has_meta("pitch"): player.pitch = deg_to_rad(float(get_meta("pitch")))
 	if has_meta("walk"): player.auto_input = Vector2(0, -1)
+	if has_meta("sprint"): player.auto_sprint = true
 	if has_meta("stalker"):  # place the stalker at distance d in front of the camera
 		var d := float(get_meta("stalker"))
 		var f: Vector3 = -player.camera.global_transform.basis.z; f.y = 0; f = f.normalized()
