@@ -127,6 +127,13 @@ func _build_body() -> void:
 		for k in 3:
 			_cone(0.05, 0.28, horn, Vector3(side * 1.04, 0.10, -1.48 + k * 0.30), Vector3(1.4, 0, 0))
 
+	# the Meshy wyrm, baked to a native mesh resource (the .glb instanced directly never draws in this
+	# renderer); the primitives stay as a fallback if it is missing
+	var baked: Mesh = load("res://assets/dragon/dragon_mesh.res")
+	if baked != null:
+		_add_mesh.call_deferred(baked, 2.6)   # 1.9 m as authored: a five-metre wyrm
+		return
+
 	# merge the whole creature into one mesh, one surface per material
 	var merged := ArrayMesh.new()
 	for i in 3:
@@ -135,20 +142,24 @@ func _build_body() -> void:
 			continue
 		tb.set_material(_mats[i])
 		merged = tb.commit(merged)
-	_add_mesh.call_deferred(merged)
+	_add_mesh.call_deferred(merged, 0.78)
 
 
 ## The finished body is added a frame later. A MeshInstance3D created during this node's _ready is never
 ## handed to the renderer - it reports itself visible, on layer 1, inside the frustum and contributes no
 ## primitives at all - while the identical node added one frame later draws perfectly.
-func _add_mesh(merged: Mesh) -> void:
+func _add_mesh(merged: Mesh, scl := 1.0) -> void:
 	await get_tree().process_frame
 	if not is_inside_tree() or model == null:
 		return
 	var mi := MeshInstance3D.new()
 	mi.name = "BodyMesh"
 	mi.mesh = merged
-	mi.scale = Vector3.ONE * 0.78
+	mi.scale = Vector3.ONE * scl
+	# its origin is at the centre of the body, so lift it by half its height or it stands buried to the
+	# shoulders and all that shows is the top of its head
+	var ab := merged.get_aabb()
+	mi.position.y = -ab.position.y * scl
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	model.add_child(mi)
 
