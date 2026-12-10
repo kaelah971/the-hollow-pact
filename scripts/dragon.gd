@@ -160,7 +160,7 @@ func _add_mesh(merged: Mesh, scl := 1.0) -> void:
 	# shoulders and all that shows is the top of its head
 	var ab := merged.get_aabb()
 	mi.position.y = -ab.position.y * scl
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON   # it has to sit in the light
 	model.add_child(mi)
 
 func _add(mat: Material, mesh: Mesh, xf: Transform3D) -> void:
@@ -264,6 +264,7 @@ func _idle(delta: float) -> void:
 	move_and_slide()
 	if model:
 		model.position.y = sin(_bob * 0.9) * 0.04
+		model.rotation.z = sin(_bob * 0.7) * 0.015   # breathing, not a statue
 	if player and global_position.distance_to(player.global_position) < AGGRO:
 		wake()
 

@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ddm8lh6jl8hed"
-path="res://.godot/imported/dragon_0.jpg-739f21d797843fda7c03c0ecca22f37e.ctex"
+uid="uid://x0vf35sk1s8r"
+path="res://.godot/imported/dragon2_2.jpg-f74c2f463c26139ee079c4808728fa2d.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "e408ecf06e3acffc3bb2a11361e67007"
+"md5": "acbc5676d97ac91d2346f6ecbf70e266"
 }
 
 [deps]
 
-source_file="res://assets/dragon/dragon_0.jpg"
-dest_files=["res://.godot/imported/dragon_0.jpg-739f21d797843fda7c03c0ecca22f37e.ctex"]
+source_file="res://assets/dragon/dragon2_2.jpg"
+dest_files=["res://.godot/imported/dragon2_2.jpg-f74c2f463c26139ee079c4808728fa2d.ctex"]
 
 [params]
 
