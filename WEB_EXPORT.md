@@ -73,7 +73,7 @@ URL parameters (test builds): `area=forest|ruins`, `fresh=1`, `autostart=1`, `ph
 ## Controls
 
 WASD move, mouse look (click to capture), Shift sprint, Ctrl/C crouch, Space jump, E use/interact, LMB attack or shoot,
-RMB aim (bow) / hold to reel (fishing), 1-4 weapons (knife, bow, rifle, rod), Q ward and F mending (once a relic
+RMB aim (bow) / hold to reel (fishing), 1-4 weapons (knife, bow, rifle, rod), V first person / over the shoulder, Q ward and F mending (once a relic
 comes home), Tab/I backpack, X sit, M map, R restart
 after the ending, Esc release the mouse. (T skips a day phase in test builds only.)
 
@@ -85,7 +85,7 @@ after the ending, Esc release the mouse. (T skips a day phase in test builds onl
 - Extra player clips (slash, sit_enter/idle/exit, kneel) come from the Quaternius pack via `tools/extract_clips.gd`.
 - URL params (test build): `give=stick:3,raw_meat:1`, `herd=12`, `pack=14`, `carry=1`, `hand=bow|gun|rod`, `aim=1`,
   `fishfight=1`, `front=<deg>` (look at her from the front), `wolves=<m>` (two werewolves in front), `thief=<m>` (a thief in front), `freeze=1` (the Keep garrison back at its posts),
-  `heal=<n>` (n relics
+  `first=1` (first person), `inreeds=1` (stand in the reeds), `heal=<n>` (n relics
   home), `ward=1` (cast the ward); `perf=nosurv|noanimals|noforage` for fps A/B.
   `window.__cmd("surv <cmd>")`: give, herd, pack, behind, tobody, tofire, toforage, away, stats, face, carrynow,
   coins, pos, trail, hand, fire, zombie, fishfight, facepond.

@@ -1406,6 +1406,20 @@ func _shot_setup() -> void:
 		if world.has_method("set_heal"): world.set_heal(Relics.heal_level())
 		day_night.heal = Relics.heal_level()
 		day_night._apply()
+	if has_meta("first"): player.set_camera_mode(true)
+	if has_meta("inreeds"):  # stand inside a reed clump (screenshot checks of the bending grass)
+		var reeds: MultiMeshInstance3D = swamp.get_node_or_null("Reeds") if swamp else null
+		if reeds:
+			var best := Vector3.ZERO
+			var bd := INF
+			for i in reeds.multimesh.instance_count:
+				var xf: Transform3D = reeds.multimesh.get_instance_transform(i)
+				var d: float = xf.origin.distance_to(player.global_position)
+				if d < bd: bd = d; best = xf.origin
+			player.teleport(best + Vector3(0.5, 0.25, 1.6))
+			player.yaw = 0.0
+			player.model.rotation.y = PI
+	if has_meta("walk"): player.auto_input = Vector2(0, -1)
 	if has_meta("ward"): survival.spells.cast_ward()
 	if has_meta("freeze"):  # put the garrison back at its posts and hold it there (screenshot checks)
 		if world.has_method("thief_sites"):

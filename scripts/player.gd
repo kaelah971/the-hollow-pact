@@ -15,6 +15,7 @@ const STEP_HEIGHT := 0.25         # thresholds and slabs; logs (0.35 m) and low 
 const STAND_HEIGHT := 1.7
 const CROUCH_HEIGHT := 1.1
 const CAM_STAND := 1.55
+const CAM_FIRST := 1.63          # eye height in first person
 const CAM_CROUCH := 1.0
 
 @onready var model: Node3D = $Model
@@ -48,6 +49,8 @@ var _pilot_steer := Steering.new()
 var _pilot_stuck := 0.0
 signal pilot_arrived
 var anim_override := ""          # cutscenes (intro, pickup) drive the animation directly
+var first_person := false         # V: first person, otherwise the over-the-shoulder camera
+var fov_base := 70.0              # the resting field of view for the current camera mode
 var cam_height_override := -1.0  # cutscenes move the camera pivot (>= 0 overrides)
 var speed_mult := 1.0            # carrying a kill slows her; actions (slash, pick up) hold her still
 var aim_mult := 1.0              # aiming a bow slows her to a walk
@@ -90,7 +93,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		yaw -= event.relative.x * MOUSE_SENS
-		pitch = clamp(pitch - event.relative.y * MOUSE_SENS, -1.1, 0.5)
+		var top := 1.0 if first_person else 0.5
+		pitch = clamp(pitch - event.relative.y * MOUSE_SENS, -1.35 if first_person else -1.1, top)
 	if event.is_action_pressed("ui_cancel"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
@@ -223,3 +227,28 @@ func take_hit(from: Vector3) -> void:
 func teleport(pos: Vector3) -> void:
 	global_position = pos
 	velocity = Vector3.ZERO
+
+## Eye height for the current camera mode (also used when crouching).
+func eye_height() -> float:
+	if first_person: return CAM_FIRST - (0.35 if crouched else 0.0)
+	return CAM_CROUCH if crouched else CAM_STAND
+
+## V: switch between the over-the-shoulder camera and first person. The body mesh is hidden in first person (the
+## held weapon stays, so she can see what is in her hands) and the camera sits at eye height.
+func toggle_camera() -> void:
+	set_camera_mode(not first_person)
+
+func set_camera_mode(fp: bool) -> void:
+	first_person = fp
+	for m in model.find_children("*", "MeshInstance3D", true, false):
+		(m as MeshInstance3D).visible = not fp
+	if first_person:
+		spring.spring_length = 0.0
+		cam_pivot.position.y = eye_height()
+		fov_base = 78.0
+		if pitch > 1.0: pitch = 1.0
+	else:
+		spring.spring_length = 2.5
+		fov_base = 70.0
+		if pitch > 0.5: pitch = 0.5
+	camera.fov = fov_base

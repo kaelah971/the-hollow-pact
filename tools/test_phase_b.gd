@@ -108,6 +108,7 @@ func _phase_b_more(g: Node, sv: Node) -> void:	# -------------------------------
 	await _swamp(g, sv)
 	await _fishing(g, sv)
 	await _map(g, sv)
+	await _marsh(g, sv)
 	g.save_progress()
 
 ## 4. weapons: the bow (aim, loose, arrow in flight, lands), the rifle (one shot kills, the noise draws the dead),
@@ -183,8 +184,8 @@ func _swamp(g: Node, sv: Node) -> void:
 	var pond := Vector3(c.x, 0, c.y)
 	_check("the swamp has a pond in the middle", w.water_depth(pond) > 0.25, "depth=%.2f" % w.water_depth(pond))
 	_check("dry ground away from it", w.water_depth(w.ground_point(w.trail[10])) == 0.0)
-	_check("the marsh around the pond is shallow", w.water_depth(w.ground_point(c + Vector2(0, w.pond_radius() + 6.0))) < 0.4,
-		"depth=%.2f" % w.water_depth(w.ground_point(c + Vector2(0, w.pond_radius() + 6.0))))
+	_check("the flat around the channel is shallow", w.water_depth(w.ground_point(c + Vector2(22.0, 0))) < 0.4,
+		"depth=%.2f" % w.water_depth(w.ground_point(c + Vector2(22.0, 0))))
 	_check("the altar is not in the swamp", not w.in_swamp(w.ground_point(w.altar_position())))
 	sv.test_cmd(["pos", str(c.x + 0.5), str(c.y + w.pond_radius() + 5.0)])
 	await _wait(0.6)
@@ -268,3 +269,31 @@ func _map(g: Node, sv: Node) -> void:
 	_check("the map marks her in the swamp now", g.world_map.at_swamp)
 	g.world_map.close(); await _wait(0.3)
 	_check("the legend lists 1-4 and RMB", "1-4" in g.hud.legend.text and "RMB" in g.hud.legend.text, g.hud.legend.text)
+
+## 9. the river and the marsh: water where the channel is, dry banks, dense reeds that read her position,
+## and both camera modes.
+func _marsh(g: Node, sv: Node) -> void:
+	var w: Node3D = g.world
+	var m: Node3D = g.swamp
+	_check("the marsh is built", m != null and m.get_node_or_null("Water") != null)
+	var c: Vector2 = w.pond_center()
+	var deep: float = w.water_depth(Vector3(c.x, 0, c.y))
+	_check("the river runs deep at the pond", deep > 0.3, "%.2f" % deep)
+	var bank: Vector3 = w.ground_point(c + Vector2(0, w.SWAMP_R + 8.0))
+	_check("dry ground on the bank", w.water_depth(bank) < 0.05, "%.2f" % w.water_depth(bank))
+	var reeds: MultiMeshInstance3D = m.get_node_or_null("Reeds")
+	_check("reeds stand in the shallows", reeds != null and reeds.multimesh.instance_count > 2000, str(reeds.multimesh.instance_count if reeds else -1))
+	_check("cattails too", m.get_node_or_null("Cattails") != null)
+	var pl: CharacterBody3D = g.player
+	sv.test_cmd(["pos", str(c.x + 5.0), str(c.y + 7.0)])
+	await _wait(0.5)
+	var pp = reeds.material_override.get_shader_parameter("player_pos")
+	_check("the reeds follow her position", pp is Vector3 and (pp as Vector3).distance_to(pl.global_position) < 1.0, str(pp))
+	var body: MeshInstance3D = pl.model.find_children("*", "MeshInstance3D", true, false)[0]
+	pl.set_camera_mode(true)
+	await _wait(0.3)
+	_check("first person: at the eye, body hidden, wider lens", pl.spring.spring_length < 0.1 and not body.visible and pl.camera.fov > 74.0,
+		"spring=%.1f fov=%.0f" % [pl.spring.spring_length, pl.camera.fov])
+	pl.set_camera_mode(false)
+	await _wait(0.3)
+	_check("back over the shoulder", pl.spring.spring_length > 2.0 and body.visible, "spring=%.1f" % pl.spring.spring_length)
