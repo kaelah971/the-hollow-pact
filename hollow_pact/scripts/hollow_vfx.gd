@@ -529,8 +529,8 @@ static func spawn_boss_purple_shockwave(origin: Vector3, radius: float = 7.2) ->
 	if tex != null:
 		dec.texture_albedo = tex
 		dec.texture_emission = tex
-	dec.emission_energy = 2.4
-	dec.modulate = Color(0.88, 0.32, 1.0, 0.92)
+	dec.emission_energy = 1.1
+	dec.modulate = Color(0.88, 0.32, 1.0, 0.5)
 	root_n.add_child(dec)
 
 	var disc := MeshInstance3D.new()
@@ -546,7 +546,7 @@ static func spawn_boss_purple_shockwave(origin: Vector3, radius: float = 7.2) ->
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	if tex != null:
 		mat.albedo_texture = tex
-	mat.albedo_color = Color(1.15, 0.42, 1.55, 1.0)
+	mat.albedo_color = Color(0.95, 0.40, 1.20, 0.55)
 	disc.material_override = mat
 	root_n.add_child(disc)
 
@@ -558,6 +558,105 @@ static func spawn_boss_purple_shockwave(origin: Vector3, radius: float = 7.2) ->
 	tw.tween_property(root_n, "scale", Vector3(1.12, 1.0, 1.12), 0.55).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 	tw.tween_property(mat, "albedo_color:a", 0.0, 0.48).set_delay(0.22)
 	tw.chain().tween_callback(root_n.queue_free)
+
+## Boss ground-slam impact (hKr37 reference): cracked dark disc, expanding shock
+## ring, and glowing crystal shards erupting from the fissure, plus dust burst.
+static func spawn_ground_slam_fx(origin: Vector3, radius: float = 5.0, crystal_col: Color = Color(0.45, 0.95, 1.0)) -> void:
+	if instance == null:
+		return
+	var parent := instance.get_parent() as Node3D
+	if parent == null:
+		return
+	var root_n := Node3D.new()
+	root_n.name = "GroundSlamVFX"
+	root_n.position = Vector3(origin.x, origin.y + 0.07, origin.z)
+	parent.add_child(root_n)
+
+	# Cracked scorch disc.
+	var disc := MeshInstance3D.new()
+	var dm := CylinderMesh.new()
+	dm.top_radius = radius
+	dm.bottom_radius = radius
+	dm.height = 0.05
+	dm.radial_segments = 24
+	disc.mesh = dm
+	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var disc_mat := StandardMaterial3D.new()
+	disc_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	disc_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	disc_mat.albedo_color = Color(0.07, 0.05, 0.045, 0.72)
+	disc.material_override = disc_mat
+	root_n.add_child(disc)
+
+	# Expanding shock ring.
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = radius * 0.8
+	tm.outer_radius = radius * 1.02
+	ring.mesh = tm
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var ring_mat := StandardMaterial3D.new()
+	ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ring_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	ring_mat.albedo_color = Color(crystal_col.r, crystal_col.g, crystal_col.b, 0.95)
+	ring_mat.emission_enabled = true
+	ring_mat.emission = crystal_col
+	ring_mat.emission_energy_multiplier = 2.6
+	ring.material_override = ring_mat
+	root_n.add_child(ring)
+
+	# Erupting crystal shards (pivot at base so they can grow out of the fissure).
+	var shard_mat := StandardMaterial3D.new()
+	shard_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	shard_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	shard_mat.albedo_color = Color(crystal_col.r, crystal_col.g, crystal_col.b, 0.96)
+	shard_mat.emission_enabled = true
+	shard_mat.emission = crystal_col
+	shard_mat.emission_energy_multiplier = 2.2
+	var shards: Array = []
+	var srng := RandomNumberGenerator.new()
+	srng.randomize()
+	for i in 9:
+		var ang := (float(i) / 9.0) * TAU + srng.randf_range(-0.3, 0.3)
+		var rr := radius * srng.randf_range(0.22, 0.78)
+		var pivot := Node3D.new()
+		pivot.position = Vector3(cos(ang) * rr, 0.0, sin(ang) * rr)
+		pivot.rotation = Vector3(srng.randf_range(-0.45, 0.45), 0.0, srng.randf_range(-0.45, 0.45))
+		root_n.add_child(pivot)
+		var shard := MeshInstance3D.new()
+		var sm := CylinderMesh.new()
+		var sh_h := srng.randf_range(0.65, 1.35) * (radius / 5.0)
+		sm.top_radius = 0.0
+		sm.bottom_radius = 0.07 * (radius / 5.0)
+		sm.height = sh_h
+		sm.radial_segments = 6
+		shard.mesh = sm
+		shard.position = Vector3(0.0, sh_h * 0.5, 0.0)
+		shard.material_override = shard_mat
+		shard.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		pivot.add_child(shard)
+		pivot.scale = Vector3(1.0, 0.05, 1.0)
+		shards.append(pivot)
+
+	spawn_gpu_burst(origin + Vector3(0.0, 0.35, 0.0), Color(0.78, 0.66, 0.48, 0.9), 22, radius * 1.15, -6.5, 0.3)
+	spawn_gpu_burst(origin + Vector3(0.0, 0.6, 0.0), Color(crystal_col.r, crystal_col.g, crystal_col.b, 0.95), 16, radius * 0.8, -9.0, 0.22)
+	if radius >= 4.8:
+		add_camera_trauma(0.45)
+	var tw := root_n.create_tween()
+	tw.set_parallel(true)
+	for pivot in shards:
+		tw.tween_property(pivot, "scale:y", 1.0, 0.2).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tw.tween_property(ring, "scale", Vector3(1.3, 1.0, 1.3), 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(ring_mat, "albedo_color:a", 0.0, 0.6)
+	tw.tween_property(shard_mat, "albedo_color:a", 0.0, 0.55).set_delay(0.3)
+	tw.tween_property(disc_mat, "albedo_color:a", 0.0, 1.4).set_delay(0.5)
+	tw.chain().tween_callback(root_n.queue_free)
+
+## Fluttering petal/ember burst (7OUZ reference): boss hits and phase changes
+## shed slow, drifting petals instead of fast sparks.
+static func spawn_petal_burst(world_pos: Vector3, col: Color = Color(1.0, 0.38, 0.52, 0.95), amount: int = 24) -> void:
+	spawn_gpu_burst(world_pos, col, amount, 3.4, -1.3, 0.2)
 
 ## River Combat & Ragdoll Water Splash GPUParticles3D!
 static func spawn_river_splash(world_pos: Vector3, intensity: float = 1.0) -> void:

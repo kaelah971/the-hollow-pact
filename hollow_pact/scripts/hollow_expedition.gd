@@ -87,36 +87,31 @@ static func spawn_ground_telegraph(
 	parent.add_child(root)
 
 	var base_col := Color(0.84, 0.24, 1.0) if shape_kind == "purple_ring" else (Color(0.98, 0.48, 0.08) if shape_kind == "circle" else Color(1.0, 0.90, 0.26))
+	# Reference telegraph language (KU42/yltz/hKr captures): a faint translucent wash
+	# under a BRIGHT thin outline — never a saturated filled disc. The scaling filler
+	# disc is the timer: it fills toward the outline as the strike lands.
 	var border_mat := StandardMaterial3D.new()
-	border_mat.albedo_color = Color(base_col.r, base_col.g, base_col.b, 0.34)
+	border_mat.albedo_color = Color(base_col.r, base_col.g, base_col.b, 0.12)
 	border_mat.emission_enabled = true
 	border_mat.emission = base_col
-	border_mat.emission_energy_multiplier = 2.6
+	border_mat.emission_energy_multiplier = 1.5
 	border_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	border_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	border_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 
 	var fill_mat := StandardMaterial3D.new()
-	fill_mat.albedo_color = Color(base_col.r, base_col.g, base_col.b, 0.58)
+	fill_mat.albedo_color = Color(base_col.r, base_col.g, base_col.b, 0.25)
 	fill_mat.emission_enabled = true
 	fill_mat.emission = base_col * 1.18
-	fill_mat.emission_energy_multiplier = 3.2
+	fill_mat.emission_energy_multiplier = 1.9
 	fill_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	fill_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	fill_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 
 	var filler: Node3D = null
 	if shape_kind == "circle" or shape_kind == "purple_ring":
-		# Add real Godot Decal projection on purple boss shockwave rings using our fal.ai texture!
-		if shape_kind == "purple_ring" and ResourceLoader.exists(HollowVFX.TEX_BOSS_SHOCKWAVE):
-			var ptex := load(HollowVFX.TEX_BOSS_SHOCKWAVE) as Texture2D
-			var dec := Decal.new()
-			dec.size = Vector3(radius_or_len * 2.05, 3.0, radius_or_len * 2.05)
-			dec.texture_albedo = ptex
-			dec.texture_emission = ptex
-			dec.emission_energy = 2.5
-			dec.modulate = Color(0.90, 0.32, 1.0, 0.95)
-			root.add_child(dec)
+		# No filled decal: references (hKr/7OUZ) telegraph with a bright THIN RING over a
+		# faint wash only — the fal shockwave decal blew out to a solid magenta disc.
 		var outer := MeshInstance3D.new()
 		var cm := CylinderMesh.new()
 		cm.top_radius = radius_or_len
@@ -156,6 +151,18 @@ static func spawn_ground_telegraph(
 		inner_cone.scale = Vector3(0.08, 1.0, 0.08)
 		root.add_child(inner_cone)
 		filler = inner_cone
+		# Bright thin edge rails along both cone borders (the reference outline look).
+		var half_rad := deg_to_rad(cone_angle_deg * 0.5)
+		for side_sign in [-1.0, 1.0]:
+			var edge := MeshInstance3D.new()
+			var eb := BoxMesh.new()
+			eb.size = Vector3(0.1, 0.05, radius_or_len)
+			edge.mesh = eb
+			edge.material_override = fill_mat
+			edge.position = Vector3(sin(half_rad) * side_sign * radius_or_len * 0.5, 0.03, -cos(half_rad) * radius_or_len * 0.5)
+			edge.rotation.y = -side_sign * half_rad
+			edge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(edge)
 
 	var now_s := float(Time.get_ticks_msec()) * 0.001
 	var tg_entry := {

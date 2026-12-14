@@ -175,7 +175,7 @@ class TacticalMonster extends CharacterBody3D:
 		# Level 5 — Rocky Boss Basin
 		"elite_guard":      {"lbl": "ELITE CANYON GUARD","hp": 105.0,"spd": 5.6, "dmg": 22.0, "model": "guard",    "h": 2.00, "tint": Color(0.92, 0.72, 0.38), "boss": false, "quad": false, "ranged": false},
 		"armored_brute":    {"lbl": "ARMORED BRUTE",    "hp": 135.0, "spd": 4.5, "dmg": 26.0, "model": "werewolf", "h": 2.55, "tint": Color(0.56, 0.44, 0.28), "boss": false, "quad": false, "ranged": false},
-		"apex_behemoth":    {"lbl": "ELDER DRAGON APEX BEHEMOTH", "hp": 840.0, "spd": 5.8, "dmg": 36.0, "model": "dragon", "h": 4.20, "tint": Color(0.96, 0.62, 0.32), "boss": true, "quad": true, "ranged": true},
+		"apex_behemoth":    {"lbl": "ELDER DRAGON APEX BEHEMOTH", "hp": 840.0, "spd": 5.8, "dmg": 36.0, "model": "dragon", "h": 6.2, "tint": Color(1.0, 0.58, 0.30), "boss": true, "quad": true, "ranged": true},
 	}
 
 	var monster_kind: String = "barkhound"
@@ -758,6 +758,10 @@ class TacticalMonster extends CharacterBody3D:
 				HollowVFX.spawn_boss_purple_shockwave(orig, rad)
 			"tail_swipe":
 				HollowVFX.spawn_tail_swipe_trail(global_position, rotation.y, rad * 0.92)
+				if is_boss and current_move == "slam":
+					# Boss slam (hKr37 reference): cracked earth + erupting crystals at the impact origin.
+					var slam_col := Color(0.45, 0.95, 1.0) if monster_kind == "apex_behemoth" else Color(0.85, 0.42, 1.0)
+					HollowVFX.spawn_ground_slam_fx(orig, rad, slam_col)
 			_:
 				HollowVFX.spawn_gpu_burst(global_position + dir * 1.4 + Vector3(0.0, 0.4, 0.0), Color(1.0, 0.42, 0.22, 0.9), 14, 5.5, -7.0, 0.24)
 
@@ -911,11 +915,17 @@ class TacticalMonster extends CharacterBody3D:
 				limbo_blackboard.set_var(&"phase", 2)
 				limbo_hsm.dispatch(&"enter_phase_2")
 				HollowVFX.spawn_boss_purple_shockwave(global_position, 5.5)
+				HollowVFX.spawn_petal_burst(global_position + Vector3(0.0, 1.6, 0.0), Color(1.0, 0.42, 0.55, 0.95), 30)
+				HollowAudio.play_3d("werewolf_roar", global_position, -1.0, 80.0)
 			elif boss_phase == 2 and hp_ratio <= 0.30:
 				boss_phase = 3
 				limbo_blackboard.set_var(&"phase", 3)
 				limbo_hsm.dispatch(&"enter_phase_3")
 				HollowVFX.spawn_boss_purple_shockwave(global_position, 7.0)
+				HollowVFX.spawn_petal_burst(global_position + Vector3(0.0, 1.6, 0.0), Color(1.0, 0.30, 0.38, 0.95), 38)
+				HollowAudio.play_3d("dragon_roar" if monster_kind == "apex_behemoth" else "werewolf_roar", global_position, -1.0, 90.0)
+				if gait != null:
+					gait.trigger_hit_anim()
 
 		if attack_phase == Phase.RECOVERY or attack_phase == Phase.STAGGERED:
 			_phase_timer -= delta
@@ -1006,6 +1016,7 @@ class TacticalMonster extends CharacterBody3D:
 		# Riposte credit only if she was ALREADY staggered (parry) before this blow —
 		# the killing heavy hit setting STAGGERED below must not forge its own bonus.
 		var _was_staggered := attack_phase == Phase.STAGGERED
+		var _was_flinching := _hit_flinch_t > 0.0
 		# Hero Rescue Aggro Switch: striking a monster attacking a villager immediately pulls aggro to the player!
 		if attacker is HollowPlayer:
 			var was_on_citizen := (current_target != null and current_target != attacker) or (_previously_attacked_citizen != null)
@@ -1026,6 +1037,9 @@ class TacticalMonster extends CharacterBody3D:
 		_hit_flinch_dir = push_dir
 		if gait != null:
 			gait.trigger_hit_anim()
+		if is_boss and not _was_flinching:
+			# Bosses shed drifting petals/embers when struck (7OUZ reference language).
+			HollowVFX.spawn_petal_burst(global_position + Vector3(0.0, 1.3, 0.0), Color(1.0, 0.45, 0.55, 0.9), 12)
 		var is_crit := amount >= 85.0
 		if heavy_stagger or is_crit:
 			if attack_phase == Phase.WIND_UP:

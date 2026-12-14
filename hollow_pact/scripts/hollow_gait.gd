@@ -273,7 +273,9 @@ func setup_quadruped(
 	var r_leg := maxf(0.06, height * 0.065)
 
 	# Opposite-phase diagonal trot offsets: FL(0), BR(0.18), FR(PI), BL(PI+0.18)
-	var leg_specs := [
+	# Dragon: NO primitive rig legs — the sculpted Draalyyr mesh already has proper
+	# legs/claws (trZna reference); duplicate cylinders read as orange traffic cones.
+	var leg_specs: Array = [] if is_dragon else [
 		{"name": "Leg_FL", "pos": Vector3(-spread_x, hip_y, front_z), "off": 0.0,        "front": true},
 		{"name": "Leg_FR", "pos": Vector3(spread_x,  hip_y, front_z), "off": PI,         "front": true},
 		{"name": "Leg_BL", "pos": Vector3(-spread_x, hip_y, back_z),  "off": PI + 0.22,  "front": false},
@@ -327,7 +329,13 @@ func setup_quadruped(
 			"is_front": bool(ls["front"]),
 		})
 
-	# Articulated Tail Pivot
+	# Articulated Tail Pivot (non-dragon quadrupeds; the dragon's tail is sculpted)
+	if is_dragon:
+		_quad_tail = null
+	else:
+		_build_quad_tail(rig, hip_y, back_z, height, r_leg, limb_mat)
+
+func _build_quad_tail(rig: Node3D, hip_y: float, back_z: float, height: float, r_leg: float, limb_mat: Material) -> void:
 	_quad_tail = Node3D.new()
 	_quad_tail.name = "TailPivot"
 	_quad_tail.position = Vector3(0.0, hip_y * 1.18, back_z + height * 0.14)
@@ -336,7 +344,7 @@ func setup_quadruped(
 	var t_cm := CylinderMesh.new()
 	t_cm.top_radius = r_leg * 0.35
 	t_cm.bottom_radius = r_leg * 0.85
-	t_cm.height = height * (0.72 if is_dragon else 0.42)
+	t_cm.height = height * 0.42
 	t_cm.radial_segments = 8
 	tail_mi.mesh = t_cm
 	tail_mi.position = Vector3(0.0, 0.0, t_cm.height * 0.45)
@@ -344,25 +352,9 @@ func setup_quadruped(
 	tail_mi.material_override = limb_mat
 	_quad_tail.add_child(tail_mi)
 
-	# Articulated Dragon Wings (flapping during strikes & gallops!)
-	if is_dragon:
-		var wing_mat := StandardMaterial3D.new()
-		wing_mat.albedo_color = tint * Color(0.62, 0.34, 0.24)
-		wing_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		wing_mat.roughness = 0.78
-		for side in [-1.0, 1.0]:
-			var wp := Node3D.new()
-			wp.name = "WingPivot_" + ("L" if side < 0 else "R")
-			wp.position = Vector3(side * height * 0.26, height * 0.68, -height * 0.06)
-			rig.add_child(wp)
-			var wmi := MeshInstance3D.new()
-			var wbm := BoxMesh.new()
-			wbm.size = Vector3(height * 0.85, 0.08, height * 0.55)
-			wmi.mesh = wbm
-			wmi.position = Vector3(side * height * 0.42, 0.0, 0.0)
-			wmi.material_override = wing_mat
-			wp.add_child(wmi)
-			_quad_wings.append(wp)
+	# Dragon wings are SCULPTED into the dragon mesh (tattered membranes, trZna reference):
+	# adding primitive box wings on top made a double-wing slab that read as toy-like.
+	# Flight is conveyed by body bob/pitch and the glide-swoop instead (_quad_wings stays empty).
 
 func trigger_attack_anim() -> void:
 	_attack_anim_t = 0.52
@@ -601,5 +593,7 @@ func _update_quadruped_gait(delta: float, speed: float, moving: bool, turn_rate:
 	# cheetah bounds high at gallop, hyena/goat stay low and level)
 	if _body_pivot != null:
 		var bob := absf(sin(stride_phase * 1.0)) * float(_profile.get("bob", 0.1)) * amp_factor if moving else 0.0
+		if is_flying:
+			bob = 0.24 + sin(_fly_t * 9.0) * 0.13 # wing-beat hover bob (sculpted wings glide, body surges)
 		_body_pivot.position.y = lerpf(_body_pivot.position.y, bob, clampf(delta * 12.0, 0.0, 1.0))
 		_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, clampf(turn_rate * 0.18, -0.22, 0.22), clampf(delta * 8.0, 0.0, 1.0))

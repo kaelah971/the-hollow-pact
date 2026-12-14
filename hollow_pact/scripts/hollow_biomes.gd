@@ -623,7 +623,7 @@ func _build_level5_rocky_boss_basin() -> void:
 	canyon_sand.albedo_color = Color(0.86, 0.72, 0.48)
 
 	var grassy_rim := StandardMaterial3D.new()
-	grassy_rim.albedo_color = Color(0.36, 0.54, 0.24)
+	grassy_rim.albedo_color = Color(0.42, 0.64, 0.27)
 	grassy_rim.roughness = 0.90
 
 	var cliff_mat := StandardMaterial3D.new()
@@ -635,9 +635,11 @@ func _build_level5_rocky_boss_basin() -> void:
 	arch_stone.albedo_color = Color(0.68, 0.64, 0.56)
 	arch_stone.roughness = 0.88
 
-	# Wide sun-baked ochre canyon floor + central sandy boss battle circle (exact hKr37tyAhRCd667f.mp4!)
+	# Reference arena (hKr37tyAhRCd667f.mp4): lush green clearing with a worn DIRT
+	# boss patch at its centre — not an ochre tile field. Dirt stays modest so the
+	# grass, mushrooms and flowers carry the frame.
 	_add_solid_box(root, Vector3(0.0, -0.5, 0.0), Vector3(80.0, 1.0, 80.0), grassy_rim, Vector3.ZERO, true)
-	_add_solid_cyl(root, Vector3(0.0, 0.03, -8.0), 22.0, 23.0, 0.08, canyon_sand, false, 24)
+	_add_solid_cyl(root, Vector3(0.0, 0.03, -8.0), 13.0, 14.0, 0.08, canyon_sand, false, 24)
 
 	# Towering stepped canyon cliff monoliths ringing the entire Boss Basin!
 	var rng := RandomNumberGenerator.new()
@@ -660,5 +662,51 @@ func _build_level5_rocky_boss_basin() -> void:
 			_add_solid_box(root, ap + Vector3(-2.6, 3.0, 0.0), Vector3(1.1, 6.0, 1.1), arch_stone, Vector3.ZERO, true)
 			_add_solid_box(root, ap + Vector3(2.6, 3.0, 0.0), Vector3(1.1, 6.0, 1.1), arch_stone, Vector3.ZERO, true)
 			_add_solid_box(root, ap + Vector3(0.0, 6.2, 0.0), Vector3(6.8, 1.1, 1.3), arch_stone, Vector3.ZERO, false)
+
+	# Mushroom clusters, flower drifts and grass tufts ringing the boss circle
+	# (hKr37 reference dressing: cream/red toadstools + saturated flower patches).
+	var mush_stem := StandardMaterial3D.new()
+	mush_stem.albedo_color = Color(0.92, 0.86, 0.72)
+	mush_stem.roughness = 0.85
+	var mush_cap_red := StandardMaterial3D.new()
+	mush_cap_red.albedo_color = Color(0.82, 0.30, 0.20)
+	mush_cap_red.roughness = 0.7
+	var mush_cap_cream := StandardMaterial3D.new()
+	mush_cap_cream.albedo_color = Color(0.95, 0.88, 0.70)
+	mush_cap_cream.roughness = 0.75
+	var flower_mats: Array = []
+	for fc in [Color(0.95, 0.30, 0.28), Color(0.98, 0.75, 0.20), Color(0.72, 0.45, 0.95), Color(0.98, 0.55, 0.75)]:
+		var fm := StandardMaterial3D.new()
+		fm.albedo_color = fc
+		fm.emission_enabled = true
+		fm.emission = fc
+		fm.emission_energy_multiplier = 0.55
+		fm.roughness = 0.8
+		flower_mats.append(fm)
+	var tuft_mat := StandardMaterial3D.new()
+	tuft_mat.albedo_color = Color(0.30, 0.55, 0.20)
+	tuft_mat.roughness = 0.95
+	var rng5 := RandomNumberGenerator.new()
+	rng5.seed = 70707
+	for i in 24:
+		var mang := rng5.randf_range(0.0, TAU)
+		var mrad := rng5.randf_range(14.5, 21.0)
+		var mbase := Vector3(cos(mang) * mrad, 0.0, -8.0 + sin(mang) * mrad)
+		var cap_mat: Material = mush_cap_red if i % 3 == 0 else mush_cap_cream
+		for k in 3:
+			var mp := mbase + Vector3(rng5.randf_range(-0.7, 0.7), 0.0, rng5.randf_range(-0.7, 0.7))
+			var mh := rng5.randf_range(0.3, 0.62)
+			_add_solid_cyl(root, mp + Vector3(0.0, mh * 0.5, 0.0), 0.09, 0.14, mh, mush_stem, false, 8)
+			_add_solid_cyl(root, mp + Vector3(0.0, mh + 0.08, 0.0), 0.05, rng5.randf_range(0.26, 0.4), 0.16, cap_mat, false, 10)
+	for i in 90:
+		var fang := rng5.randf_range(0.0, TAU)
+		var frad := rng5.randf_range(13.5, 26.0)
+		var fpos := Vector3(cos(fang) * frad, 0.14, -8.0 + sin(fang) * frad)
+		_add_solid_cyl(root, fpos, 0.13, 0.15, 0.1, flower_mats[i % flower_mats.size()], false, 6)
+	for i in 70:
+		var tang := rng5.randf_range(0.0, TAU)
+		var trad := rng5.randf_range(13.0, 27.0)
+		var tpos := Vector3(cos(tang) * trad, 0.24, -8.0 + sin(tang) * trad)
+		_add_solid_cyl(root, tpos, 0.02, 0.17, 0.48, tuft_mat, false, 6)
 
 	_add_boundary_ring(root, 36.0)
