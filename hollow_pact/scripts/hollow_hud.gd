@@ -21,6 +21,7 @@ signal save_game_requested()
 signal load_game_requested()
 signal return_to_title_requested()
 signal settings_changed()
+signal level_selected(lvl: int)
 
 const VIGNETTE_SHADER := """
 shader_type canvas_item;
@@ -509,6 +510,10 @@ var _controls_modal_root: Control
 
 var _pause_root: Control
 var _pause_load_btn: Button
+var level_select_open: bool = false
+var _level_select_root: Control = null
+var _level_btns: Dictionary = {}
+var _level_select_state: Dictionary = {}
 var _settings_root: Control
 var _settings_return_to: String = "pause"
 var _vol_slider: HSlider
@@ -548,7 +553,7 @@ func _ready() -> void:
 	_build_ui()
 
 func is_modal_open() -> bool:
-	return inspect_open or shop_open or backpack_open or dialogue_open or journal_open or finale_open or title_open or pause_open or settings_open or (_controls_modal_root != null and _controls_modal_root.visible)
+	return inspect_open or shop_open or backpack_open or dialogue_open or journal_open or finale_open or title_open or pause_open or settings_open or level_select_open or (_controls_modal_root != null and _controls_modal_root.visible)
 
 func _build_ui() -> void:
 	# 1. Fullscreen fatigue/damage vignette
@@ -632,7 +637,7 @@ func _build_ui() -> void:
 	add_child(_tr_controls_panel)
 
 	var ctrl_lbl := Label.new()
-	ctrl_lbl.text = "CONTROLS  ([H] to hide)\nWASD: Move   Shift: Sprint   Ctrl/C: Blue Dash Dodge (Perfect Dodge Slow-Mo!)\nLMB: 3-Hit Combo   RMB / F: Block & Timed PARRY   X / Shift+LMB: Heavy Cleave\nQ: Whirlwind / 100% CRIMSON ULTIMATE   R: Heal Potion   E: Interact / Wagon\nT: Day/Night (2x Loot!)   F1-F5: Levels 1-5   F6: City Hub   J: Quests"
+	ctrl_lbl.text = "CONTROLS  ([H] to hide)\nWASD: Move   Shift: Sprint   Ctrl/C: Blue Dash Dodge (Perfect Dodge Slow-Mo!)\nSPACE: Jump — HOLD Space in the air to SKY-SUSPEND (drains ENERGY; fight the L5 dragon aloft!)\nLMB: 3-Hit Combo (air swings spend ENERGY)   RMB / F: Block & Timed PARRY   X: Heavy Cleave\nQ: Whirlwind / 100% ENERGY CRIMSON FINISHER   R: Heal Potion   E: Interact / Wagon\nENERGY: +kills/parries/hits, −when struck (bites & kicks drain most)   T: Day/Night (2x Loot!)\nF1-F5: Levels 1-5 (later levels locked until the boss before them falls)   F6: City Hub   J: Quests"
 	ctrl_lbl.add_theme_font_size_override("font_size", 11)
 	ctrl_lbl.add_theme_color_override("font_color", HollowUIStyle.INK_DARK)
 	_tr_controls_panel.add_child(ctrl_lbl)
@@ -866,6 +871,7 @@ func _build_ui() -> void:
 	_build_journal_modal()
 	_build_finale_modal()
 	_build_pause_menu()
+	_build_level_select()
 	_build_settings_modal()
 	_build_controls_modal()
 	_build_title_screen()
@@ -1400,6 +1406,78 @@ func _build_opening_narration() -> void:
 	_narration_label.add_theme_color_override("font_color", Color(0.95, 0.91, 0.78))
 	_narration_panel.add_child(_narration_label)
 
+## Startup expedition picker: all five levels shown, Level 1 open, 2–5 locked
+## until the previous level's boss falls. Each card names its boss.
+func _build_level_select() -> void:
+	var sh := _make_modal_shell(640, 545, "SELECT EXPEDITION", HollowUIStyle.RIBBON_PLUM)
+	_level_select_root = sh["root"]
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 9)
+	sh["card"].add_child(vbox)
+
+	var sp := Control.new()
+	sp.custom_minimum_size = Vector2(0, 12)
+	vbox.add_child(sp)
+
+	var hint := Label.new()
+	hint.text = "Clear every monster in a level, then defeat its boss to open the next gate.\nYou defend the villagers — if the pack reaches them, fight it off first."
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.add_theme_font_size_override("font_size", 12)
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vbox.add_child(hint)
+
+	_level_btns.clear()
+	for lvl in range(1, 6):
+		var btn := HollowUIStyle.make_tactile_button("LEVEL %d" % lvl, "gold" if lvl == 1 else "parchment", 52.0)
+		var lv := lvl
+		btn.pressed.connect(func():
+			HollowAudio.play("ui_click", -5.0, 1.05)
+			level_selected.emit(lv)
+		)
+		vbox.add_child(btn)
+		_level_btns[lvl] = btn
+
+	var hub_btn := HollowUIStyle.make_tactile_button("Explore the Revived City Hub", "plum", 40.0)
+	hub_btn.pressed.connect(func():
+		HollowAudio.play("ui_click", -5.0, 0.95)
+		level_selected.emit(0)
+	)
+	vbox.add_child(hub_btn)
+
+func refresh_level_select(state: Dictionary) -> void:
+	_level_select_state = state
+	var levels: Dictionary = state.get("levels", {})
+	for lvl in range(1, 6):
+		var btn: Button = _level_btns.get(lvl, null)
+		if btn == null:
+			continue
+		var info: Dictionary = levels.get(lvl, {})
+		var unlocked := bool(info.get("unlocked", lvl == 1))
+		var completed := bool(info.get("completed", false))
+		var boss_name := String(info.get("boss_name", ""))
+		var short_name := String(info.get("short", "Level %d" % lvl))
+		if completed:
+			btn.text = "✓ Level %d: %s — CLEARED\nBoss: %s (replay)" % [lvl, short_name, boss_name]
+			btn.disabled = false
+		elif unlocked:
+			btn.text = "Level %d: %s\nBoss: %s" % [lvl, short_name, boss_name]
+			btn.disabled = false
+		else:
+			btn.text = "🔒 Level %d: %s — LOCKED\nDefeat the Level %d boss to open this gate." % [lvl, short_name, lvl - 1]
+			btn.disabled = true
+
+func open_level_select(state: Dictionary = {}) -> void:
+	close_all_modals(false)
+	level_select_open = true
+	_modal_scrim.visible = true
+	if _level_select_root != null:
+		_level_select_root.visible = true
+	refresh_level_select(state)
+	if _prompt_panel != null:
+		_prompt_panel.visible = false
+	HollowUIStyle.pop_in(_level_select_root)
+
 func _build_pause_menu() -> void:
 	var sh := _make_modal_shell(410, 415, "GAME PAUSED", HollowUIStyle.RIBBON_PLUM)
 	_pause_root = sh["root"]
@@ -1431,6 +1509,10 @@ func _build_pause_menu() -> void:
 	var btn_ctrl := HollowUIStyle.make_tactile_button("Controls Reference  [H]", "parchment", 38.0)
 	btn_ctrl.pressed.connect(func(): toggle_controls_card())
 	vbox.add_child(btn_ctrl)
+
+	var btn_levels := HollowUIStyle.make_tactile_button("Expedition Levels (1-5)", "gold", 38.0)
+	btn_levels.pressed.connect(func(): open_level_select(_level_select_state))
+	vbox.add_child(btn_levels)
 
 	var btn_title := HollowUIStyle.make_tactile_button("Return to Title Screen", "crimson", 38.0)
 	btn_title.pressed.connect(func(): return_to_title_requested.emit())
@@ -1855,6 +1937,9 @@ func update_boss_bar(vis: bool, boss_name: String, cur_hp: float, max_hp_v: floa
 		_boss_hp_lbl.text = "%d / %d" % [int(ceil(cur_hp)), int(round(max_hp_v))]
 
 func update_expedition_tracker(state: Dictionary) -> void:
+	_level_select_state = state
+	if level_select_open:
+		refresh_level_select(state)
 	if _exp_mode_lbl == null or _exp_obj_lbl == null:
 		return
 	var is_n := bool(state.get("is_night", HollowWorldState.is_night))
@@ -1898,10 +1983,12 @@ func update_combat_skills(cs: Dictionary) -> void:
 	var pots := int(cs.get("potions", 0))
 	var h_txt := "READY" if h_cd <= 0.05 else "%.1fs" % h_cd
 	var blk_txt := "GUARDING!" if blk else "Block/Parry"
-	var ult_txt := "★ CRIMSON FINISHER READY!" if ult >= 100.0 else "ULT %d%%" % int(round(ult))
+	var energy := float(cs.get("energy", ult))
+	var susp_txt := "  ☁ SKY-SUSPENDED!" if bool(cs.get("suspending", false)) else ""
+	var ult_txt := "★ CRIMSON FINISHER READY!" if energy >= 100.0 else "ENERGY %d%%" % int(round(energy))
 	var emp_tag := "  ★ 2.5x CRIT!" if emp else ""
-	_skills_lbl.text = "[LMB] Combo  |  [RMB/F] %s  |  [X] Cleave: %s  |  [Q] %s  |  [R] Pot (%d)%s" % [
-		blk_txt, h_txt, ult_txt, pots, emp_tag
+	_skills_lbl.text = "[LMB] Combo  |  [RMB/F] %s  |  [X] Cleave: %s  |  [Q] %s  |  [R] Pot (%d)%s%s" % [
+		blk_txt, h_txt, ult_txt, pots, emp_tag, susp_txt
 	]
 	if ult >= 100.0:
 		_skills_lbl.add_theme_color_override("font_color", Color(1.0, 0.36, 0.42))
@@ -2397,6 +2484,7 @@ func close_all_modals(emit_signal: bool = true) -> void:
 	if _pause_root != null: _pause_root.visible = false
 	if _settings_root != null: _settings_root.visible = false
 	if _controls_modal_root != null: _controls_modal_root.visible = false
+	if _level_select_root != null: _level_select_root.visible = false
 	if _title_overlay != null: _title_overlay.visible = false
 	inspect_open = false
 	shop_open = false
@@ -2406,6 +2494,7 @@ func close_all_modals(emit_signal: bool = true) -> void:
 	finale_open = false
 	pause_open = false
 	settings_open = false
+	level_select_open = false
 	title_open = false
 	set_gameplay_hud_visible(true)
 	_rebuild_hotbar()

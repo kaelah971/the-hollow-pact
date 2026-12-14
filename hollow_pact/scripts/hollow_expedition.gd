@@ -15,6 +15,9 @@ signal loot_collected(kind: String, amount: int, message: String)
 signal level_1_completed()
 signal citizen_rescue_alert(citizen: Node3D, banner_text: String)
 signal citizen_rescue_completed(citizen: Node3D, reward_msg: String)
+signal biome_boss_spawned(lvl: int, boss_name: String)
+signal level_unlocked(lvl: int)
+signal level_completed(lvl: int)
 
 const KILL_QUOTA := 12
 
@@ -838,6 +841,7 @@ var max_active_enemies: int = 12
 
 var _respawn_timer: float = 0.0
 var _boss_bar_shown: bool = false
+var _boss_spawned_this_trip: bool = false # boss gate: only after every regular monster is cleared
 
 const EXPEDITION_SPAWNS := [
 	{"kind": "beast",  "pos": Vector3(-11.0, 0.2, -33.5)}, # Shallow River West Ford combat!
@@ -859,13 +863,15 @@ func setup(w: HollowWorldBuilder, p: HollowPlayer, s: HollowSurvival) -> void:
 	level_progress.clear()
 	for lvl in range(1, 6):
 		var bdef: Dictionary = HollowBiomes.BIOME_DEFS[lvl]
+		var done_before := HollowWorldState.is_level_completed(lvl)
 		level_progress[lvl] = {
 			"kills": 0,
 			"quota": int(bdef.get("quota", 8)),
 			"wagon_saved": (lvl != 1),
-			"boss_defeated": false,
-			"completed": false,
+			"boss_defeated": done_before,
+			"completed": done_before,
 		}
+
 	_spawn_city_captain()
 	_spawn_wagon_ambush()
 	_spawn_expedition_pack()
@@ -1104,6 +1110,8 @@ func on_wagon_saved() -> void:
 	HollowAudio.play("quest_complete", -2.0, 1.05)
 	loot_collected.emit("gold", reward, "Supply Wagon saved! Reward: +$%d Gold!" % reward)
 	_check_level_1_completion()
+	if active_biome_level >= 1:
+		_finalize_biome_completion(active_biome_level)
 	_emit_quest_state()
 
 func _check_level_1_completion() -> void:
@@ -1120,6 +1128,9 @@ func _check_level_1_completion() -> void:
 		level_1_done = true
 		if level_progress.has(1):
 			level_progress[1]["completed"] = true
+		if HollowWorldState.complete_level(1):
+			level_completed.emit(1)
+			level_unlocked.emit(2)
 		if world_ref != null and world_ref.has_method("spawn_city_gate_guards"):
 			world_ref.spawn_city_gate_guards()
 		HollowAudio.play("world_transform", -2.5)
@@ -1142,11 +1153,51 @@ func _clear_biome_encounter() -> void:
 	_boss_bar_shown = false
 	boss_bar_updated.emit(false, "", 0.0, 1.0)
 
+func _count_alive_regular_monsters() -> int:
+	var n := 0
+	for m in biome_monsters:
+		if is_instance_valid(m) and not m.is_dead and not m.is_boss:
+			n += 1
+	return n
+
+## Boss gate: the level boss only arrives once every regular monster in the
+## biome is cleared. Clearing the pack triggers its entrance (roar + banner).
+func _maybe_spawn_biome_boss() -> void:
+	if active_biome_level < 1 or _boss_spawned_this_trip or biome_boss != null:
+		return
+	var lp: Dictionary = level_progress.get(active_biome_level, {})
+	if bool(lp.get("boss_defeated", false)) or bool(lp.get("completed", false)):
+		return
+	if _count_alive_regular_monsters() > 0:
+		return
+	var bdef: Dictionary = HollowBiomes.BIOME_DEFS[active_biome_level]
+	_boss_spawned_this_trip = true
+	biome_boss = HollowTacticalAI.TacticalMonster.new()
+	biome_boss.name = "L%d_Boss_%s" % [active_biome_level, String(bdef["boss_kind"])]
+	biome_boss.configure(String(bdef["boss_kind"]), "boss", active_biome_level, bdef["boss_pos"], false, player_ref, survival_ref, world_ref)
+	biome_boss.defeated.connect(_on_tactical_monster_defeated)
+	add_child(biome_boss)
+	biome_monsters.append(biome_boss)
+	var boss_name := String(bdef.get("boss_name", "BOSS"))
+	HollowAudio.play("dragon_roar" if String(bdef.get("boss_kind", "")) == "apex_behemoth" else "werewolf_roar", -1.5)
+	biome_boss_spawned.emit(active_biome_level, boss_name)
+	_emit_quest_state()
+
 func travel_to_level(lvl: int) -> Dictionary:
 	if not HollowBiomes.BIOME_DEFS.has(lvl) or world_ref == null or world_ref.biomes == null or player_ref == null:
 		return {"ok": false, "message": "Invalid expedition level."}
+	# Sequential unlock: only Level 1 starts open; each boss kill opens the next level.
+	if not HollowWorldState.is_level_unlocked(lvl) and not bool(level_progress.get(lvl, {}).get("completed", false)):
+		return {"ok": false, "locked": true, "level": lvl, "message": "Level %d is LOCKED — clear the level before it and defeat its boss to open the gate." % lvl}
 	_clear_biome_encounter()
+	_boss_spawned_this_trip = false
 	active_biome_level = lvl
+	# Fresh trip quota = exactly the regular roster (+ L1 wagon ambush pair).
+	var _bdef0: Dictionary = HollowBiomes.BIOME_DEFS[lvl]
+	var _eff_quota := mini(Array(_bdef0.get("mobs", [])).size(), max_active_enemies - 1) + (2 if lvl == 1 and not wagon_saved else 0)
+	if level_progress.has(lvl) and not bool(level_progress[lvl].get("completed", false)):
+		level_progress[lvl]["quota"] = _eff_quota
+		level_progress[lvl]["kills"] = 0
 	world_ref.biomes.set_active_biome(lvl)
 	var bdef: Dictionary = HollowBiomes.BIOME_DEFS[lvl]
 	var spawn_pt: Vector3 = bdef["spawn"]
@@ -1189,15 +1240,8 @@ func travel_to_level(lvl: int) -> Dictionary:
 			biome_monsters.append(ab)
 			biome_wagon.ambush_beasts.append(ab)
 
-	# Spawn Biome Multi-Phase Boss (driven by LimboAI LimboHSM!)
-	var lp: Dictionary = level_progress.get(lvl, {})
-	if not bool(lp.get("boss_defeated", false)):
-		biome_boss = HollowTacticalAI.TacticalMonster.new()
-		biome_boss.name = "L%d_Boss_%s" % [lvl, String(bdef["boss_kind"])]
-		biome_boss.configure(String(bdef["boss_kind"]), "boss", lvl, bdef["boss_pos"], false, player_ref, survival_ref, world_ref)
-		biome_boss.defeated.connect(_on_tactical_monster_defeated)
-		add_child(biome_boss)
-		biome_monsters.append(biome_boss)
+	# Boss stays gated until the regular pack is cleared (see _maybe_spawn_biome_boss).
+	_maybe_spawn_biome_boss()
 
 	_emit_quest_state()
 	return {"ok": true, "level": lvl, "name": String(bdef["name"]), "biome": bdef}
@@ -1215,6 +1259,22 @@ func return_to_city_hub() -> Dictionary:
 		player_ref.first_person = false
 	_emit_quest_state()
 	return {"ok": true, "message": "Returned to the Expanded Revived City Hub!"}
+
+## Single completion path: full clear + boss down (+ L1 wagon) completes the
+## level, persists the flag and unlocks the next gate — whichever order the
+## player finishes the conditions in (wagon escort may come after the boss).
+func _finalize_biome_completion(lvl: int) -> void:
+	var lp: Dictionary = level_progress.get(lvl, {})
+	if bool(lp.get("completed", false)):
+		return
+	if int(lp.get("kills", 0)) >= int(lp.get("quota", 8)) and bool(lp.get("boss_defeated", false)) and (lvl != 1 or wagon_saved):
+		lp["completed"] = true
+		level_progress[lvl] = lp
+		if HollowWorldState.complete_level(lvl):
+			level_completed.emit(lvl)
+			if lvl < 5:
+				level_unlocked.emit(lvl + 1)
+				HollowAudio.play("quest_complete", -2.0, 1.1)
 
 func _on_tactical_monster_defeated(m: HollowTacticalAI.TacticalMonster) -> void:
 	if m == null or not is_instance_valid(m):
@@ -1248,9 +1308,12 @@ func _on_tactical_monster_defeated(m: HollowTacticalAI.TacticalMonster) -> void:
 	if biome_wagon != null and is_instance_valid(biome_wagon):
 		biome_wagon.refresh_ambush_state()
 
-	if int(lp.get("kills", 0)) >= int(lp.get("quota", 8)) and bool(lp.get("boss_defeated", false)) and (lvl != 1 or wagon_saved):
-		lp["completed"] = true
 	level_progress[lvl] = lp
+	# Clearing the last regular monster opens the boss gate.
+	if not m.is_boss:
+		_maybe_spawn_biome_boss()
+	# Boss kill + full clear completes the level and unlocks the next gate.
+	_finalize_biome_completion(lvl)
 	if lvl == 1:
 		_check_level_1_completion()
 	_emit_quest_state()
@@ -1277,6 +1340,21 @@ func handle_captain_talk() -> Dictionary:
 	}
 
 func get_quest_state() -> Dictionary:
+	var levels_info := {}
+	for lvl in range(1, 6):
+		var lp_i: Dictionary = level_progress.get(lvl, {})
+		var bdef_i: Dictionary = HollowBiomes.BIOME_DEFS[lvl]
+		levels_info[lvl] = {
+			"name": String(bdef_i.get("name", "Level %d" % lvl)),
+			"short": String(bdef_i.get("short", "")),
+			"boss_name": String(bdef_i.get("boss_name", "")),
+			"boss_kind": String(bdef_i.get("boss_kind", "")),
+			"unlocked": HollowWorldState.is_level_unlocked(lvl) or bool(lp_i.get("completed", false)),
+			"completed": HollowWorldState.is_level_completed(lvl) or bool(lp_i.get("completed", false)),
+			"kills": int(lp_i.get("kills", 0)),
+			"quota": int(lp_i.get("quota", 8)),
+			"boss_defeated": bool(lp_i.get("boss_defeated", false)),
+		}
 	var active_lp: Dictionary = level_progress.get(maxi(1, active_biome_level), {})
 	var bname := "Revived City Hub (Select Gate L1-L5)" if active_biome_level == 0 else String(HollowBiomes.BIOME_DEFS[active_biome_level]["name"])
 	return {
@@ -1290,6 +1368,8 @@ func get_quest_state() -> Dictionary:
 		"boss_name": String(HollowBiomes.BIOME_DEFS[maxi(1, active_biome_level)]["boss_name"]),
 		"completed": bool(active_lp.get("completed", level_1_done)) if active_biome_level >= 1 else level_1_done,
 		"level_progress": level_progress,
+		"levels": levels_info,
+		"boss_spawned": biome_boss != null and is_instance_valid(biome_boss),
 		"citizens_saved": citizens_saved,
 		"xp": xp_total,
 		"is_night": HollowWorldState.is_night,

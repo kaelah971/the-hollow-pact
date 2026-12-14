@@ -173,6 +173,19 @@ func _setup_revived_city_expedition() -> void:
 		if hud != null:
 			hud.show_toast("LEVEL 1 COMPLETE! 2 City Gate Guards have arrived at the North Entrance Archway!", 6.0)
 	)
+	expedition.biome_boss_spawned.connect(func(blvl, boss_name):
+		if hud != null:
+			var hint := " Hold SPACE in the air to Sky-Suspend and strike it aloft!" if blvl == 5 else ""
+			hud.show_toast("⚔ BOSS: %s has entered the arena!%s" % [boss_name.to_upper(), hint], 5.5)
+	)
+	expedition.level_completed.connect(func(clvl):
+		if hud != null:
+			hud.show_toast("✓ LEVEL %d CLEARED! The land breathes again — for now." % clvl, 5.5)
+	)
+	expedition.level_unlocked.connect(func(ulvl):
+		if hud != null:
+			hud.show_toast("🔓 LEVEL %d UNLOCKED! Its gate now stands open in the select screen [Esc]." % ulvl, 6.0)
+	)
 	expedition.citizen_rescue_alert.connect(func(_c, msg):
 		if hud != null:
 			hud.show_toast(msg, 5.0)
@@ -395,6 +408,7 @@ func _setup_hud() -> void:
 	hud.dialogue_choice_clicked.connect(_on_dialogue_choice_clicked)
 	hud.hotbar_action_clicked.connect(_on_hotbar_action_clicked)
 	hud.modal_closed.connect(_on_modal_closed)
+	hud.level_selected.connect(_on_level_selected)
 	hud.new_game_requested.connect(_on_new_game_requested)
 	hud.continue_game_requested.connect(_on_continue_game_requested)
 	hud.save_game_requested.connect(_on_save_game_requested)
@@ -443,24 +457,57 @@ func _on_new_game_requested() -> void:
 	player.pitch = -0.18
 	player.velocity = Vector3.ZERO
 	hud.close_title_screen()
-	_on_modal_closed()
 	if day_night != null:
 		day_night.apply_now()
 	if expedition != null:
 		hud.update_expedition_tracker(expedition.get_quest_state())
 	_refresh_quests()
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	hud.show_toast("Revived City Hub: Speak with City Captain [E] or cross the North Archway & River Bridge!", 5.5)
+	# After the startup screen: the expedition picker (L1 open, L2–L5 locked).
+	hud.open_level_select(expedition.get_quest_state() if expedition != null else {})
+	_enter_modal_state()
+	hud.show_toast("Choose an expedition — Level 1 is open; Levels 2–5 unlock behind their bosses.", 5.5)
 
 func _on_continue_game_requested() -> void:
 	if HollowSave.load_game(self):
 		_set_world_labels_visible(true)
 		hud.close_title_screen()
-		_on_modal_closed()
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-		hud.show_toast("Loaded saved journey (Day %d, $%d)." % [HollowWorldState.day_number, HollowWorldState.money], 4.0)
+		hud.open_level_select(expedition.get_quest_state() if expedition != null else {})
+		_enter_modal_state()
+		hud.show_toast("Loaded saved journey (Day %d, $%d) — pick an expedition." % [HollowWorldState.day_number, HollowWorldState.money], 4.0)
 	else:
 		_on_new_game_requested()
+
+## Level-select choice: 0 = hub stroll, 1..5 = deploy (locked levels bounce back).
+func _on_level_selected(lvl: int) -> void:
+	if hud == null:
+		return
+	hud.close_all_modals(false)
+	if lvl <= 0:
+		_on_modal_closed()
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		hud.show_toast("Revived City Hub: Speak with the City Captain [E] or open Expedition Levels from the pause menu [Esc].", 5.0)
+		return
+	var res := deploy_to_biome_level(lvl)
+	if bool(res.get("ok", false)):
+		_on_modal_closed()
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	else:
+		hud.open_level_select(expedition.get_quest_state() if expedition != null else {})
+		_enter_modal_state()
+		hud.show_toast(String(res.get("message", "That gate is locked.")), 4.5)
+
+## The overworld dragon is NOT a Level 1–5 expedition presence: the dragon boss
+## belongs to Level 5's basin (apex_behemoth). Hide/disable it in every biome.
+func _update_overworld_dragon_gate() -> void:
+	if monster_spawner == null or monster_spawner.dragon == null:
+		return
+	var in_biome := expedition != null and expedition.active_biome_level >= 1
+	var active := not in_biome
+	monster_spawner.dragon.visible = active
+	monster_spawner.dragon.process_mode = Node.PROCESS_MODE_INHERIT if active else Node.PROCESS_MODE_DISABLED
+
+func is_overworld_dragon_active() -> bool:
+	return monster_spawner != null and monster_spawner.dragon != null and monster_spawner.dragon.visible
 
 func _on_save_game_requested() -> void:
 	if HollowSave.save_game(player):
@@ -602,20 +649,24 @@ func deploy_to_biome_level(lvl: int) -> Dictionary:
 		return {"ok": false}
 	var res := expedition.travel_to_level(lvl)
 	if bool(res.get("ok", false)):
+		_update_overworld_dragon_gate()
 		if day_night != null:
 			day_night.active_biome_override = res.get("biome", {})
 			day_night.apply_now()
 		HollowAudio.play("quest_complete", -4.5, 1.05)
 		if hud != null:
-			hud.show_toast("Deployed to %s! Press [F6] or use the Return Waystone for City Hub." % String(res.get("name", "")), 4.5)
+			hud.show_toast("Deployed to %s! Clear every monster, then face its boss. [F6] returns to the City Hub." % String(res.get("name", "")), 4.5)
 			hud.update_expedition_tracker(expedition.get_quest_state())
 		_refresh_quests()
+	elif hud != null:
+		hud.show_toast(String(res.get("message", "That gate is locked.")), 4.5)
 	return res
 
 func return_to_city_hub() -> Dictionary:
 	if expedition == null:
 		return {"ok": false}
 	var res := expedition.return_to_city_hub()
+	_update_overworld_dragon_gate()
 	if day_night != null:
 		day_night.active_biome_override = {}
 		day_night.apply_now()

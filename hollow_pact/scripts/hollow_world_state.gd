@@ -67,6 +67,37 @@ static func set_flag(flag_name: String, value: bool = true) -> void:
 static func has_flag(flag_name: String) -> bool:
 	return bool(flags.get(flag_name, false))
 
+# --- Expedition Level Progression (5 levels, sequential unlock) ---
+# Level 1 is always open. Level N (2..5) opens only when level N-1 is completed
+# (all its monsters cleared, then its boss defeated). Flags persist in the save.
+static func level_completed_flag(lvl: int) -> String:
+	return "level_%d_completed" % lvl
+
+static func is_level_completed(lvl: int) -> bool:
+	return has_flag(level_completed_flag(lvl))
+
+static func is_level_unlocked(lvl: int) -> bool:
+	if lvl <= 1:
+		return true
+	if lvl > 5:
+		return false
+	return is_level_completed(lvl - 1)
+
+static func complete_level(lvl: int) -> bool:
+	# Returns true only on the first completion (when the next level unlocks).
+	var first := not is_level_completed(lvl)
+	set_flag(level_completed_flag(lvl), true)
+	if lvl >= 1 and lvl < 5:
+		set_flag("level_%d_unlocked" % (lvl + 1), true)
+	return first
+
+static func max_unlocked_level() -> int:
+	var m := 1
+	for lvl in range(2, 6):
+		if is_level_unlocked(lvl):
+			m = lvl
+	return m
+
 static func add_item(item_id: String, amount: int = 1) -> void:
 	if item_id.is_empty() or amount <= 0:
 		return
