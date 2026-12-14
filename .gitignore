@@ -1,3 +1,7 @@
 .godot/
 build/
 *.tmp
+# capture-harness frames: regenerable evidence, ~822 MB on disk at handover.
+# Already-tracked screenshots stay tracked; force-add individual keepers with git add -f.
+screenshots/
+out.txt
