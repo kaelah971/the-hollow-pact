@@ -25,6 +25,21 @@ func _wait_frames(n: int) -> void:
 	for _i in n:
 		await process_frame
 
+## Clear every regular monster in the active biome (opens the boss gate).
+func _wipe_regulars(game) -> void:
+	var mobs: Array = game.expedition.biome_monsters.duplicate()
+	for m in mobs:
+		if is_instance_valid(m) and not m.is_boss and not m.is_dead:
+			m.apply_damage(99999.0, game.player, true)
+	await _wait_frames(4)
+
+## Kill the gated biome boss (after the pack wipe) to complete/unlock.
+func _kill_boss(game) -> void:
+	var boss = game.expedition.biome_boss
+	if boss != null and is_instance_valid(boss):
+		boss.apply_damage(999999.0, game.player, true)
+	await _wait_frames(4)
+
 func _run_all() -> void:
 	var capture_mode := DisplayServer.get_name() != "headless"
 	var out_dir := "C:/Users/emman/.gemini/antigravity/brain/5543d6d4-3b2e-44d5-85f7-50e492df12d6/scratch"
@@ -67,13 +82,17 @@ func _run_all() -> void:
 	HollowTacticalAI.CombatDirector.reset()
 
 	# 6. Deploy & Verify ALL 5 Distinct Biomes + LimboAI Boss HSM + Beehave Mob Trees + Strict 3D OTS Camera!
+	# Sequential unlock: before Level 1 is cleared, Level 2's gate refuses entry.
+	var r_locked := game.deploy_to_biome_level(2)
+	_assert(not bool(r_locked.get("ok", false)) and bool(r_locked.get("locked", false)), "Level 2 gate LOCKED until Level 1 boss falls")
+
 	# --- LEVEL 1: SHADOW FERN TRAIL ---
 	var r1 := game.deploy_to_biome_level(1)
 	await _wait_frames(6)
 	_assert(bool(r1.get("ok", false)) and game.world.biomes.active_level == 1, "Deployed cleanly to Level 1: Shadow Fern Trail")
 	_assert(not game.player.first_person and game.player._spring_arm.position.x > 0.45, "Level 1 maintains strict full 3D OTS camera")
 	_assert(game.expedition.biome_wagon != null, "Level 1 Shadow Fern Trail Wagon Ambush spawned")
-	_assert(game.expedition.biome_boss != null and game.expedition.biome_boss.limbo_hsm != null, "Level 1 Boss powered by real LimboAI LimboHSM")
+	_assert(game.expedition.biome_boss == null, "Level 1 Boss GATED until the regular pack is cleared")
 	var has_beehave_mob := false
 	for m in game.expedition.biome_monsters:
 		if not m.is_boss and m.beehave_tree != null:
@@ -88,6 +107,13 @@ func _run_all() -> void:
 		await _wait_frames(4)
 		root.get_viewport().get_texture().get_image().save_png(out_dir + "/biome_1_shadow_fern_wagon.png")
 		print("[SHOT] Saved biome_1_shadow_fern_wagon.png")
+
+	# Clearing the pack opens the boss gate; killing the boss unlocks Level 2.
+	await _wipe_regulars(game)
+	_assert(game.expedition.biome_boss != null and game.expedition.biome_boss.monster_kind == "alpha_pack_beast" and game.expedition.biome_boss.limbo_hsm != null, "Level 1 Boss spawned after pack clear, powered by real LimboAI LimboHSM")
+	game.expedition.on_wagon_saved()
+	await _kill_boss(game)
+	_assert(HollowWorldState.is_level_completed(1) and HollowWorldState.is_level_unlocked(2), "Level 1 completion unlocked Level 2")
 
 	# --- LEVEL 2: FLOODED RIVER FIELDS (Raised Grassy/Muddy Fields + Shallow River Combat!) ---
 	var r2 := game.deploy_to_biome_level(2)
@@ -105,24 +131,37 @@ func _run_all() -> void:
 		root.get_viewport().get_texture().get_image().save_png(out_dir + "/biome_2_flooded_river_fields.png")
 		print("[SHOT] Saved biome_2_flooded_river_fields.png")
 
+	await _wipe_regulars(game)
+	_assert(game.expedition.biome_boss != null and game.expedition.biome_boss.monster_kind == "drowned_warden", "Level 2 Drowned Warden Boss spawned after pack clear")
+	await _kill_boss(game)
+	_assert(HollowWorldState.is_level_unlocked(3), "Level 2 completion unlocked Level 3")
+
 	# --- LEVEL 3: MOONLIT TIMBERLINE ---
 	var r3 := game.deploy_to_biome_level(3)
 	await _wait_frames(4)
 	_assert(bool(r3.get("ok", false)) and game.world.biomes.active_level == 3, "Deployed cleanly to Level 3: Moonlit Timberline")
-	_assert(game.expedition.biome_boss != null and game.expedition.biome_boss.monster_kind == "bloodfang_lycan", "Level 3 Bloodfang Lycan Boss spawned")
+	await _wipe_regulars(game)
+	_assert(game.expedition.biome_boss != null and game.expedition.biome_boss.monster_kind == "bloodfang_lycan", "Level 3 Bloodfang Lycan Boss spawned after pack clear")
+	await _kill_boss(game)
+	_assert(HollowWorldState.is_level_unlocked(4), "Level 3 completion unlocked Level 4")
 
 	# --- LEVEL 4: SUNKEN BLOOD MARSH ---
 	var r4 := game.deploy_to_biome_level(4)
 	await _wait_frames(4)
 	_assert(bool(r4.get("ok", false)) and game.world.biomes.active_level == 4, "Deployed cleanly to Level 4: Sunken Blood Marsh")
-	_assert(game.expedition.biome_boss != null and game.expedition.biome_boss.monster_kind == "swamp_sovereign", "Level 4 Swamp Sovereign Boss spawned")
+	await _wipe_regulars(game)
+	_assert(game.expedition.biome_boss != null and game.expedition.biome_boss.monster_kind == "swamp_sovereign", "Level 4 Swamp Sovereign Boss spawned after pack clear")
+	await _kill_boss(game)
+	_assert(HollowWorldState.is_level_unlocked(5), "Level 4 completion unlocked Level 5")
 
 	# --- LEVEL 5: ROCKY BOSS BASIN + MULTI-PHASE LIMBO HSM + FAL VFX + ACTIVE RAGDOLL! ---
 	var r5 := game.deploy_to_biome_level(5)
 	await _wait_frames(6)
 	_assert(bool(r5.get("ok", false)) and game.world.biomes.active_level == 5, "Deployed cleanly to Level 5: Rocky Boss Basin")
+	await _wipe_regulars(game)
 	var apex := game.expedition.biome_boss
-	_assert(apex != null and apex.monster_kind == "apex_behemoth", "Level 5 Elder Dragon / Apex Behemoth Boss spawned")
+	_assert(apex != null and apex.monster_kind == "apex_behemoth", "Level 5 Elder Dragon / Apex Behemoth Boss spawned after pack clear — the dragon lives here, not in Level 1")
+	_assert(not game.is_overworld_dragon_active(), "Overworld dragon suppressed inside expedition biomes (L5 boss is the dragon)")
 	_assert(not game.player.first_person and game.player._spring_arm.position.x > 0.45, "Level 5 maintains strict full 3D OTS camera")
 
 	# Test LimboAI Boss Phase 1 -> Phase 2 -> Phase 3 transitions + fal.ai VFX!
@@ -140,18 +179,13 @@ func _run_all() -> void:
 		root.get_viewport().get_texture().get_image().save_png(out_dir + "/biome_5_rocky_boss_basin.png")
 		print("[SHOT] Saved biome_5_rocky_boss_basin.png")
 
-	# Test Active Physics Ragdoll on Finishing Blow!
-	var first_mob: HollowTacticalAI.TacticalMonster = null
-	for m in game.expedition.biome_monsters:
-		if is_instance_valid(m) and not m.is_boss and not m.is_dead:
-			first_mob = m
-			break
-	if first_mob != null:
-		var mob_name := first_mob.name
-		first_mob.apply_damage(999.0, game.player, true)
-		await _wait_frames(3)
-		var rag := game.expedition.get_node_or_null(mob_name + "_ActiveRagdoll")
-		_assert(rag != null and rag is RigidBody3D, "Active Physics Ragdoll (RigidBody3D) spawned on finishing blow!")
+	# Test Active Physics Ragdoll on Finishing Blow (the dragon boss)!
+	var apex_name := apex.name
+	apex.apply_damage(999999.0, game.player, true)
+	await _wait_frames(3)
+	var rag := game.expedition.get_node_or_null(apex_name + "_ActiveRagdoll")
+	_assert(rag != null and rag is RigidBody3D, "Active Physics Ragdoll (RigidBody3D) spawned on finishing blow!")
+	_assert(HollowWorldState.is_level_completed(5), "Level 5 dragon boss kill completes the final level")
 
 	# 7. Return cleanly to Expanded Revived City Hub
 	var ret := game.return_to_city_hub()

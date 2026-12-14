@@ -39,7 +39,7 @@ func _run() -> void:
 	# 1. Verify all 6 connected greybox zones exist and detect properly
 	_check(world != null and player != null and hud != null, "World, Player, and HUD initialized")
 	_check(world.zone_centers.size() == 6, "All 6 zones registered (%d/6)" % world.zone_centers.size())
-	_check(world.get_zone_at(world.zone_centers["village"]) == "The Deserted Village", "Zone 1 detected: The Deserted Village")
+	_check(world.get_zone_at(world.zone_centers["village"]) == "Revived City Hub", "Zone 1 detected: Revived City Hub (renamed from Deserted Village in the Dec 14 revived-city expansion)")
 	_check(world.get_zone_at(world.zone_centers["traders_post"]) == "The Trader's Post", "Zone 2 detected: The Trader's Post")
 	_check(world.get_zone_at(world.zone_centers["swamp"]) == "The Swamp & Waterways", "Zone 3 detected: The Swamp & Waterways")
 	_check(world.get_zone_at(world.zone_centers["swamp_island"]) == "The Swamp Island House", "Zone 4 detected: The Swamp Island House")
