@@ -1037,7 +1037,7 @@ func _process(delta: float) -> void:
 		tracked_name = String(HollowBiomes.BIOME_DEFS[active_biome_level].get("boss_name", "BOSS"))
 		tracked_hp = biome_boss.hp
 		tracked_max_hp = biome_boss.max_hp
-	elif active_biome_level == 0 and alpha_boss != null and is_instance_valid(alpha_boss) and not alpha_boss.is_dead:
+	elif active_biome_level == 0 and alpha_boss != null and is_instance_valid(alpha_boss) and not alpha_boss.is_dead and not _l1_alpha_gated:
 		tracked_boss_node = alpha_boss
 		tracked_name = "ALPHA PACK BEAST"
 		tracked_hp = alpha_boss.hp
