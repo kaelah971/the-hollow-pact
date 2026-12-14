@@ -2,16 +2,20 @@ extends CharacterBody3D
 ## Third-person player: WASD + mouse, Shift sprint, Ctrl/C crouch, Space jump.
 ## Animations are Mixamo / Quaternius clips retargeted to the humanoid profile (AnimUtil).
 
-const WALK_SPEED := 1.85
+const WALK_SPEED := 2.45
 ## The ground speed each locomotion clip was authored at. Playback is scaled by speed / this, so her feet
 ## stay planted instead of skating: getting this wrong is what makes a character look like she is gliding.
-const WALK_CLIP := 1.45
-const SPRINT_CLIP := 4.30
-const RUN_SPEED := 5.6
+const WALK_CLIP := 1.55
+const SPRINT_CLIP := 4.60
+const RUN_SPEED := 6.1
 const CROUCH_SPEED := 1.25
+const SQUEEZE_SPEED := 0.78
 const ACCEL := 10.0
 const AIR_ACCEL := 3.0
-const MOUSE_SENS := 0.0025
+const MOUSE_SENS := 0.0028
+const MIN_SPRING := 1.35
+const MAX_SPRING := 5.5
+const DEFAULT_SPRING := 2.85
 const GRAVITY := 18.0
 const JUMP_VELOCITY := 5.4       # ~0.8 m apex: logs, rubble, low walls; never a tree
 const COYOTE := 0.12
@@ -38,6 +42,10 @@ var auto_crouch := false
 var auto_jump := false
 var crouched := false
 var sprinting := false
+var squeezing := false
+var _squeeze_t := 0.0
+var _desired_spring := DEFAULT_SPRING
+var _orbit_dragging := false
 var _cur_anim := ""
 var _air_time := 0.0
 var _since_jump := 9.0
@@ -62,6 +70,9 @@ var aim_mult := 1.0              # aiming a bow slows her to a walk
 var wade_mult := 1.0             # wading in the swamp slows her
 var wade_dip := 0.0             # ... and sinking into it pulls the camera down with her
 var relic_mult := 1.0           # a relic on her back is a weight she carries
+var sword_stance := ""          # "", "forward" (guard in front), or "drag" (Viking low floor-drag)
+var _dash_vel := Vector3.ZERO
+var _dash_t := 0.0
 
 func _ready() -> void:
 	collision_layer = Layers.PLAYER
@@ -70,11 +81,16 @@ func _ready() -> void:
 	floor_snap_length = 0.35
 	var skel: Skeleton3D = model.find_child("GeneralSkeleton", true, false)
 	anim.add_animation_library("", AnimUtil.build_library(anim, skel,
-		["idle", "walk", "sprint", "crouch_idle", "crouch_fwd", "jump_start", "jump_loop", "jump_land", "hit", "death", "pickup", "interact",
-		"slash", "sit_enter", "sit_idle", "sit_exit", "kneel"],
-		["jump_start", "jump_land", "hit", "death", "pickup", "interact", "slash", "sit_enter", "sit_exit"]))
+		["idle", "walk", "jog_fwd", "sprint", "crouch_idle", "crouch_fwd", "squeeze",
+		"sword_idle", "sword_walk", "sword_run", "sword_drag_idle", "sword_drag_walk", "sword_drag_run",
+		"jump_start", "jump_loop", "jump_land", "hit", "death", "pickup", "interact",
+		"slash", "slash_1", "slash_2", "slash_3", "dash_slash", "draw_sword", "sheathe_sword",
+		"sit_enter", "sit_idle", "sit_exit", "kneel"],
+		["jump_start", "jump_land", "hit", "death", "pickup", "interact",
+		"slash", "slash_1", "slash_2", "slash_3", "dash_slash", "draw_sword", "sheathe_sword", "sit_enter", "sit_exit"]))
 	spring.add_excluded_object(get_rid())
 	spring.collision_mask = Layers.WORLD
+	spring.spring_length = DEFAULT_SPRING
 	_play("idle")
 	model.rotation.y = PI  # face away from the camera (forward, -Z) at spawn
 
@@ -89,6 +105,14 @@ func clear_override() -> void:
 	anim_override = ""
 	_cur_anim = ""
 
+## Smooth forward combat lunge/dash impulse (collision-safe via move_and_slide).
+func apply_dash(dir: Vector3, speed: float, duration: float) -> void:
+	var d := Vector3(dir.x, 0.0, dir.z)
+	if d.length() < 0.01:
+		return
+	_dash_vel = d.normalized() * speed
+	_dash_t = duration
+
 func _play(n: String, speed := 1.0, blend := 0.25) -> void:
 	anim.speed_scale = speed
 	if _cur_anim != n:
@@ -96,16 +120,29 @@ func _play(n: String, speed := 1.0, blend := 0.25) -> void:
 		anim.play(n, blend)
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed and controls_enabled:
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and controls_enabled:
-		yaw -= event.relative.x * MOUSE_SENS
-		# look anywhere: straight up and down in first person, and as far as the over-the-shoulder rig can
-		# go without the camera climbing inside her back
-		var lo := -1.45 if first_person else -1.15
-		var hi := 1.45 if first_person else 1.35
-		pitch = clamp(pitch - event.relative.y * MOUSE_SENS, lo, hi)
+	if event is InputEventMouseButton and controls_enabled:
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed and not first_person:
+			_desired_spring = clampf(_desired_spring - 0.35, MIN_SPRING, MAX_SPRING)
+			spring.spring_length = _desired_spring
+			return
+		if event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed and not first_person:
+			_desired_spring = clampf(_desired_spring + 0.35, MIN_SPRING, MAX_SPRING)
+			spring.spring_length = _desired_spring
+			return
+		if event.button_index == MOUSE_BUTTON_RIGHT or event.button_index == MOUSE_BUTTON_MIDDLE:
+			_orbit_dragging = event.pressed
+		if event.pressed and (event.button_index == MOUSE_BUTTON_LEFT or event.button_index == MOUSE_BUTTON_RIGHT or event.button_index == MOUSE_BUTTON_MIDDLE):
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if event is InputEventMouseMotion and controls_enabled:
+		# Full 360-degree camera orbit: works whenever mouse is captured OR while dragging
+		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or _orbit_dragging:
+			yaw = wrapf(yaw - event.relative.x * MOUSE_SENS, -PI, PI)
+			# Full vertical look from steep overhead down to looking straight up at treetops/dragon
+			var lo := -1.48 if first_person else -1.32
+			var hi := 1.48 if first_person else 1.28
+			pitch = clampf(pitch - event.relative.y * MOUSE_SENS, lo, hi)
 	if event.is_action_pressed("ui_cancel"):
+		_orbit_dragging = false
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 ## How far her movement can be heard (metres). Zombies use it; crouching is silent.
@@ -171,9 +208,24 @@ func _physics_process(delta: float) -> void:
 	cam_pivot.rotation = Vector3(pitch, yaw + cam_orbit, 0)
 	if cam_height_override >= 0.0: cam_pivot.position.y = cam_height_override
 	else: cam_pivot.position.y = lerpf(cam_pivot.position.y, (CAM_CROUCH if crouched else CAM_STAND) - wade_dip, clampf(8.0 * delta, 0.0, 1.0))
-	# horizontal movement
+	# horizontal movement + tight-tree-gap squeeze/climb detection
 	var dir := Basis(Vector3.UP, yaw) * Vector3(input.x, 0, input.y)
-	var max_speed := CROUCH_SPEED if crouched else (RUN_SPEED if sprinting else WALK_SPEED)
+	var squeeze_info := _check_tree_squeeze(dir, on_floor)
+	squeezing = bool(squeeze_info["active"])
+	if squeezing:
+		_squeeze_t += delta
+		var gap_nudge: Vector3 = squeeze_info["nudge"]
+		if gap_nudge.length() > 0.01:
+			dir = (dir * 0.72 + gap_nudge * 0.28).normalized()
+	else:
+		_squeeze_t = 0.0
+		model.position.y = lerpf(model.position.y, 0.0, clampf(10.0 * delta, 0.0, 1.0))
+
+	var max_speed := CROUCH_SPEED if crouched else (SQUEEZE_SPEED if squeezing else (RUN_SPEED if sprinting else WALK_SPEED))
+	if squeezing:
+		# Rhythmic struggle surge as she pushes and climbs between the two trunks
+		max_speed *= 0.65 + 0.50 * absf(sin(_squeeze_t * 4.5))
+		model.position.y = absf(sin(_squeeze_t * 4.5)) * 0.14
 	if _stagger > 0.0:
 		_stagger -= delta
 		input = Vector2.ZERO
@@ -181,6 +233,9 @@ func _physics_process(delta: float) -> void:
 	max_speed *= speed_mult * aim_mult * wade_mult * relic_mult
 	var accel := ACCEL if on_floor else AIR_ACCEL
 	var hv := Vector3(velocity.x, 0, velocity.z).lerp(dir * max_speed * input.length(), clampf(accel * delta, 0.0, 1.0))
+	if _dash_t > 0.0:
+		_dash_t = maxf(_dash_t - delta, 0.0)
+		hv = _dash_vel
 	velocity.x = hv.x; velocity.z = hv.z
 	# vertical: jump with a little coyote time
 	if want_jump and _air_time < COYOTE and _since_jump > 0.3 and controls_enabled:
@@ -202,14 +257,71 @@ func _physics_process(delta: float) -> void:
 		_play("jump_land", 1.6, 0.08)
 	# facing
 	var speed := Vector2(velocity.x, velocity.z).length()
-	if speed > 0.2 and input.length() > 0.05:
-		model.rotation.y = lerp_angle(model.rotation.y, atan2(dir.x, dir.z), clampf(10.0 * delta, 0.0, 1.0))
+	if squeezing and dir.length() > 0.05:
+		# Turn her shoulders slightly sideways while pushing/climbing through the narrow gap
+		var twist := sin(_squeeze_t * 3.8) * 0.38
+		model.rotation.y = lerp_angle(model.rotation.y, atan2(dir.x, dir.z) + twist, clampf(8.0 * delta, 0.0, 1.0))
+	elif speed > 0.18 and input.length() > 0.05:
+		model.rotation.y = lerp_angle(model.rotation.y, atan2(dir.x, dir.z), clampf(11.0 * delta, 0.0, 1.0))
 	_animate(speed)
+
+## Detects when she is pushing into a narrow gap between TWO nearby tree trunks so she visibly
+## struggles/squeezes/climbs between them rather than clipping through or freezing silently.
+func _check_tree_squeeze(wish_dir: Vector3, on_floor: bool) -> Dictionary:
+	var none := {"active": false, "nudge": Vector3.ZERO}
+	if not on_floor or crouched or wish_dir.length() < 0.2 or anim_override != "":
+		return none
+	var parent_node := get_parent()
+	if parent_node == null or not ("world" in parent_node):
+		return none
+	var w = parent_node.world
+	if w == null or not ("obstacles" in w) or w.obstacles == null:
+		return none
+	var pos2 := Vector2(global_position.x, global_position.z)
+	var fwd2 := Vector2(wish_dir.x, wish_dir.z).normalized()
+	var right2 := Vector2(-fwd2.y, fwd2.x)
+	var left_tree := Vector3.ZERO
+	var right_tree := Vector3.ZERO
+	var best_l := 99.0
+	var best_r := 99.0
+	for o in w.obstacles.query(pos2 + fwd2 * 0.65, 2.2):
+		var ov: Vector3 = o
+		if ov.z < 0.35:
+			continue
+		var rel := Vector2(ov.x, ov.y) - pos2
+		var edge_d: float = rel.length() - ov.z
+		if edge_d > 1.35:
+			continue
+		var fwd_dot := rel.normalized().dot(fwd2)
+		if fwd_dot < -0.25:
+			continue
+		var side := rel.dot(right2)
+		if side < -0.1 and edge_d < best_l:
+			best_l = edge_d
+			left_tree = ov
+		elif side > 0.1 and edge_d < best_r:
+			best_r = edge_d
+			right_tree = ov
+	if best_l < 1.05 and best_r < 1.05:
+		var c_l := Vector2(left_tree.x, left_tree.y)
+		var c_r := Vector2(right_tree.x, right_tree.y)
+		var gap := c_l.distance_to(c_r) - (left_tree.z + right_tree.z)
+		if gap < 1.45 and gap > -0.25:
+			var mid := (c_l + c_r) * 0.5
+			var to_mid := mid - pos2
+			var nudge := Vector3(to_mid.x, 0.0, to_mid.y)
+			if nudge.length() > 0.01:
+				nudge = nudge.normalized()
+			return {"active": true, "nudge": nudge}
+	return none
 
 func _animate(speed: float) -> void:
 	if anim_override != "": return
+	if squeezing:
+		_play("squeeze", 1.35, 0.18)
+		return
 	if speed_mult < 0.9 and speed_mult > 0.0 and speed > 0.3 and is_on_floor() and not crouched:
-		_play("walk", speed / WALK_CLIP)   # laden: no sprint gait
+		_play("walk", clampf(speed / WALK_CLIP, 0.65, 1.35))   # laden: no sprint gait
 		return
 	if not is_on_floor() and _air_time > 0.05:
 		if _since_jump < 0.35: return               # jump_start plays out
@@ -219,9 +331,17 @@ func _animate(speed: float) -> void:
 	if crouched:
 		if speed < 0.2: _play("crouch_idle")
 		else: _play("crouch_fwd", speed / CROUCH_SPEED * 0.9)
-	elif speed < 0.3: _play("idle")
-	elif speed < (WALK_SPEED + RUN_SPEED) * 0.5: _play("walk", speed / WALK_SPEED * 0.95)
-	else: _play("sprint", speed / RUN_SPEED)
+	elif sword_stance == "drag":
+		if speed < 0.25: _play("sword_drag_idle")
+		elif speed < (WALK_SPEED + RUN_SPEED) * 0.50: _play("sword_drag_walk", clampf(speed / WALK_CLIP, 0.78, 1.55))
+		else: _play("sword_drag_run", clampf(speed / SPRINT_CLIP, 0.90, 1.40))
+	elif sword_stance == "forward":
+		if speed < 0.25: _play("sword_idle")
+		elif speed < (WALK_SPEED + RUN_SPEED) * 0.50: _play("sword_walk", clampf(speed / WALK_CLIP, 0.78, 1.55))
+		else: _play("sword_run", clampf(speed / SPRINT_CLIP, 0.90, 1.40))
+	elif speed < 0.25: _play("idle")
+	elif speed < (WALK_SPEED + RUN_SPEED) * 0.50: _play("walk", clampf(speed / WALK_CLIP, 0.75, 1.50))
+	else: _play("sprint", clampf(speed / SPRINT_CLIP, 0.90, 1.40))
 
 var _stagger := 0.0
 
@@ -258,7 +378,7 @@ func set_camera_mode(fp: bool) -> void:
 		fov_base = 78.0
 		if pitch > 1.0: pitch = 1.0
 	else:
-		spring.spring_length = 2.5
+		spring.spring_length = _desired_spring
 		fov_base = 70.0
-		if pitch > 0.5: pitch = 0.5
+		pitch = clampf(pitch, -1.32, 1.28)
 	camera.fov = fov_base

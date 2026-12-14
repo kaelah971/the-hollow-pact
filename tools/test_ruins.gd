@@ -20,6 +20,23 @@ func _init() -> void:
 	_check("3 lanterns, none near the tower", g.lanterns.size() == 3 and g.lanterns.all(func(l): return Vector2(l.global_position.x, l.global_position.z).distance_to(w.TOWER_POS) > 40.0))
 	var path: PackedVector2Array = w.obstacles.find_path(w.ENTRANCE, w.TOWER_POS)
 	_check("nav path entrance -> tower centre", path.size() > 10 and path[path.size() - 1].distance_to(w.TOWER_POS) < 1.0, "points=%d" % path.size())
+	# walk straight through the Abandoned Hall's open double doors into the banquet hall (before waking tower zombies!)
+	p.teleport(w.ground_point(w.HALL_POS + Vector2(12.0, 0.0)) + Vector3(0, 0.3, 0))
+	p.yaw = PI * 0.5   # look West (-X) straight through the East entrance doors
+	await _wait(0.3)
+	p.auto_input = Vector2(0, -1)
+	await _wait(6.5)
+	p.auto_input = Vector2.ZERO
+	var hd := Vector2(p.global_position.x, p.global_position.z).distance_to(w.HALL_POS)
+	_check("walks through open doors into Abandoned Hall", hd < 4.5, "dist to hall centre=%.2f pos=%s" % [hd, str(Vector2(p.global_position.x, p.global_position.z).snapped(Vector2.ONE*0.1))])
+	# Abandoned Hall north stone wall blocks from outside
+	p.teleport(w.ground_point(w.HALL_POS + Vector2(0.0, -9.5)) + Vector3(0, 0.3, 0))
+	p.yaw = PI          # look South (+Z) into the solid North stone wall
+	await _wait(0.3)
+	p.auto_input = Vector2(0, -1)
+	await _wait(3.5)
+	p.auto_input = Vector2.ZERO
+	_check("Abandoned Hall outer wall is solid", p.global_position.z < w.HALL_POS.y - 5.5, "z=%.2f wall_z=%.2f" % [p.global_position.z, w.HALL_POS.y - 6.0])
 	# walk in through the doorway from the south
 	p.teleport(w.ground_point(w.TOWER_POS + Vector2(0, 12)) + Vector3(0, 0.3, 0))
 	p.yaw = 0.0

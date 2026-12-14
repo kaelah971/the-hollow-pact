@@ -16,8 +16,8 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	offset_left = 0
 	offset_right = 0
-	offset_top = 22
-	offset_bottom = 92
+	offset_top = 56
+	offset_bottom = 128
 	visible = false
 
 

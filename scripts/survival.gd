@@ -57,14 +57,25 @@ var _starve_note := 0.0
 var _knife: Node3D
 var _sword_hand: BoneAttachment3D
 var _scabbard: Node3D
-# the draw: her arm reaches over her shoulder, the blade comes free, and she presents it
+var _blade_vfx := {}               # {"root", "mat", "embers"} from CombatVFX.attach_blade_flames
+var _flame_level := 0.0
+# the draw: real AnimationPlayer clip (draw_sword / sheathe_sword) where her right arm visibly reaches up
+# behind her shoulder, grabs the hilt, and pulls the blade clear of the back-harness scabbard
 var _draw_t := -1.0
 var _draw_stage := 0
-var _arm_base := {}
 var _reach_done := false
-var _debug_w := -1.0
 var _sheathing := false
-const DRAW_TIME := 0.72
+var _sword_drawn := false
+var _manual_drawn := false
+var _sword_stance := "forward"   # "forward" (guard/ref-video carry) or "drag" (Viking low floor-drag)
+var _drag_spark_t := 0.0
+var _combo_step := 0             # 0..2 for 3-hit LMB combo (slash_1 -> slash_2 -> slash_3)
+var _combo_window := 0.0
+var _sheathe_idle_t := -1.0
+const DRAW_TIME := 0.85
+const AUTO_SHEATHE_DELAY := 6.5
+const GRIP_LOCAL_POS := Vector3(0.002, 0.078, 0.010)
+const GRIP_LOCAL_ROT := Vector3(0.0, 0.0, deg_to_rad(107.0))
 var _sword_back: BoneAttachment3D
 var _time_speed_set := false
 var _respawn_t := 0.0
@@ -423,7 +434,7 @@ func _build_knife() -> void:
 	_sword_hand = BoneAttachment3D.new(); _sword_hand.bone_name = "RightHand"
 	skel.add_child(_sword_hand)
 	_sword_back = BoneAttachment3D.new()
-	for bn in ["Spine2", "Spine1", "Spine", "Hips"]:
+	for bn in ["UpperChest", "Chest", "Spine2", "Spine1", "Spine", "Hips"]:
 		if skel.find_bone(bn) >= 0:
 			_sword_back.bone_name = bn
 			break
@@ -431,21 +442,23 @@ func _build_knife() -> void:
 	_knife = Node3D.new()
 	_sword_back.add_child(_knife)
 
-	# The Meshy arming sword. It is authored lying along X, 1.9 m long; turned upright, scaled to about a
-	# metre, with the grip at the bottom so the hand and the scabbard agree about where it ends.
+	# Custom Meshy Viking broadsword (from reference photo): authored vertical along Y (pommel UP, blade DOWN).
+	# Scaled to 1.06m with the ribbed leather grip centered at origin (y=+0.625 * 0.56 = 0.35 -> offset -0.35)
+	# so her closed palm wraps snugly around the leather grip with zero floating.
 	var mesh: Mesh = load("res://assets/weapons/sword_mesh.res")
 	if mesh != null:
 		var blade := MeshInstance3D.new()
 		blade.mesh = mesh
-		blade.scale = Vector3.ONE * 0.44
-		blade.rotation = Vector3(0, 0, deg_to_rad(-90.0))
-		blade.position = Vector3(0.0, -0.56, 0.0)
+		blade.scale = Vector3.ONE * 0.56
+		blade.rotation = Vector3.ZERO
+		blade.position = Vector3(0.0, -0.35, 0.0)
 		_knife.add_child(blade)
 	else:
 		_fallback_blade()
 
+	_blade_vfx = CombatVFX.attach_blade_flames(_knife)
 	_build_harness(_sword_back)
-	_sheathe_sword()
+	_place_sheathed()
 	for gi in _knife.find_children("*", "GeometryInstance3D", true, false):
 		(gi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		(gi as GeometryInstance3D).layers = 1 | 2
@@ -462,238 +475,309 @@ func _fallback_blade() -> void:
 	_knife.add_child(blade)
 
 func _update_knife() -> void:
-	if _knife: _knife.visible = GameState.hand == "knife" and carrying == null
+	var show_sword := GameState.hand == "knife" and carrying == null
+	if _knife: _knife.visible = show_sword
+	if not show_sword:
+		if _sword_drawn:
+			_place_sheathed()
+			_set_blade_flames(0.0, false)
+		player.sword_stance = ""
+	else:
+		player.sword_stance = _sword_stance if _sword_drawn else ""
 	hud.set_hand(GameState.hand)
 	if weapons: weapons.sync_hand()
 
-## LMB: slash with the knife (short range, a frontal arc). An unaware animal (sneak attack) takes a double blow.
+## LMB: 3-hit sword slash combo (matching reference video: wide right->left cleave -> fast reverse backhand
+## -> heavy overhead finisher). If sheathed on her back, she visibly draws it over her shoulder first!
 func slash() -> void:
 	if action_busy or sitting or carrying or game.busy or _slash_cd > 0.0 or not player.controls_enabled: return
 	if GameState.hand != "knife":
 		if Items.DEFS.get(GameState.hand, {}).get("eat", false): eat(GameState.hand)
 		return
-	_slash_cd = 0.95
+	if _draw_t >= 0.0: return
+	var step := _combo_step if _combo_window > 0.0 else 0
+	_combo_step = (step + 1) % 3
+	var clips := ["slash_1", "slash_2", "slash_3"]
+	var tilts := [-14.0, 22.0, -72.0]
+	var step_speeds := [3.2, 3.6, 4.0]
+	var dmg_bonus := 1 if step == 2 else 0
+	await _execute_sword_strike(clips[step], tilts[step], step_speeds[step], 0.16, 0.50 if step < 2 else 0.64, dmg_bonus, false)
+	_combo_window = 1.15 if step < 2 else 0.0
+
+## RMB (when sword is equipped): Heavy Lunging Dash-Slash (matching reference video's RMB heavy dash while running).
+func heavy_dash_slash() -> void:
+	if action_busy or sitting or carrying or game.busy or _slash_cd > 0.0 or not player.controls_enabled: return
+	if GameState.hand != "knife" or _draw_t >= 0.0: return
+	_combo_step = 0
+	_combo_window = 0.0
+	await _execute_sword_strike("dash_slash", -10.0, 11.5, 0.28, 0.64, 1, true)
+
+func _execute_sword_strike(clip: String, arc_tilt: float, lunge_speed: float, lunge_dur: float, total_dur: float, bonus_dmg: int, is_heavy: bool) -> void:
 	action_busy = true
-	_draw_sword()
-	# strike where the camera looks
+	_sheathe_idle_t = -1.0
+	if not _sword_drawn:
+		_draw_sword()
+		while _draw_t >= 0.0 and is_inside_tree():
+			await get_tree().process_frame
+		if not is_inside_tree():
+			action_busy = false
+			return
+	_slash_cd = 0.36 if not is_heavy else 0.80
+	# Strike where the camera looks & lunge forward cleanly into the cut
 	player.model.rotation.y = player.yaw + PI
-	player.speed_mult = 0.25
-	player.play_override("slash", 1.55)   # heavy: the swing is a commitment
-	game.event("slash")
-	await get_tree().create_timer(0.3).timeout
-	var fwd: Vector3 = player.model.global_transform.basis.z; fwd.y = 0; fwd = fwd.normalized()
+	var fwd: Vector3 = Vector3(sin(player.model.rotation.y), 0.0, cos(player.model.rotation.y)).normalized()
+	player.speed_mult = 0.30
+	player.apply_dash(fwd, lunge_speed, lunge_dur)
+	_set_blade_flames(2.35 if is_heavy or bonus_dmg > 0 else 2.0, true)
+	player.play_override(clip, 1.12)
+	game.event("dash slash" if is_heavy else "slash")
+	await get_tree().create_timer(0.14).timeout
+	if is_inside_tree():
+		var arc_pos: Vector3 = player.global_position + Vector3(0, 1.18, 0) + fwd * (0.35 if is_heavy else 0.15)
+		CombatVFX.play_slash_arc(self, arc_pos, player.model.rotation.y, arc_tilt)
+	await get_tree().create_timer(0.14).timeout
+	if not is_inside_tree():
+		action_busy = false
+		return
+	var reach := SLASH_RANGE + (0.9 if is_heavy else 0.35)
 	var hit_any := false
 	for a in animals:
 		if a.is_dead() or a.carried: continue
 		var to: Vector3 = a.global_position - player.global_position; to.y = 0
 		var d := to.length()
-		if d > SLASH_RANGE + 0.3 or (d > 0.6 and fwd.dot(to / d) < 0.25): continue
+		if d > reach or (d > 0.6 and fwd.dot(to / d) < 0.20): continue
 		var unaware: bool = a.state in [a.WANDER, a.GRAZE]
-		a.take_damage(2 if unaware else 1, player.global_position)
+		a.take_damage((2 if unaware else 1) + bonus_dmg, player.global_position)
+		CombatVFX.play_impact(self, a.global_position + Vector3(0, 0.65, 0))
 		hit_any = true
 		game.event("hit " + a.kind + (" (sneak)" if unaware else ""))
 	for z in game.zombies:
 		if not is_instance_valid(z) or z.dead: continue
 		var zt: Vector3 = z.global_position - player.global_position; zt.y = 0
 		var zd := zt.length()
-		if zd > SLASH_RANGE + 0.4 or (zd > 0.6 and fwd.dot(zt / zd) < 0.25): continue
-		z.take_damage(1, player.global_position)
+		if zd > reach + 0.15 or (zd > 0.6 and fwd.dot(zt / zd) < 0.20): continue
+		z.take_damage(1 + bonus_dmg, player.global_position)
+		CombatVFX.play_impact(self, z.global_position + Vector3(0, 1.15, 0))
 		hit_any = true
 		game.event("knife hit zombie")
-	# the greatsword finds the dragon too
 	if game.dragon and is_instance_valid(game.dragon) and not game.dragon.is_dead():
 		var dt: Vector3 = game.dragon.global_position - player.global_position
 		dt.y = 0
 		var dd := dt.length()
-		if dd < SLASH_RANGE + 2.2 and (dd < 1.4 or fwd.dot(dt / maxf(dd, 0.01)) > 0.05):
-			game.dragon.take_damage(2, player.global_position)
+		if dd < reach + 2.6 and (dd < 1.8 or fwd.dot(dt / maxf(dd, 0.01)) > 0.02):
+			game.dragon.take_damage(2 + bonus_dmg, player.global_position)
+			var impact_pt: Vector3 = player.global_position + fwd * minf(dd * 0.72, reach) + Vector3(0, 1.45, 0)
+			CombatVFX.play_impact(self, impact_pt)
 			hit_any = true
 	if hit_any: _swish(true)
-	await get_tree().create_timer(0.42).timeout
-	if player.anim_override == "slash": player.clear_override()
+	await get_tree().create_timer(maxf(total_dur - 0.28, 0.16)).timeout
+	if player.anim_override == clip: player.clear_override()
 	player.speed_mult = _carry_mult()
+	if _sword_drawn:
+		_set_blade_flames(1.05, true)
+		player.sword_stance = _sword_stance
 	action_busy = false
-	await get_tree().create_timer(0.9).timeout
-	_sheathe_sword()
+	_sheathe_idle_t = -1.0 if _manual_drawn else AUTO_SHEATHE_DELAY
 
-## The sword rides in a scabbard across her back and comes out for a swing. Carrying a metre of steel in
-## her hand while she walks made every step a wild arc, because the arm swing drove it.
-## Reaches over her shoulder and pulls the blade free. The animation is hers, not the clip's: the clip is
-## held still for the duration and the right arm is posed by hand, because no clip in the pack draws a sword
-## from the back.
+func _set_blade_flames(level: float, emit: bool) -> void:
+	_flame_level = level
+	if _blade_vfx.is_empty(): return
+	var m: ShaderMaterial = _blade_vfx["mat"]
+	if m: m.set_shader_parameter("intensity", level)
+	var em: CPUParticles3D = _blade_vfx["embers"]
+	if em: em.emitting = emit and level > 0.05
+
+## Toggle drawing or sheathing the sword on demand (key G, or pressing 1 while sword is selected).
+func toggle_sword() -> void:
+	if action_busy or sitting or carrying or game.busy or _draw_t >= 0.0 or not player.controls_enabled: return
+	if GameState.hand != "knife":
+		if weapons: weapons.equip("knife")
+	if _sword_drawn:
+		_manual_drawn = false
+		_sheathe_sword()
+	else:
+		_manual_drawn = true
+		_draw_sword()
+		_sheathe_idle_t = -1.0   # manually drawn: keep it out until she sheaths or switches
+
+## Switch between Forward Combat Guard (sword held cleanly in front of her) and Viking Floor-Drag Carry
+## (arm straight down-back behind her hip with the flaming blade straight and dragging against the floor).
+func toggle_sword_stance() -> void:
+	if action_busy or sitting or carrying or game.busy or _draw_t >= 0.0 or not player.controls_enabled: return
+	if GameState.hand != "knife":
+		if weapons: weapons.equip("knife")
+	_sword_stance = "drag" if _sword_stance == "forward" else "forward"
+	if not _sword_drawn:
+		_manual_drawn = true
+		_draw_sword()
+	else:
+		player.sword_stance = _sword_stance
+	hud.popup("Sword stance: Viking floor-drag" if _sword_stance == "drag" else "Sword stance: Forward guard", Color(1.0, 0.85, 0.55))
+	game.event("sword stance " + _sword_stance)
+
+## Reaches up over her right shoulder behind her back, grabs the sword hilt, and pulls it free using
+## the native AnimationPlayer clip draw_sword.res so the full arm-and-shoulder motion visibly plays.
 func _draw_sword() -> void:
 	if _knife == null or _sword_hand == null: return
 	if _draw_t >= 0.0: return
-	if _knife.get_parent() == _sword_hand and _reach_done: return
+	if _knife.get_parent() == _sword_hand and _sword_drawn: return
+	_sheathing = false
 	_draw_t = 0.0
 	_draw_stage = 0
 	_reach_done = false
-	if player.anim:
-		# a paused player still writes its pose every frame; take it off the process loop entirely
-		player.anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
-	_arm_base.clear()
-	var skel := _skel()
-	if skel == null: return
-	for bn in ["RightShoulder", "RightUpperArm", "RightLowerArm", "RightHand"]:
-		var i := skel.find_bone(bn)
-		if i >= 0:
-			_arm_base[i] = skel.get_bone_pose_rotation(i)
-
-## Where the arm has to be at the top of the reach, as a rotation away from rest.
-func _reach_rot(bone: String) -> Quaternion:
-	match bone:
-		# solved numerically (tools/probe_reach.gd): these put her right hand 6 cm from the hilt
-		"RightShoulder": return Quaternion.from_euler(Vector3(0, 0, deg_to_rad(-12.0)))
-		"RightUpperArm":
-			if game != null and game.has_meta("reach"):
-				var parts := String(game.get_meta("reach")).split(",")
-				if parts.size() == 3:
-					return Quaternion.from_euler(Vector3(deg_to_rad(float(parts[0])), deg_to_rad(float(parts[1])), deg_to_rad(float(parts[2]))))
-			return Quaternion.from_euler(Vector3(deg_to_rad(-170.0), 0, deg_to_rad(-75.0)))
-		"RightLowerArm": return Quaternion.from_euler(Vector3(deg_to_rad(-115.0), 0, 0))
-		"RightHand": return Quaternion(Vector3.RIGHT, deg_to_rad(-18.0))
-	return Quaternion.IDENTITY
-
-## w runs 0 -> 1 -> 0: out to the shoulder and back down again.
-func _pose_reach(w: float) -> void:
-	var skel := _skel()
-	if skel == null: return
-	for i in _arm_base:
-		var base: Quaternion = _arm_base[i]
-		var target := _reach_rot(skel.get_bone_name(i))
-		skel.set_bone_pose_rotation(i, base.slerp(target, w))
-
-func _skel() -> Skeleton3D:
-	if player == null or player.model == null: return null
-	return player.model.find_child("GeneralSkeleton", true, false)
-
-## Debug/capture hook: hold the reach at strength w so the arm angles can be judged in a still.
-func debug_reach(w: float) -> void:
-	_arm_base.clear()
-	var skel := _skel()
-	if skel == null: return
-	for bn in ["RightShoulder", "RightUpperArm", "RightLowerArm", "RightHand"]:
-		var i := skel.find_bone(bn)
-		if i >= 0:
-			_arm_base[i] = skel.get_bone_pose_rotation(i)
-	_debug_w = w
-	if player.anim:
-		player.anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
-	print("[dbg] reach held w=%.2f bones=%d" % [w, _arm_base.size()])
+	_sheathe_idle_t = -1.0
+	player.play_override("draw_sword", 1.0)
+	game.event("draw sword")
 
 func _update_draw(delta: float) -> void:
-	if _debug_w >= 0.0:
-		_pose_reach(_debug_w)
+	if _draw_t < 0.0:
+		if _sword_drawn and _sword_stance == "drag" and not action_busy and _knife != null and _knife.visible:
+			var hs := Vector2(player.velocity.x, player.velocity.z).length()
+			if hs > 0.45 and player.is_on_floor() and not player.crouched:
+				_drag_spark_t -= delta
+				if _drag_spark_t <= 0.0:
+					_drag_spark_t = 0.11
+					var tip_w: Vector3 = _knife.global_transform * Vector3(0.0, -0.88, 0.0)
+					tip_w.y = maxf(tip_w.y, player.global_position.y + 0.03)
+					var trail_d := Vector3(-player.velocity.x, 0.0, -player.velocity.z)
+					CombatVFX.play_drag_spark(self, tip_w, trail_d)
+		if _sword_drawn and _sheathe_idle_t > 0.0 and not action_busy:
+			_sheathe_idle_t -= delta
+			if _sheathe_idle_t <= 0.0:
+				_sheathe_idle_t = -1.0
+				_sheathe_sword()
 		return
-	if _draw_t < 0.0: return
 	_draw_t += delta
 	var k := clampf(_draw_t / DRAW_TIME, 0.0, 1.0)
-	# reach out to the hilt, then pull it clear, then settle into the grip
-	var w := 0.0
-	if k < 0.45: w = smoothstep(0.0, 0.45, k)
-	elif k < 0.62: w = 1.0
-	else: w = 1.0 - smoothstep(0.62, 1.0, k)
-	_pose_reach(w)
-	# at the top of the reach the blade leaves the scabbard and comes with her hand
 	if _sheathing:
-		if _draw_stage == 0 and k >= 0.50:
+		# Hand arrives at the back scabbard mouth at k ~= 0.52 -> release sword back onto her back & extinguish flames
+		if _draw_stage == 0 and k >= 0.52:
 			_draw_stage = 1
 			_place_sheathed()
+			_set_blade_flames(0.0, false)
 	else:
-		if _draw_stage == 0 and k >= 0.45:
+		# Hand physically grips the hilt behind her right shoulder at k ~= 0.46 -> pull blade clear & ignite flames!
+		if _draw_stage == 0 and k >= 0.46:
 			_draw_stage = 1
 			_knife.get_parent().remove_child(_knife)
 			_sword_hand.add_child(_knife)
-			# gripped: the hilt is in the hand from this moment, and the hand carries it out of the scabbard
-			_knife.position = Vector3(0.0, 0.07, 0.03)
-			_knife.rotation = Vector3(deg_to_rad(108.0), 0, deg_to_rad(6.0))
-	if _draw_stage == 1 and k > 0.70:
+			_knife.position = GRIP_LOCAL_POS
+			_knife.rotation = GRIP_LOCAL_ROT
+			_set_blade_flames(1.85, true)
+			CombatVFX.play_draw_burst(self, _sword_hand.global_position)
+	if _draw_stage == 1 and k > 0.72:
 		_draw_stage = 2
-	# settle it into the grip over the last stretch
+		if not _sheathing:
+			_set_blade_flames(1.15, true)
 	if k >= 1.0:
 		if not _sheathing:
-			_knife.position = Vector3(0.0, 0.07, 0.03)
-			_knife.rotation = Vector3(deg_to_rad(108.0), 0, deg_to_rad(6.0))
+			_knife.position = GRIP_LOCAL_POS
+			_knife.rotation = GRIP_LOCAL_ROT
+			_sword_drawn = true
+			player.sword_stance = _sword_stance
+			_set_blade_flames(1.05, true)
+		else:
+			_sword_drawn = false
+			player.sword_stance = ""
+			_set_blade_flames(0.0, false)
 		_draw_t = -1.0
 		_reach_done = not _sheathing
 		_draw_stage = 3
 		_sheathing = false
-		if player.anim:
-			player.anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
+		if player.anim_override == "draw_sword" or player.anim_override == "sheathe_sword":
+			player.clear_override()
 
-## Puts the blade away the same way it came out: she reaches up over her shoulder and slides it home.
-## The instant version is kept for setting up the scene, which must not play an animation.
+## Puts the blade away the same way it came out: her right arm visibly reaches up behind her shoulder
+## and slides the blade back into the leather scabbard across her back.
 func _sheathe_sword() -> void:
 	if _knife == null or _sword_back == null: return
-	if _knife.get_parent() == _sword_back: return
+	if _knife.get_parent() == _sword_back and not _sword_drawn: return
 	if _draw_t >= 0.0: return
 	_sheathing = true
 	_draw_t = 0.0
 	_draw_stage = 0
 	_reach_done = false
-	_arm_base.clear()
-	var skel := _skel()
-	if skel == null: return
-	for bn in ["RightShoulder", "RightUpperArm", "RightLowerArm", "RightHand"]:
-		var i := skel.find_bone(bn)
-		if i >= 0:
-			_arm_base[i] = skel.get_bone_pose_rotation(i)
-	if player.anim:
-		player.anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	_sheathe_idle_t = -1.0
+	player.play_override("sheathe_sword", 1.0)
+	game.event("sheathe sword")
 
-## Where the blade rests when it is not in her hand.
+## Where the blade rests diagonally across her upper back when sheathed (hilt behind right shoulder,
+## steel blade angling down-left across her back through the leather cuff — matching the reference photo).
 func _place_sheathed() -> void:
 	if _knife.get_parent() != _sword_back:
 		_knife.get_parent().remove_child(_knife)
 		_sword_back.add_child(_knife)
-	_knife.position = Vector3(0.04, 0.16, -0.13)
-	_knife.rotation = Vector3(deg_to_rad(-16.0), 0, deg_to_rad(52.0))
+	_sword_drawn = false
+	# UpperChest local space: -X is right shoulder, +Y is up, -Z is behind her back.
+	# +Z rotation tilts +Y (hilt) toward -X (right shoulder) and -Y (blade) toward +X (left hip).
+	_knife.position = Vector3(-0.10, 0.22, -0.125)
+	_knife.rotation = Vector3(deg_to_rad(-8.0), 0.0, deg_to_rad(30.0))
 
-## The straps that hold the scabbard across her back, and the scabbard itself, so the blade is not simply
-## stuck to her spine.
+## Cross-back leather harness & open-blade upper scabbard cuff matching the reference photo:
+## diagonal leather straps with brass rivets across her shoulders and a leather sleeve holding the
+## upper third of the blade so the bare steel blade & fuller show cleanly down her back.
 func _build_harness(parent: Node3D) -> void:
 	var leather := StandardMaterial3D.new()
-	leather.albedo_color = Color(0.155, 0.105, 0.075)
-	leather.roughness = 0.88
+	leather.albedo_color = Color(0.18, 0.11, 0.075)
+	leather.roughness = 0.85
+	var dark_leather := StandardMaterial3D.new()
+	dark_leather.albedo_color = Color(0.12, 0.075, 0.05)
+	dark_leather.roughness = 0.88
 	var brass := StandardMaterial3D.new()
-	brass.albedo_color = Color(0.42, 0.32, 0.14); brass.metallic = 0.65; brass.roughness = 0.45
+	brass.albedo_color = Color(0.62, 0.48, 0.20); brass.metallic = 0.78; brass.roughness = 0.36
+	# Crossed diagonal harness straps on her back (X-pattern like the reference)
 	for side in [-1.0, 1.0]:
 		var strap := MeshInstance3D.new()
-		var sm := BoxMesh.new(); sm.size = Vector3(0.055, 0.62, 0.020)
+		var sm := BoxMesh.new(); sm.size = Vector3(0.042, 0.56, 0.016)
 		strap.mesh = sm
 		strap.material_override = leather
-		strap.position = Vector3(side * 0.115, 0.10, -0.055)
-		strap.rotation = Vector3(deg_to_rad(-8.0), 0, side * deg_to_rad(16.0))
+		strap.position = Vector3(side * 0.055, -0.02, -0.102)
+		strap.rotation = Vector3(deg_to_rad(-4.0), 0.0, side * deg_to_rad(32.0))
 		parent.add_child(strap)
-		var buckle := MeshInstance3D.new()
-		var bm := BoxMesh.new(); bm.size = Vector3(0.05, 0.045, 0.026)
-		buckle.mesh = bm
-		buckle.material_override = brass
-		buckle.position = strap.position + Vector3(0, 0.06, -0.004)
-		buckle.rotation = strap.rotation
-		parent.add_child(buckle)
+		# Brass grommets/rivets along the strap
+		for r in 4:
+			var rivet := MeshInstance3D.new()
+			var rm := CylinderMesh.new(); rm.top_radius = 0.008; rm.bottom_radius = 0.008; rm.height = 0.022; rm.radial_segments = 8
+			rivet.mesh = rm; rivet.material_override = brass
+			rivet.rotation.x = PI * 0.5
+			rivet.position = Vector3(0, -0.18 + r * 0.11, -0.002)
+			strap.add_child(rivet)
+	# Central brass harness ring where the straps cross
+	var ring := MeshInstance3D.new()
+	var rng_m := CylinderMesh.new(); rng_m.top_radius = 0.024; rng_m.bottom_radius = 0.024; rng_m.height = 0.018; rng_m.radial_segments = 12
+	ring.mesh = rng_m; ring.material_override = brass
+	ring.rotation.x = PI * 0.5
+	ring.position = Vector3(0.0, -0.04, -0.112)
+	parent.add_child(ring)
+	# Open-ended leather back-scabbard cuff (matches reference: holds upper blade, exposes polished steel below)
 	var sheath := Node3D.new()
-	sheath.position = Vector3(0.04, 0.16, -0.13)
-	sheath.rotation = Vector3(deg_to_rad(-16.0), 0, deg_to_rad(52.0))
+	sheath.position = Vector3(-0.10, 0.22, -0.125)
+	sheath.rotation = Vector3(deg_to_rad(-8.0), 0.0, deg_to_rad(30.0))
 	parent.add_child(sheath)
-	var mouth := MeshInstance3D.new()
-	var mm := BoxMesh.new(); mm.size = Vector3(0.085, 0.30, 0.052)
-	mouth.mesh = mm
-	mouth.material_override = leather
-	mouth.position = Vector3(0.0, -0.17, 0.0)
-	sheath.add_child(mouth)
-	var body := MeshInstance3D.new()
-	var bdm := BoxMesh.new(); bdm.size = Vector3(0.075, 0.72, 0.045)
-	body.mesh = bdm
-	body.material_override = leather
-	body.position = Vector3(0.0, -0.52, 0.0)
-	sheath.add_child(body)
-	var chape := MeshInstance3D.new()
-	var cm := BoxMesh.new(); cm.size = Vector3(0.07, 0.12, 0.042)
-	chape.mesh = cm
-	chape.material_override = brass
-	chape.position = Vector3(0.0, -0.86, 0.0)
-	sheath.add_child(chape)
+	var cuff := MeshInstance3D.new()
+	var cm := BoxMesh.new(); cm.size = Vector3(0.092, 0.26, 0.042)
+	cuff.mesh = cm; cuff.material_override = leather
+	cuff.position = Vector3(0.0, -0.25, 0.0)
+	sheath.add_child(cuff)
+	# Reinforced center wrap band with brass stud
+	var band := MeshInstance3D.new()
+	var bm := BoxMesh.new(); bm.size = Vector3(0.102, 0.075, 0.050)
+	band.mesh = bm; band.material_override = dark_leather
+	band.position = Vector3(0.0, -0.25, 0.0)
+	sheath.add_child(band)
+	var stud := MeshInstance3D.new()
+	var stm := SphereMesh.new(); stm.radius = 0.013; stm.height = 0.018; stm.radial_segments = 8; stm.rings = 4
+	stud.mesh = stm; stud.material_override = brass
+	stud.position = Vector3(0.0, -0.25, -0.026)
+	sheath.add_child(stud)
+	# Brass throat & lower cuff rivets
+	for ry in [-0.135, -0.365]:
+		for rx in [-0.032, 0.032]:
+			var rv := MeshInstance3D.new()
+			var rvm := SphereMesh.new(); rvm.radius = 0.007; rvm.height = 0.012; rvm.radial_segments = 6; rvm.rings = 3
+			rv.mesh = rvm; rv.material_override = brass
+			rv.position = Vector3(rx, ry, -0.022)
+			sheath.add_child(rv)
 	_scabbard = sheath
 
 func _swish(_hit: bool) -> void:
@@ -1136,6 +1220,7 @@ func open_shop() -> void:
 func _process(delta: float) -> void:
 	_update_draw(delta)
 	_slash_cd = maxf(_slash_cd - delta, 0.0)
+	_combo_window = maxf(_combo_window - delta, 0.0)
 	if forage_on: _update_forage(delta)
 	_update_animals(delta)
 	_update_stats(delta)
@@ -1155,11 +1240,23 @@ func _unhandled_input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 			KEY_X:
 				toggle_sit()
+			KEY_G:
+				toggle_sword()
+				get_viewport().set_input_as_handled()
+			KEY_H:
+				toggle_sword_stance()
+				get_viewport().set_input_as_handled()
 			KEY_1, KEY_2, KEY_3, KEY_4:
 				var i: int = int(event.physical_keycode) - int(KEY_1)
-				if weapons: weapons.equip(Items.WEAPON_KEYS[i])
+				if i == 0 and GameState.hand == "knife":
+					toggle_sword()
+				elif weapons:
+					weapons.equip(Items.WEAPON_KEYS[i])
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		slash()   # UI (backpack, map) consumes its own clicks before they get here
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+		if GameState.hand == "knife" and (weapons == null or not weapons.aiming):
+			heavy_dash_slash()
 
 # =====================================================================================================  warm-up + tests
 ## Loading screen: draw an animal of each kind, a burning fire with steam and the forage in front, then undo.

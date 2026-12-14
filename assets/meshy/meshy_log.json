@@ -674,6 +674,104 @@
           "thumbnail_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a2605a-e752-70e3-9fce-151216e37157/output/preview.png?Expires=4950460800&Signature=KLoyE~VOkZaFPlPaGZZwrnkCOciMvLSRz69EW4mN0lQJLlPg1SUrM6g8I3D1YB6TD4HjPS60jsfS8nY2O9jNPpaH6OaokfL0y6flPd5WYRkRqSzAAkTolNCf~Pq6o6kcUhUt-cL88hbXPq-MGtBdbQ1EIU3oDxvCEq-UtXBFfEIafXVlI3g9L8IXJRO-oKPOGvKXEqa4TMVOuCBrsE46ThoNFdxajYm83huXqptiXT9nEvRLv2vpoVE4TDwR5Z~lWouvQSFz9FXbVsHV~X6kUx2FJBN206FzjOfuiVuYvzM8u~SUSFtw3f9nF4heCDqX44WDtK712yYfhEHI61GpEg__&Key-Pair-Id=K1VGYTHIYLM9UM"
         }
       }
+    },
+    "sword": {
+      "preview": {
+        "task_id": "01a261b6-1cd2-7271-b88f-8b43cf48adfc",
+        "submitted": "2026-12-10T21:47:35",
+        "request": {
+          "mode": "preview",
+          "prompt": "a single-handed medieval arming sword, straight double-edged steel blade, worn leather-wrapped grip, simple brass crossguard and round pommel, no scabbard",
+          "ai_model": "meshy-6-lite",
+          "should_remesh": true,
+          "topology": "triangle",
+          "target_polycount": 6000,
+          "target_formats": [
+            "glb"
+          ]
+        },
+        "est_cost": 5,
+        "status": "SUCCEEDED",
+        "consumed_credits": 5,
+        "result": {
+          "model_urls": {
+            "glb": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a261b6-1cd2-7271-b88f-8b43cf48adfc/output/model.glb?Expires=4950460800&Signature=X4e60a5ZHuwhnhwIu6oqWufgAe4FOZBAcI4EkPMw-hX9Mw~p9VbOTzK1QSOf8rMrLOprZI8ttQVA9FL2fiu1P94FKMGrTPIgJL-DfLGdvE5OgdfUq54qqgiC9i6dZKmJH5OtD7H8GuXGHmYCh1VLpS1jefmzzLwBqsl-Tsoid6L3YB8AtEL5-GfeYvkvAEJTclDlh88M795zGdLjwLU8i61beGdvifjBykwUblGsaO0KKFtjyLN68f2UQ8RqaZkuAhbPYtz~Hw-A2iEMpibAN4CfhsF~qVIhfVbKzdXZKkA47mSZRgFx4fqR0kUHHLuUGignI8mJH-Sa4w5muOEXoA__&Key-Pair-Id=K1VGYTHIYLM9UM"
+          },
+          "thumbnail_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a261b6-1cd2-7271-b88f-8b43cf48adfc/output/preview.png?Expires=4950460800&Signature=KtAsi72QFlMJU36A~dJpqBQ0iDcNs53T6qnGeWiOMb8t3JR29IZn~bNke2w5EhxeOj8Ym80TcOKIG~oCfGw1x~waZdfBcFksXuKX0LupCbbXfnHXgB130Fg2qesUs6tLYTjKB9gA3wLWpriVbcqOeyW4dG26MIoTLtAZFfuUgmMHVhXtGkKtGzj5Ys6r19YMWQ2UFd~jfExd3n-t9kxU5HYL8fNt~8qrrf~YBkBesHpvnKVm4P7GzoN7xbut7zVgM-~yYGHBRVV6q7WX-I1ihtNVaQ4QIROfLYrUdzJLEiuQQwl83oW6yPtqKgdqLlMlyKTpMV9x-xGV3Y2v0mj3ug__&Key-Pair-Id=K1VGYTHIYLM9UM"
+        }
+      },
+      "refine": {
+        "task_id": "01a261b7-848b-760c-aaff-687c063e1878",
+        "submitted": "2026-12-10T21:49:08",
+        "request": {
+          "mode": "refine",
+          "preview_task_id": "01a261b6-1cd2-7271-b88f-8b43cf48adfc",
+          "enable_pbr": true,
+          "texture_prompt": "polished steel blade with a hammered surface, dark worn leather grip, aged brass crossguard and round pommel",
+          "texture_resolution": "2k",
+          "target_formats": [
+            "glb"
+          ]
+        },
+        "est_cost": 10,
+        "status": "SUCCEEDED",
+        "consumed_credits": 10,
+        "result": {
+          "model_urls": {
+            "glb": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a261b7-848b-760c-aaff-687c063e1878/output/model.glb?Expires=4950460800&Signature=HGimWGaJuvnb3OMrq35CvV9FJ2cJVyn0LkfmhZ9aYUsrlQxYSGUI7URgSjTBZyh~NuXhIxKM9RF1aeVHab8aPIvLJ6bF-JN7QscrvEys9EIzrYJLV~cba0oTPDMgReT-z3iTuB9xeje0JATxli23Mz8MwAXgL5s0Hn27Z4lpUXJylSM2WnLwYR0nX~XXAg5yUReVOyNWcD6ftB-DOefbx4sgz~Qscbyf0cYslaz3CBE4rKTAGl-7pwPLPIaNPvzEZxzyKQs4sJSKQxsT8my-fPy1exXv9RzZvWTEgQy06eP2Pp3O1kaAvPPaawmn2ufUKrDIDKyFu9CAAf0p73deSw__&Key-Pair-Id=K1VGYTHIYLM9UM"
+          },
+          "thumbnail_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a261b7-848b-760c-aaff-687c063e1878/output/preview.png?Expires=4950460800&Signature=a~mLDFvw0wDrAPx8YgTn5I13yHNclj1c4itAnlb1DKe4xAwOEsXtcIN4I57UDYZ0WaF7UxcbO-h-0CLakKvN2em0rWhx1c13uU6WDQttPZ0FndgQk~XnmdMnBiVMy2ma3De9YIV6aWnKtUIyFmFu7g8GQHzCPN~rev2dB3r1Y8Y0cKVVwz4E6DSk8DlNm5-cNmL30RqMkJYtB6C1oFXopvIcZFA633TgFS5G2NcHOKyrZpjpmWWvfb4uhfHfoMykV0n5nZq9I3Wp6ynN8W17SEnU-~sEwpScVyNCwec1bqwVkfHJASKxlZGw0-IpoTphcSWQXOg-SJ98rnvJSJvU2A__&Key-Pair-Id=K1VGYTHIYLM9UM"
+        }
+      }
+    },
+    "dragon2": {
+      "preview": {
+        "task_id": "01a26212-bdc7-71f4-bae8-7b77760a6527",
+        "submitted": "2026-12-10T23:28:46",
+        "request": {
+          "mode": "preview",
+          "prompt": "photorealistic wyrm dragon, four legs, long neck, detailed overlapping reptilian scales, leathery bat-like membrane wings folded, scarred weathered hide, bone crest and horns, mottled charcoal and dark bronze skin, natural animal anatomy",
+          "ai_model": "meshy-6",
+          "should_remesh": true,
+          "topology": "triangle",
+          "target_polycount": 30000,
+          "target_formats": [
+            "glb"
+          ]
+        },
+        "est_cost": 20,
+        "status": "SUCCEEDED",
+        "consumed_credits": 20,
+        "result": {
+          "model_urls": {
+            "glb": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a26212-bdc7-71f4-bae8-7b77760a6527/output/model.glb?Expires=4950460800&Signature=hEMnyqjt7Hgs3bJgbirh4Etj3Z08UeJVEpt7VHwaoH-6c2NzzIBkBBBEsKMcfOQPmu5s39JmY0ziY64iy~DwqBLm6WPOT8haOjoDwU7gBmiXM5skemS9fvyBAutMvEfcyI2Y9vd8mSy67G8EoQ8DsqGoXWfw9ETEXEN23K6ZJnAW-NvFmk3wAnZX52ju9~GyZQUgXtmXOrVAtShhjb7bViyEyE1idPHNOJCod-BQ~HmPguaVR1mM4xedGUd~q4004KTJn0TrkAC6VBchqENlrBuooFLBmbUkc0B2~nHrWJHPCWUUMh04OsLNAnCtSWYNDXQh3HCOZZdaOqRulwhYkg__&Key-Pair-Id=K1VGYTHIYLM9UM"
+          },
+          "thumbnail_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a26212-bdc7-71f4-bae8-7b77760a6527/output/preview.png?Expires=4950460800&Signature=OCUkMqG41juEYJg0n5EWKxcAJVqSInnFRGf~aNvBphImKTGnJb3F7T23Bp53BMgTlRUX0ZYiws77BKm7PZJFM0d0Ao-x1-w6PTr74VXglVR9o-bhzV96sDV0TqwNJGm6PlA6fPNeVrAAT7d9jOTSeFbf3azLuwyK-MFhEPsuFJxC8V5a7IR7Y-NvdjpWEf8GPPZcgNF6PGWGlYNmdkki3RWfIBRMNi7ENrDxwrg7eRhf5tR~yy4i1qFPcS8c-KtWL~AnLml3XaR7or5~URs2iUaMN3cEm1ao9h58rC~wO-f0lcFgYJ8oPzm-6aIMIrp17fc9Uyg~qtIDVUaQxuvrpg__&Key-Pair-Id=K1VGYTHIYLM9UM"
+        }
+      },
+      "refine": {
+        "task_id": "01a26213-ffa3-756b-acb7-d94b985634c1",
+        "submitted": "2026-12-10T23:30:09",
+        "request": {
+          "mode": "refine",
+          "preview_task_id": "01a26212-bdc7-71f4-bae8-7b77760a6527",
+          "enable_pbr": true,
+          "texture_prompt": "detailed overlapping reptilian scales, scarred and weathered hide, wet leathery membrane wings, mottled charcoal and dark bronze, bone crest",
+          "texture_resolution": "2k",
+          "target_formats": [
+            "glb"
+          ]
+        },
+        "est_cost": 10,
+        "status": "SUCCEEDED",
+        "consumed_credits": 10,
+        "result": {
+          "model_urls": {
+            "glb": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a26213-ffa3-756b-acb7-d94b985634c1/output/model.glb?Expires=4950460800&Signature=HOuWQEPkb4v7C74qJDemjyDfOnFY-Rtpzzky1d5uslwx8FDV7HXuraJM7EVU10Acb5c9qIdepQqjXsuC9uu5gd5QtpOjBznTICxaDuRyy7G1ia4m5ANXjTR7EoJpZQS~avVxLxpxnkW3Ip7bq0asuZsUFrInpt7D5gRvW-4J2avUfLg-9OeeJMmNZrJgmYw7v6pVyv2-UfJFTQ-Uzurh~4UIwMsvrV6qF7WwIMneuCmsaNSi-zOQY8z0W~KMfyx2Gz56zoExunHIbjzE7IaWuAbckFirRo8ryowFs27mRUoBQu~E5vQVZV4xQYx7MGWfFWEPzNlhBAV~vPGQICxAIw__&Key-Pair-Id=K1VGYTHIYLM9UM"
+          },
+          "thumbnail_url": "https://assets.meshy.ai/bdd304cd-640c-4e04-86a4-4e81860aaff7/tasks/01a26213-ffa3-756b-acb7-d94b985634c1/output/preview.png?Expires=4950460800&Signature=PnWn2ocxxuh0qyxJCvAuZQIBPCgVB0xdXylls69zTCBgen0r84VsONg7p5N4dMnerW-yREX7QfZx7H-~kIaNqsfbOON49AQqDT2gfBg1UjxJtfPvOP1aPp1s9fW1Z2PdtGz9VaJRFSLlTrI6h6mZFiqWwjemLCzm-7NwGxTkhtx20aXi-zx1idGsPzmMR2dPmf3lZttG2kOOWoghWSQ0Lf90ZAbp-MOU-ljd5MUtDERGRa4qU9FH3OYcSoED4c4IqVRKPCDZdhXlV2SHv4X2E~zIAxGMX9ZYkIwx0xTEXmB5MuV3wa0hYZvDa~ggBHheozF8uganDdJ0rU6hA7BoMQ__&Key-Pair-Id=K1VGYTHIYLM9UM"
+        }
+      }
     }
   },
   "balances": [
@@ -856,6 +954,26 @@
     {
       "at": "2026-12-10T15:28:18",
       "balance": 131
+    },
+    {
+      "at": "2026-12-10T21:47:14",
+      "balance": 121
+    },
+    {
+      "at": "2026-12-10T21:47:33",
+      "balance": 121
+    },
+    {
+      "at": "2026-12-10T21:49:05",
+      "balance": 116
+    },
+    {
+      "at": "2026-12-10T23:28:43",
+      "balance": 106
+    },
+    {
+      "at": "2026-12-10T23:30:06",
+      "balance": 86
     }
   ]
 }
