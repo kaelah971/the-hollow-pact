@@ -73,8 +73,8 @@ func _run_all() -> void:
 	# Level 1 deploys.
 	game._on_level_selected(1)
 	await _wait_frames(3)
-	_assert(game.expedition.active_biome_level == 1 and not game.hud.level_select_open, "Picking Level 1 deploys to Shadow Fern Trail")
-	_assert(game.expedition.biome_boss == null, "L1 boss gated until pack cleared (no dragon fight at the door)")
+	_assert(game.expedition.active_biome_level == 0 and game.world.biomes.active_level == 0 and not game.hud.level_select_open, "Picking Level 1 deploys to the DEFAULT WORLD (streamed biomes off)")
+	_assert(game.expedition.alpha_boss != null and not game.expedition.alpha_boss.visible and game.expedition._l1_alpha_gated, "L1 Alpha Pack Beast gated hidden until pack quota (no boss at the door)")
 	_assert(not game.is_overworld_dragon_active(), "No overworld dragon present in Level 1")
 
 	# -------------------------------------------------------------------------
@@ -103,14 +103,17 @@ func _run_all() -> void:
 		_assert(all_expected and seen.size() >= 2, "%s rotates named moves %s" % [kind, str(seen.keys())])
 		tm.free()
 
-	# Live wind-up picks a real move for the in-tree zombie & hyena.
+	# Live wind-up picks a real move for the in-tree zombie & hyena (default-world pack).
 	var live_zombie: HollowTacticalAI.TacticalMonster = null
 	var live_quad: HollowTacticalAI.TacticalMonster = null
-	for m in game.expedition.biome_monsters:
-		if m.monster_kind in HollowTacticalAI.TacticalMonster.ZOMBIE_KINDS and live_zombie == null:
-			live_zombie = m
-		if m.monster_kind == "barkhound" and live_quad == null:
-			live_quad = m
+	for m in game.expedition.expedition_enemies:
+		if not (m is HollowTacticalAI.TacticalMonster):
+			continue
+		var tm2 := m as HollowTacticalAI.TacticalMonster
+		if tm2.monster_kind in HollowTacticalAI.TacticalMonster.ZOMBIE_KINDS and live_zombie == null:
+			live_zombie = tm2
+		if tm2.monster_kind == "barkhound" and live_quad == null:
+			live_quad = tm2
 	_assert(live_zombie != null and live_quad != null, "L1 live zombie + barkhound present")
 	# Stage the zombie in engage range of the player so it will actually commit to an attack.
 	live_zombie.global_position = game.player.global_position + Vector3(0.0, 0.25, -3.0)
@@ -127,12 +130,7 @@ func _run_all() -> void:
 	# 3. SPECIES QUADRUPED GAITS
 	# -------------------------------------------------------------------------
 	_assert(live_quad.gait != null and live_quad.gait.species == "hyena", "Barkhound walks the HYENA gait profile (front-heavy lope)")
-	var live_boar: HollowTacticalAI.TacticalMonster = null
-	for m in game.expedition.biome_monsters:
-		if m.monster_kind == "forest_boar":
-			live_boar = m
-			break
-	_assert(live_boar != null and live_boar.gait.species == "boar", "Forest Boar walks the BOAR gait profile (head-down amble)")
+	_assert(String(HollowTacticalAI.TacticalMonster.KIND_SPECIES.get("forest_boar", "")) == "boar" and String(HollowTacticalAI.TacticalMonster.KIND_SPECIES.get("dire_wolf", "")) == "cheetah" and HollowGaitController.SPECIES_PROFILES.has("goat"), "Boar/cheetah/goat species profiles wired (boar amble, dire-wolf bound gallop, goat diagonal walk)")
 	var ph0 := live_quad.gait.stride_phase
 	for f in 18:
 		live_quad.gait.update_gait(0.033, 4.5, 0.0)
@@ -175,7 +173,7 @@ func _run_all() -> void:
 	# 5. SKY-SUSPEND (air ability)
 	# -------------------------------------------------------------------------
 	await _wait_physics(4)
-	player.global_position = Vector3(0.0, 4.5, -220.0)
+	player.global_position = Vector3(0.0, 4.5, 10.0) # hub square airspace: safe fall zone, no hostiles
 	player.velocity = Vector3.ZERO
 	player.ultimate_charge = 80.0
 	player.auto_jump = true # same held-Space path as the real input

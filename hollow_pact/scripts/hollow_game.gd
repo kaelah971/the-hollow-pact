@@ -501,7 +501,7 @@ func _on_level_selected(lvl: int) -> void:
 func _update_overworld_dragon_gate() -> void:
 	if monster_spawner == null or monster_spawner.dragon == null:
 		return
-	var in_biome := expedition != null and expedition.active_biome_level >= 1
+	var in_biome := expedition != null and expedition.current_level >= 1
 	var active := not in_biome
 	monster_spawner.dragon.visible = active
 	monster_spawner.dragon.process_mode = Node.PROCESS_MODE_INHERIT if active else Node.PROCESS_MODE_DISABLED

@@ -86,21 +86,21 @@ func _run_all() -> void:
 	var r_locked := game.deploy_to_biome_level(2)
 	_assert(not bool(r_locked.get("ok", false)) and bool(r_locked.get("locked", false)), "Level 2 gate LOCKED until Level 1 boss falls")
 
-	# --- LEVEL 1: SHADOW FERN TRAIL ---
+	# --- LEVEL 1: THE DEFAULT ANTIGRAVITY WORLD (not the Shadow Fern biome!) ---
 	var r1 := game.deploy_to_biome_level(1)
 	await _wait_frames(6)
-	_assert(bool(r1.get("ok", false)) and game.world.biomes.active_level == 1, "Deployed cleanly to Level 1: Shadow Fern Trail")
+	_assert(bool(r1.get("ok", false)) and game.expedition.active_biome_level == 0 and game.world.biomes.active_level == 0, "Deployed cleanly to Level 1 DEFAULT WORLD (all streamed biomes off)")
 	_assert(not game.player.first_person and game.player._spring_arm.position.x > 0.45, "Level 1 maintains strict full 3D OTS camera")
-	_assert(game.expedition.biome_wagon != null, "Level 1 Shadow Fern Trail Wagon Ambush spawned")
-	_assert(game.expedition.biome_boss == null, "Level 1 Boss GATED until the regular pack is cleared")
+	_assert(game.expedition.supply_wagon != null, "Level 1 default-world Supply Wagon Ambush present")
+	_assert(game.expedition.alpha_boss != null and not game.expedition.alpha_boss.visible and game.expedition._l1_alpha_gated, "Level 1 Alpha Pack Beast GATED hidden until pack quota met")
 	var has_beehave_mob := false
-	for m in game.expedition.biome_monsters:
-		if not m.is_boss and m.beehave_tree != null:
+	for m in game.expedition.expedition_enemies:
+		if m is HollowTacticalAI.TacticalMonster and not (m as HollowTacticalAI.TacticalMonster).is_boss and (m as HollowTacticalAI.TacticalMonster).beehave_tree != null:
 			has_beehave_mob = true
 			break
-	_assert(has_beehave_mob, "Level 1 regular monsters powered by real BeehaveTree")
+	_assert(has_beehave_mob, "Level 1 default-world pack monsters powered by real BeehaveTree")
 	if capture_mode:
-		game.player.global_position = Vector3(1.5, 0.35, -225.0)
+		game.player.global_position = Vector3(1.5, 0.35, -38.0)
 		game.player.yaw = -0.18
 		game.player.pitch = -0.18
 		game.player.perform_attack()
@@ -108,12 +108,23 @@ func _run_all() -> void:
 		root.get_viewport().get_texture().get_image().save_png(out_dir + "/biome_1_shadow_fern_wagon.png")
 		print("[SHOT] Saved biome_1_shadow_fern_wagon.png")
 
-	# Clearing the pack opens the boss gate; killing the boss unlocks Level 2.
-	await _wipe_regulars(game)
-	_assert(game.expedition.biome_boss != null and game.expedition.biome_boss.monster_kind == "alpha_pack_beast" and game.expedition.biome_boss.limbo_hsm != null, "Level 1 Boss spawned after pack clear, powered by real LimboAI LimboHSM")
+	# Wipe the default-world pack to the 12-kill quota; the Alpha gate then opens.
+	for round_i in 4:
+		var foes: Array = game.expedition.expedition_enemies.duplicate()
+		for m in foes:
+			if is_instance_valid(m) and m != game.expedition.alpha_boss and not m.is_dead:
+				m.apply_damage(99999.0, game.player, true)
+		await _wait_frames(6)
+		if game.expedition.kills_count >= 12:
+			break
+		game.expedition._spawn_expedition_pack()
+		await _wait_frames(4)
+	await _wait_frames(10)
+	_assert(game.expedition.alpha_boss != null and game.expedition.alpha_boss.visible and not game.expedition._l1_alpha_gated, "Level 1 Alpha Pack Beast ENTERED after pack quota (default world boss gate)")
 	game.expedition.on_wagon_saved()
-	await _kill_boss(game)
-	_assert(HollowWorldState.is_level_completed(1) and HollowWorldState.is_level_unlocked(2), "Level 1 completion unlocked Level 2")
+	game.expedition.alpha_boss.apply_damage(999999.0, game.player, true)
+	await _wait_frames(5)
+	_assert(HollowWorldState.is_level_completed(1) and HollowWorldState.is_level_unlocked(2), "Level 1 default-world completion unlocked Level 2")
 
 	# --- LEVEL 2: FLOODED RIVER FIELDS (Raised Grassy/Muddy Fields + Shallow River Combat!) ---
 	var r2 := game.deploy_to_biome_level(2)

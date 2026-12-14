@@ -832,6 +832,7 @@ var expedition_enemies: Array = []
 
 var expedition_started: bool = true
 var active_biome_level: int = 0  # 0 = Hub + Overworld L1, 1..5 = Streamed Biome Arenas
+var current_level: int = 0       # expedition level the player is inside (1 = default world L1); 0 = hub/free roam
 var biome_monsters: Array = []   # Array[HollowTacticalAI.TacticalMonster]
 var city_raiders: Array = []     # Array[HollowTacticalAI.TacticalMonster] actively raiding outskirts/citizens!
 var active_attacked_citizen: HollowNPC = null
@@ -849,6 +850,7 @@ var max_active_enemies: int = 12
 var _respawn_timer: float = 0.0
 var _boss_bar_shown: bool = false
 var _boss_spawned_this_trip: bool = false # boss gate: only after every regular monster is cleared
+var _l1_alpha_gated: bool = false # Level 1 default-world Alpha Pack Beast waits hidden until the pack quota is met
 
 const EXPEDITION_SPAWNS := [
 	{"kind": "beast",  "pos": Vector3(-11.0, 0.2, -33.5)}, # Shallow River West Ford combat!
@@ -1054,6 +1056,15 @@ func _process(delta: float) -> void:
 		_boss_bar_shown = false
 		boss_bar_updated.emit(false, "", 0.0, 1.0)
 
+	# Level 1 default-world boss gate: Alpha Pack Beast enters once the pack quota is met.
+	if _l1_alpha_gated and alpha_boss != null and is_instance_valid(alpha_boss) and not boss_defeated and kills_count >= KILL_QUOTA:
+		_l1_alpha_gated = false
+		alpha_boss.visible = true
+		alpha_boss.process_mode = Node.PROCESS_MODE_INHERIT
+		HollowAudio.play("werewolf_roar", -1.5)
+		biome_boss_spawned.emit(1, "Alpha Pack Beast")
+		_emit_quest_state()
+
 	# Zero soft-lock safeguard: replenish roaming expedition enemies if kills < 12 and active count drops low!
 	if kills_count < KILL_QUOTA:
 		_respawn_timer += delta
@@ -1190,12 +1201,49 @@ func _maybe_spawn_biome_boss() -> void:
 	biome_boss_spawned.emit(active_biome_level, boss_name)
 	_emit_quest_state()
 
+## LEVEL 1 = THE DEFAULT ANTIGRAVITY WORLD (not the streamed Shadow Fern biome):
+## Revived City Hub -> north archway -> shallow river / forest expedition areas,
+## the original overworld pack, supply-wagon escort and Alpha Pack Beast loop.
+## The boss stays gated (hidden) until the kill quota is met, then it enters.
+func _travel_to_default_level_1() -> Dictionary:
+	_clear_biome_encounter()
+	_boss_spawned_this_trip = false
+	current_level = 1
+	active_biome_level = 0 # hub/overworld semantics: original L1 quest tracker + boss bar
+	world_ref.biomes.set_active_biome(0)
+	player_ref.global_position = Vector3(0.0, 0.25, -24.0)
+	player_ref.velocity = Vector3.ZERO
+	player_ref.yaw = 0.0
+	player_ref.pitch = -0.16
+	player_ref.first_person = false
+	if not level_1_done and not HollowWorldState.is_level_completed(1):
+		kills_count = 0
+		if _count_alive_enemies() < 5:
+			_spawn_expedition_pack()
+		if alpha_boss == null and not boss_defeated:
+			_spawn_alpha_boss()
+		if alpha_boss != null and is_instance_valid(alpha_boss) and not boss_defeated:
+			alpha_boss.global_position = Vector3(0.0, 0.2, -64.0)
+			alpha_boss.visible = false
+			alpha_boss.process_mode = Node.PROCESS_MODE_DISABLED
+			_l1_alpha_gated = true
+		else:
+			_l1_alpha_gated = false
+	else:
+		_l1_alpha_gated = false
+	_emit_quest_state()
+	return {"ok": true, "level": 1, "name": "Level 1: The Forgotten Valley (Default World)", "biome": {}}
+
 func travel_to_level(lvl: int) -> Dictionary:
 	if not HollowBiomes.BIOME_DEFS.has(lvl) or world_ref == null or world_ref.biomes == null or player_ref == null:
 		return {"ok": false, "message": "Invalid expedition level."}
 	# Sequential unlock: only Level 1 starts open; each boss kill opens the next level.
 	if not HollowWorldState.is_level_unlocked(lvl) and not bool(level_progress.get(lvl, {}).get("completed", false)):
 		return {"ok": false, "locked": true, "level": lvl, "message": "Level %d is LOCKED — clear the level before it and defeat its boss to open the gate." % lvl}
+	# Level 1 plays in the default built world; Levels 2-5 use their streamed biomes.
+	if lvl == 1:
+		return _travel_to_default_level_1()
+	current_level = lvl
 	_clear_biome_encounter()
 	_boss_spawned_this_trip = false
 	active_biome_level = lvl
@@ -1255,6 +1303,7 @@ func travel_to_level(lvl: int) -> Dictionary:
 
 func return_to_city_hub() -> Dictionary:
 	_clear_biome_encounter()
+	current_level = 0
 	active_biome_level = 0
 	if world_ref != null and world_ref.biomes != null:
 		world_ref.biomes.set_active_biome(0)
@@ -1362,6 +1411,15 @@ func get_quest_state() -> Dictionary:
 			"quota": int(lp_i.get("quota", 8)),
 			"boss_defeated": bool(lp_i.get("boss_defeated", false)),
 		}
+		if lvl == 1:
+			# Level 1 is the default built world, not the streamed Shadow Fern biome.
+			levels_info[lvl]["name"] = "Level 1: The Forgotten Valley"
+			levels_info[lvl]["short"] = "Default World (City + North Expedition)"
+			levels_info[lvl]["boss_name"] = "Alpha Pack Beast"
+			levels_info[lvl]["boss_kind"] = "alpha_pack_beast"
+			levels_info[lvl]["kills"] = kills_count
+			levels_info[lvl]["quota"] = KILL_QUOTA
+			levels_info[lvl]["boss_defeated"] = boss_defeated
 	var active_lp: Dictionary = level_progress.get(maxi(1, active_biome_level), {})
 	var bname := "Revived City Hub (Select Gate L1-L5)" if active_biome_level == 0 else String(HollowBiomes.BIOME_DEFS[active_biome_level]["name"])
 	return {
@@ -1376,7 +1434,7 @@ func get_quest_state() -> Dictionary:
 		"completed": bool(active_lp.get("completed", level_1_done)) if active_biome_level >= 1 else level_1_done,
 		"level_progress": level_progress,
 		"levels": levels_info,
-		"boss_spawned": biome_boss != null and is_instance_valid(biome_boss),
+		"boss_spawned": (biome_boss != null and is_instance_valid(biome_boss)) or (alpha_boss != null and is_instance_valid(alpha_boss) and alpha_boss.visible),
 		"citizens_saved": citizens_saved,
 		"xp": xp_total,
 		"is_night": HollowWorldState.is_night,
