@@ -115,7 +115,10 @@ var _boss_pullback_blend: float = 0.0
 var is_blocking: bool = false
 var _parry_window_t: float = 0.0
 var _parry_cd: float = 0.0
-var ultimate_charge: float = 45.0 # 0..100% — builds from combos, heavy hits, dodges & parries!
+var ultimate_charge: float = 45.0 # ENERGY 0..100 — gained by hits/kills/parries, lost when struck, spent on Sky-Suspend, air attacks & the [Q] finisher.
+var is_suspending: bool = false # Sky-Suspend: hanging in the air (hold Space after the jump apex), draining Energy.
+var _suspend_fx_t: float = 0.0
+signal energy_changed(value: float, delta: float)
 
 func _ready() -> void:
 	name = "Player"
@@ -519,7 +522,7 @@ func _update_heroine_locomotion_anim() -> void:
 		_play_heroine_anim(_active_slash_clip, 1.32)
 		return
 	if not is_on_floor():
-		_play_heroine_anim("jump_loop")
+		_play_heroine_anim("jump_loop", 0.55 if is_suspending else 1.0)
 		return
 	var hspeed := Vector2(velocity.x, velocity.z).length()
 	if _sword_drawn:
@@ -862,17 +865,36 @@ func _process_foot_mode(delta: float) -> void:
 		HollowAudio.play("water_splash", -3.0, 1.18)
 		_spawn_water_ripple(Vector3(global_position.x, w_surf + 0.03, global_position.z), true)
 	elif is_swimming:
+		is_suspending = false
 		# Real buoyancy: float smoothly with gentle water surface bobbing!
 		_swim_bob_t += delta
 		var target_y := w_surf - 0.88 + sin(_swim_bob_t * 3.0) * 0.045
 		var spring_vy := (target_y - global_position.y) * 9.0
 		velocity.y = lerpf(velocity.y, clampf(spring_vy, -3.2, 4.2), clampf(delta * 8.0, 0.0, 1.0))
 	elif is_on_floor():
+		is_suspending = false
 		if wants_jump:
 			velocity.y = JUMP_VELOCITY
 			HollowAudio.play("jump_dodge", -5.0, 1.12)
 	else:
-		velocity.y -= GRAVITY * (0.65 if (in_water and _water_jump_timer <= 0.0) else 1.0) * delta
+		# SKY SUSPEND: keeping Space held past the jump apex hangs her in the air,
+		# burning Energy — the only way to fight the Level-5 dragon aloft.
+		var can_suspend := wants_jump and velocity.y < 2.2 and ultimate_charge > 1.0 and _dodge_timer <= 0.0 and not is_swimming
+		if can_suspend:
+			if not is_suspending:
+				is_suspending = true
+				HollowAudio.play("jump_dodge", -4.0, 1.35)
+				combat_skill_used.emit("suspend", "SKY SUSPEND! Airborne — drains ENERGY, attack in the air!")
+			velocity.y = lerpf(velocity.y, -0.55, clampf(delta * 10.0, 0.0, 1.0))
+			spend_energy(14.0 * delta)
+			_suspend_fx_t -= delta
+			if _suspend_fx_t <= 0.0:
+				_suspend_fx_t = 0.09
+				HollowVFX.spawn_blue_dash_aura(global_position + Vector3(0.0, -0.25, 0.0), -_visual_mesh.global_transform.basis.z)
+		else:
+			if is_suspending:
+				is_suspending = false
+			velocity.y -= GRAVITY * (0.65 if (in_water and _water_jump_timer <= 0.0) else 1.0) * delta
 
 	move_and_slide()
 
@@ -1058,12 +1080,61 @@ func stop_blocking() -> void:
 func add_ultimate_charge(amount: float) -> void:
 	var prev := ultimate_charge
 	ultimate_charge = clampf(ultimate_charge + amount, 0.0, 100.0)
+	if amount != 0.0:
+		energy_changed.emit(ultimate_charge, ultimate_charge - prev)
 	if prev < 100.0 and ultimate_charge >= 100.0:
 		HollowAudio.play("quest_complete", -4.0, 1.25)
-		combat_skill_used.emit("ult_ready", "ULTIMATE READY! Press [Q] for CRIMSON TEMPEST FINISHER!")
+		combat_skill_used.emit("ult_ready", "ENERGY FULL! Press [Q] for CRIMSON TEMPEST FINISHER!")
+
+## --- ENERGY economy -------------------------------------------------------
+## Kills feed Energy (style bonuses for ripostes and Sky-Suspend air kills);
+## being struck drains it (bite-grabs and kicks drain hardest); Sky-Suspend,
+## air attacks and the [Q] finisher spend it.
+func get_energy() -> float:
+	return ultimate_charge
+
+func gain_energy(amount: float) -> void:
+	add_ultimate_charge(amount)
+
+func spend_energy(amount: float) -> bool:
+	if amount <= 0.0:
+		return true
+	if ultimate_charge < amount:
+		ultimate_charge = 0.0
+		energy_changed.emit(0.0, -amount)
+		return false
+	ultimate_charge -= amount
+	energy_changed.emit(ultimate_charge, -amount)
+	return true
+
+func is_airborne() -> bool:
+	return not is_on_floor() and not in_water and not is_swimming
+
+func on_monster_killed(victim: Node, heavy_finish: bool = false, riposte: bool = false) -> void:
+	if victim == null:
+		return
+	var gain := 38.0 if bool(victim.get("is_boss")) else 16.0
+	var style := ""
+	# Riposte kill: finishing a monster that was already parry-staggered pays bonus Energy.
+	if riposte:
+		gain += 14.0
+		style = "RIPOSTE KILL"
+	# Sky kill: finishing blow landed while suspended/airborne pays bonus Energy.
+	if is_suspending or is_airborne():
+		gain += 12.0
+		style = "SKY KILL" if style == "" else style + " + SKY KILL"
+	elif heavy_finish:
+		gain += 6.0
+	gain_energy(gain)
+	if victim is Node3D and DisplayServer.get_name() != "headless":
+		HollowVFX.spawn_gpu_burst((victim as Node3D).global_position + Vector3(0.0, 1.0, 0.0), Color(0.45, 0.85, 1.0, 0.95), 16, 5.0, -6.0, 0.3)
+	if style != "":
+		combat_skill_used.emit("kill", "%s! +%d ENERGY" % [style, int(round(gain))])
+	elif bool(victim.get("is_boss")):
+		combat_skill_used.emit("kill", "Boss slain! +%d ENERGY" % int(round(gain)))
 
 ## Resolves incoming monster strikes against Player Timed Parry & Guard Block!
-func resolve_incoming_strike(incoming_dmg: float, _source: String, attacker: Node, _hit_dir: Vector3) -> Dictionary:
+func resolve_incoming_strike(incoming_dmg: float, _source: String, attacker: Node, _hit_dir: Vector3, move_kind: String = "") -> Dictionary:
 	if _parry_window_t > 0.0:
 		_parry_window_t = 0.0
 		_perfect_dodge_empowered = true
@@ -1075,16 +1146,24 @@ func resolve_incoming_strike(incoming_dmg: float, _source: String, attacker: Nod
 		_hitstop_timer = 0.08
 		parry_succeeded.emit(attacker)
 		combat_skill_used.emit("parry", "TIMED PARRY! Monster Staggered • Next Strike 2.5x CRIT!")
-		return {"parried": true, "blocked": false, "damage": 0.0}
+		return {"parried": true, "blocked": false, "damage": 0.0, "energy_lost": 0.0}
 	if is_blocking and (survival == null or survival.can_spend_stamina(4.0)):
 		if survival != null:
 			survival.consume_stamina(10.0)
 		add_ultimate_charge(10.0)
 		HollowVFX.spawn_hit_impact(global_position, 0.0, false, Color(0.95, 0.90, 0.55))
 		HollowAudio.play("sword_hit", -3.0, 0.85)
-		combat_skill_used.emit("block", "Blocked Strike (-70% Damage)!")
-		return {"parried": false, "blocked": true, "damage": incoming_dmg * 0.30}
-	return {"parried": false, "blocked": false, "damage": incoming_dmg}
+		combat_skill_used.emit("block", "Blocked Strike (-70% Damage, +10 ENERGY)!")
+		return {"parried": false, "blocked": true, "damage": incoming_dmg * 0.30, "energy_lost": 0.0}
+	# Undefended hit: Energy bleeds out with the blow — zombie bite-grabs and
+	# roundhouse kicks drain hardest, so an all-out brawl runs dry fast.
+	var loss := clampf(incoming_dmg * 0.8, 4.0, 20.0)
+	if move_kind == "bite_grab":
+		loss *= 1.5
+	elif move_kind in ["leg_kick", "leaping_kick"]:
+		loss *= 1.25
+	spend_energy(loss)
+	return {"parried": false, "blocked": false, "damage": incoming_dmg, "energy_lost": loss}
 
 func _trigger_perfect_dodge() -> void:
 	_perfect_dodge_empowered = true
@@ -1116,6 +1195,34 @@ func _spawn_combat_water_splash() -> void:
 		HollowVFX.spawn_river_splash(global_position, 1.0)
 		HollowAudio.play("water_splash", -5.5, 1.08)
 
+## Melee arc test that honours altitude: when she is airborne/suspending (or the
+## target is flying), distance is true 3D and a flying target can ONLY be reached
+## from the air — ground swings at the Level-5 dragon simply whiff.
+func _target_in_melee(target: Node3D, reach: float, min_dot: float) -> bool:
+	var target_flying := target is HollowTacticalAI.TacticalMonster and (target as HollowTacticalAI.TacticalMonster).is_flying
+	var air_fight := is_suspending or is_airborne()
+	if target_flying and not air_fight:
+		return false
+	var forward := -_visual_mesh.global_transform.basis.z
+	if air_fight or target_flying:
+		var dv := (target.global_position + Vector3(0.0, 0.9, 0.0)) - global_position
+		if dv.length() > reach:
+			return false
+		var flat := Vector3(dv.x, 0.0, dv.z)
+		return flat.length() < 0.6 or flat.normalized().dot(Vector3(forward.x, 0.0, forward.z).normalized()) >= min_dot
+	var delta_v := target.global_position - global_position
+	delta_v.y = 0.0
+	return delta_v.length() <= reach and (delta_v.length() < 0.45 or forward.dot(delta_v.normalized()) >= min_dot)
+
+## Air-swing impulse: spending Energy lunges her into the next sky strike.
+func _air_attack_impulse(cost: float, power: float) -> void:
+	if not is_airborne():
+		return
+	if spend_energy(cost):
+		var forward := -_visual_mesh.global_transform.basis.z
+		forward.y = 0.0
+		velocity += forward.normalized() * power + Vector3(0.0, 1.0, 0.0)
+
 func perform_attack() -> Array:
 	if current_boat != null or _attack_cd > 0.0:
 		return []
@@ -1138,8 +1245,8 @@ func perform_attack() -> Array:
 	HollowVFX.spawn_slash_arc(global_position, _visual_mesh.rotation.y, step, is_finisher)
 	HollowAudio.play("sword_swing", -2.5 if is_finisher else -3.5, 0.90 + float(step) * 0.10, 0.06, 90)
 	_spawn_combat_water_splash()
+	_air_attack_impulse(5.0, 2.6)
 	var hits: Array = []
-	var forward := -_visual_mesh.global_transform.basis.z
 	var reach := maxf(2.9, HollowWorldState.get_weapon_range()) * (1.18 if is_finisher else 1.05)
 	var was_empowered := _perfect_dodge_empowered
 	var dmg := _compute_sword_damage(1.30 if is_finisher else 1.0)
@@ -1147,9 +1254,7 @@ func perform_attack() -> Array:
 		if not (node is Node3D):
 			continue
 		var target := node as Node3D
-		var delta_v := target.global_position - global_position
-		delta_v.y = 0.0
-		if delta_v.length() <= reach and (delta_v.length() < 0.45 or forward.dot(delta_v.normalized()) >= 0.05):
+		if _target_in_melee(target, reach, 0.05):
 			if target is HollowTacticalAI.TacticalMonster:
 				(target as HollowTacticalAI.TacticalMonster).apply_damage(dmg, self, is_finisher or was_empowered)
 			elif target.has_method("apply_damage"):
@@ -1181,17 +1286,15 @@ func perform_heavy_cleave() -> Array:
 	HollowVFX.spawn_slash_arc(global_position, _visual_mesh.rotation.y, 2, true)
 	HollowAudio.play("sword_swing", -1.5, 0.78)
 	_spawn_combat_water_splash()
+	_air_attack_impulse(12.0, 3.6)
 	var hits: Array = []
-	var forward := -_visual_mesh.global_transform.basis.z
 	var reach := 3.75
 	var dmg := _compute_sword_damage(2.10)
 	for node in get_tree().get_nodes_in_group("hp_damageable"):
 		if not (node is Node3D):
 			continue
 		var target := node as Node3D
-		var delta_v := target.global_position - global_position
-		delta_v.y = 0.0
-		if delta_v.length() <= reach and (delta_v.length() < 0.65 or forward.dot(delta_v.normalized()) >= -0.15):
+		if _target_in_melee(target, reach, -0.15):
 			if target is HollowTacticalAI.TacticalMonster:
 				(target as HollowTacticalAI.TacticalMonster).apply_damage(dmg, self, true)
 			elif target is HollowExpedition.ExpeditionEnemy:
@@ -1234,9 +1337,7 @@ func perform_crimson_ultimate() -> Array:
 		if not (node is Node3D):
 			continue
 		var target := node as Node3D
-		var delta_v := target.global_position - global_position
-		delta_v.y = 0.0
-		if delta_v.length() <= 7.4:
+		if _target_in_melee(target, 7.4, -1.0):
 			if target is HollowTacticalAI.TacticalMonster:
 				(target as HollowTacticalAI.TacticalMonster).apply_damage(dmg, self, true)
 			elif target is HollowExpedition.ExpeditionEnemy:
@@ -1336,6 +1437,9 @@ func get_combat_hud_state() -> Dictionary:
 		"is_blocking": is_blocking,
 		"parry_active": _parry_window_t > 0.0,
 		"ult_charge": ultimate_charge,
+		"energy": ultimate_charge,
+		"suspending": is_suspending,
+		"airborne": is_airborne(),
 		"potions": int(HollowWorldState.inventory.get("bandage", 0)) + int(HollowWorldState.inventory.get("medicine", 0)),
 	}
 

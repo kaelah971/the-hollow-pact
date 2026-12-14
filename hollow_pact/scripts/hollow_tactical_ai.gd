@@ -224,6 +224,23 @@ class TacticalMonster extends CharacterBody3D:
 	var _knockback: Vector3 = Vector3.ZERO
 	var _active_tg_node: Node3D = null
 	var _pattern_idx: int = 0
+	var current_move: String = ""
+	var _move_idx: int = 0
+	var _boss_cycle: int = 0
+	var _groan_t: float = 2.0
+	var _flight_t: float = 0.0
+	var is_flying: bool = false
+
+	# Quadruped species gait profile per kind (see HollowGaitController.SPECIES_PROFILES):
+	# barkhounds walk like hyenas (front-heavy lope), dire wolves bound like cheetahs at speed,
+	# boars amble head-down, the Elder Dragon gallops and flies.
+	const KIND_SPECIES := {
+		"barkhound": "hyena",
+		"dire_wolf": "cheetah",
+		"forest_boar": "boar",
+		"apex_behemoth": "dragon",
+	}
+	const ZOMBIE_KINDS := ["stray_zombie", "swamp_zombie", "marsh_zombie"]
 	var _roam_t: float = 0.0
 	var _prev_yaw: float = 0.0
 	var _rng := RandomNumberGenerator.new()
@@ -238,10 +255,14 @@ class TacticalMonster extends CharacterBody3D:
 		is_city_raider = raider
 		position = pos
 		home_pos = pos
-		max_hp = float(cfg.get("hp", 60.0))
+		# Per-level difficulty scaling: deeper expeditions hit harder, tankier, faster.
+		var lvl_scale_hp := 1.0 + float(maxi(0, lvl - 1)) * (0.12 if bool(cfg.get("boss", false)) else 0.18)
+		var lvl_scale_dmg := 1.0 + float(maxi(0, lvl - 1)) * 0.10
+		var lvl_scale_spd := 1.0 + float(maxi(0, lvl - 1)) * 0.04
+		max_hp = float(cfg.get("hp", 60.0)) * lvl_scale_hp
 		hp = max_hp
-		base_speed = float(cfg.get("spd", 5.0))
-		attack_damage = float(cfg.get("dmg", 15.0))
+		base_speed = float(cfg.get("spd", 5.0)) * lvl_scale_spd
+		attack_damage = float(cfg.get("dmg", 15.0)) * lvl_scale_dmg
 		player_ref = p_ref
 		survival_ref = s_ref
 		world_ref = w_ref
@@ -344,7 +365,8 @@ class TacticalMonster extends CharacterBody3D:
 
 		# Wire ZERO-SLIDE Gait Controller (Articulated 4-Legged Rig for Quadrupeds, AnimationTree/Bone-Stride for Bipeds!)
 		if is_quad:
-			gait.setup_quadruped(_body_pivot, mounted, tex_path, tint, h, mdl == "dragon")
+			var quad_species := String(KIND_SPECIES.get(monster_kind, "hyena" if mdl == "hyena" else "boar" if mdl == "boar" else "dragon" if mdl == "dragon" else "wolf"))
+			gait.setup_quadruped(_body_pivot, mounted, tex_path, tint, h, mdl == "dragon", quad_species)
 		elif mounted != null:
 			gait.setup_biped(mounted, _body_pivot)
 			_skeleton = gait.skeleton
@@ -548,6 +570,52 @@ class TacticalMonster extends CharacterBody3D:
 			velocity.x = lerpf(velocity.x, 0.0, 0.16)
 			velocity.z = lerpf(velocity.z, 0.0, 0.16)
 
+	## Per-kind named movesets. Each monster cycles distinct attacks with its own
+	## telegraph shape/wind-up and strike behaviour (zombie bite-grab, bruiser
+	## punch/kick/slam, quadruped pounce/charge, vampire shadow-slash/leap-kick).
+	func _pick_telegraph_move(cfg: Dictionary) -> Dictionary:
+		var quad := bool(cfg.get("quad", false))
+		var moves: Array = []
+		if quad:
+			moves = ["charge_gore", "headbutt_shake", "charge_gore"] if monster_kind == "forest_boar" else ["pounce_scratch", "leap_bite", "lunge_snap"]
+		elif monster_kind in ZOMBIE_KINDS or monster_kind == "drowned_ferryman":
+			moves = ["swipe", "bite_grab", "shove"]
+		elif archetype == "bruiser":
+			moves = ["punch_combo", "leg_kick", "slam"]
+		else:
+			moves = ["shadow_slash", "leaping_kick", "shadow_slash"]
+		var mv := String(moves[_move_idx % moves.size()])
+		_move_idx += 1
+		var out := {"move": mv, "shape": "cone", "rad": 4.4, "angle": 54.0, "windup": 0.56, "vfx": "lunge"}
+		match mv:
+			"charge_gore": out.merge({"rad": 7.0, "angle": 34.0, "windup": 0.68})
+			"headbutt_shake": out.merge({"rad": 4.0, "angle": 60.0, "windup": 0.50, "vfx": "tail_swipe"})
+			"pounce_scratch": out.merge({"rad": 4.6, "windup": 0.52})
+			"leap_bite": out.merge({"rad": 4.2, "angle": 48.0, "windup": 0.60})
+			"lunge_snap": out.merge({"rad": 4.8, "angle": 44.0, "windup": 0.66})
+			"swipe": out.merge({"rad": 4.2, "angle": 58.0})
+			"bite_grab": out.merge({"rad": 3.4, "angle": 50.0, "windup": 0.62})
+			"shove": out.merge({"shape": "circle", "rad": 3.4, "windup": 0.60, "vfx": "tail_swipe"})
+			"punch_combo": out.merge({"rad": 4.4, "angle": 56.0, "windup": 0.50})
+			"leg_kick": out.merge({"rad": 4.9, "angle": 40.0, "windup": 0.66, "vfx": "tail_swipe"})
+			"slam": out.merge({"shape": "circle", "rad": 3.7, "windup": 0.80, "vfx": "tail_swipe"})
+			"shadow_slash": out.merge({"rad": 5.2, "angle": 62.0, "windup": 0.44})
+			"leaping_kick": out.merge({"rad": 4.6, "angle": 48.0, "windup": 0.62})
+		return out
+
+	## Positional creature vocalisation at wind-up (zombie groans carry across the dark).
+	func _play_move_vocal() -> void:
+		if monster_kind in ZOMBIE_KINDS:
+			HollowAudio.play_3d("zombie_groan", global_position, -4.0, 55.0)
+		elif monster_kind == "apex_behemoth":
+			HollowAudio.play_3d("dragon_roar", global_position, -1.5, 90.0)
+		elif monster_kind in ["werewolf", "bloodfang_lycan", "night_stalker", "drowned_warden", "drowned_brute", "alpha_pack_beast"]:
+			HollowAudio.play_3d("werewolf_roar", global_position, -2.5, 65.0)
+		elif monster_kind in ["vampire", "swamp_sovereign", "drowned_ferryman"]:
+			HollowAudio.play_3d("vampire_shriek", global_position, -3.5, 60.0)
+		elif bool(PRESETS.get(monster_kind, {}).get("quad", false)):
+			HollowAudio.play_3d("beast_growl", global_position, -3.0, 55.0)
+
 	# --- MANDATORY 4-STAGE ATTACK: WIND-UP + CRIMSON TELEGRAPH -> ACTIVE STRIKE (Area3D) -> RECOVERY ---
 	func start_telegraphed_attack() -> void:
 		var tgt := resolve_active_target()
@@ -564,6 +632,8 @@ class TacticalMonster extends CharacterBody3D:
 
 		# Crimson Anticipation Flash (matching video_1.mp4!)
 		HollowVFX.spawn_crimson_telegraph_flash(global_position)
+		_play_move_vocal()
+		current_move = ""
 
 		var cfg: Dictionary = PRESETS.get(monster_kind, PRESETS["barkhound"])
 		var can_ranged := bool(cfg.get("ranged", false)) and d_tgt > 5.4 and tgt == player_ref
@@ -580,9 +650,12 @@ class TacticalMonster extends CharacterBody3D:
 			angle_deg = 28.0
 			windup = 0.55
 			vfx_kind = "projectile"
+			current_move = "shadow_projectile"
 		elif is_boss:
 			_pattern_idx = (_pattern_idx + 1) % 3
+			_boss_cycle += 1
 			if _pattern_idx == 0:
+				current_move = "slam"
 				shape_kind = "circle"
 				rad = 5.6 + float(boss_phase - 1) * 0.65
 				windup = 0.88 - float(boss_phase - 1) * 0.07
@@ -590,11 +663,20 @@ class TacticalMonster extends CharacterBody3D:
 				orig.y = global_position.y
 				vfx_kind = "tail_swipe"
 			elif _pattern_idx == 1:
+				current_move = "shockwave"
 				shape_kind = "purple_ring"
 				rad = 6.8 + float(boss_phase - 1) * 0.70
 				windup = 0.96 - float(boss_phase - 1) * 0.07
 				vfx_kind = "purple_shockwave"
 			else:
+				# Level-5 Elder Dragon: every third breath cycle it takes FLIGHT first —
+				# the player must Sky-Suspend (hold Space aloft, drains Energy) to reach it.
+				if monster_kind == "apex_behemoth" and _boss_cycle % 3 == 0:
+					current_move = "flight_breath"
+				elif monster_kind == "apex_behemoth":
+					current_move = "breath"
+				else:
+					current_move = "pounce_leap"
 				shape_kind = "cone"
 				rad = 8.4
 				angle_deg = 52.0
@@ -614,6 +696,16 @@ class TacticalMonster extends CharacterBody3D:
 			angle_deg = 52.0
 			windup = 0.54
 			vfx_kind = "lunge"
+
+		# Non-boss monsters fight from their named moveset (own shape/wind-up/VFX per move).
+		if not is_boss and not can_ranged:
+			var mv := _pick_telegraph_move(cfg)
+			current_move = String(mv["move"])
+			shape_kind = String(mv["shape"])
+			rad = float(mv["rad"])
+			angle_deg = float(mv["angle"])
+			windup = float(mv["windup"])
+			vfx_kind = String(mv["vfx"])
 
 		if HollowWorldState.is_night:
 			windup = maxf(0.45, windup * 0.88)
@@ -640,7 +732,10 @@ class TacticalMonster extends CharacterBody3D:
 	func _resolve_active_strike(orig: Vector3, dir: Vector3, shape_kind: String, rad: float, cos_half: float, dmg: float, vfx_kind: String, intended_tgt: Node3D) -> void:
 		attack_phase = Phase.ACTIVE_STRIKE
 		if gait != null:
-			gait.trigger_attack_anim()
+			if current_move != "":
+				gait.trigger_move_anim(current_move)
+			else:
+				gait.trigger_attack_anim()
 
 		var cfg: Dictionary = PRESETS.get(monster_kind, PRESETS["barkhound"])
 		var src_lbl := String(cfg.get("lbl", "Monster"))
@@ -658,6 +753,7 @@ class TacticalMonster extends CharacterBody3D:
 					get_parent().add_child(proj)
 			"breath_arc":
 				HollowVFX.spawn_elemental_breath_arc(global_position, dir, rad, level_idx != 5)
+				HollowAudio.play_3d("dragon_fire", global_position, -2.0, 70.0)
 			"purple_shockwave":
 				HollowVFX.spawn_boss_purple_shockwave(orig, rad)
 			"tail_swipe":
@@ -665,9 +761,33 @@ class TacticalMonster extends CharacterBody3D:
 			_:
 				HollowVFX.spawn_gpu_burst(global_position + dir * 1.4 + Vector3(0.0, 0.4, 0.0), Color(1.0, 0.42, 0.22, 0.9), 14, 5.5, -7.0, 0.24)
 
-		# Lunge impulse + shallow river combat splash!
-		velocity.x = dir.x * (base_speed * 2.2)
-		velocity.z = dir.z * (base_speed * 2.2)
+		# Move-specific strike locomotion: charges gore forwards, zombies lurch slowly,
+		# pounces/leaping kicks leave the ground, the Elder Dragon takes flight to breathe.
+		var lunge_mul := 2.2
+		match current_move:
+			"charge_gore":
+				lunge_mul = 3.4
+			"bite_grab", "headbutt_shake":
+				lunge_mul = 1.3
+			"shadow_slash":
+				lunge_mul = 3.0
+			"leap_bite", "pounce_scratch", "pounce_leap":
+				velocity.y = 6.2
+				lunge_mul = 2.6
+			"leaping_kick":
+				velocity.y = 5.0
+				lunge_mul = 2.6
+			"leg_kick":
+				lunge_mul = 2.0
+			"flight_breath":
+				velocity.y = 8.8
+				_flight_t = 2.6
+				is_flying = true
+				if gait != null:
+					gait.set_flying(true)
+				lunge_mul = 1.2
+		velocity.x = dir.x * (base_speed * lunge_mul)
+		velocity.z = dir.z * (base_speed * lunge_mul)
 		if world_ref != null and bool(world_ref.get_water_info_at(global_position).get("in_water", false)):
 			HollowVFX.spawn_river_splash(global_position, 1.35 if is_boss else 0.95)
 
@@ -688,7 +808,7 @@ class TacticalMonster extends CharacterBody3D:
 			if hit_player and player_ref != null and is_instance_valid(player_ref) and survival_ref != null:
 				# Check Player Block / Timed PARRY counterplay (matching video_1.mp4!)
 				if player_ref.has_method("resolve_incoming_strike"):
-					var pres: Dictionary = player_ref.resolve_incoming_strike(dmg, src_lbl, self, dir)
+					var pres: Dictionary = player_ref.resolve_incoming_strike(dmg, src_lbl, self, dir, current_move)
 					if bool(pres.get("parried", false)):
 						# Timed PARRY staggers the monster & opens a huge counter window!
 						apply_parry_stagger(player_ref)
@@ -698,7 +818,11 @@ class TacticalMonster extends CharacterBody3D:
 					var eff_dmg := float(pres.get("damage", dmg))
 					if eff_dmg > 0.0:
 						survival_ref.apply_damage(eff_dmg, src_lbl)
-						player_ref.velocity += dir * (4.5 if is_boss else 2.8)
+						var kb := 4.5 if is_boss else 2.8
+						if current_move in ["leg_kick", "leaping_kick"]:
+							kb += 3.5 # kicks launch the player — recover with an air-suspend
+						player_ref.velocity += dir * kb + Vector3(0.0, 1.6 if current_move == "bite_grab" else 0.0, 0.0)
+						HollowAudio.play_3d("unarmed_hit", global_position, -2.0, 32.0, 0.8)
 				else:
 					survival_ref.apply_damage(dmg, src_lbl)
 
@@ -724,6 +848,9 @@ class TacticalMonster extends CharacterBody3D:
 			_active_tg_node = null
 		CombatDirector.release_token(get_instance_id())
 		attack_phase = Phase.STAGGERED
+		is_flying = false # a parry knocks the dragon out of the sky
+		if gait != null:
+			gait.set_flying(false)
 		_phase_timer = 1.45 if not is_boss else 1.05
 		if gait != null:
 			gait.trigger_hit_anim()
@@ -750,7 +877,30 @@ class TacticalMonster extends CharacterBody3D:
 		if _knockback.length_squared() > 0.01:
 			_knockback = _knockback.lerp(Vector3.ZERO, clampf(delta * 8.5, 0.0, 1.0))
 
-		if not is_on_floor():
+		# Ambient creature audio carried by distance: zombies groan as they shamble
+		# (louder the closer they get), quadrupeds growl-bark around the player.
+		_groan_t -= delta
+		if _groan_t <= 0.0 and player_ref != null and is_instance_valid(player_ref):
+			var pd := global_position.distance_to(player_ref.global_position)
+			if monster_kind in ZOMBIE_KINDS and pd <= 42.0:
+				_groan_t = _rng.randf_range(2.4, 5.2)
+				HollowAudio.play_3d("zombie_groan", global_position, clampf(-5.0 - pd * 0.35, -26.0, -4.0), 48.0, _rng.randf_range(0.88, 1.08))
+			elif bool(PRESETS.get(monster_kind, {}).get("quad", false)) and monster_kind != "apex_behemoth" and pd <= 20.0 and attack_phase == Phase.IDLE:
+				_groan_t = _rng.randf_range(5.0, 9.0)
+				HollowAudio.play_3d("beast_growl", global_position, clampf(-6.0 - pd * 0.3, -22.0, -5.0), 40.0, _rng.randf_range(0.9, 1.1))
+			else:
+				_groan_t = 0.7
+
+		if is_flying:
+			# Elder Dragon airborne: wings hold it up (near-zero gravity, gentle hover
+			# settle). The player must Sky-Suspend to reach it — ground swings whiff.
+			_flight_t -= delta
+			velocity.y = lerpf(velocity.y, -0.35, clampf(delta * 2.2, 0.0, 1.0))
+			if _flight_t <= 0.0:
+				is_flying = false
+				if gait != null:
+					gait.set_flying(false)
+		elif not is_on_floor():
 			velocity.y -= GRAVITY * delta
 
 		# Boss LimboAI HSM Phase Transitions (60% -> Phase 2, 30% -> Phase 3)!
@@ -769,8 +919,12 @@ class TacticalMonster extends CharacterBody3D:
 
 		if attack_phase == Phase.RECOVERY or attack_phase == Phase.STAGGERED:
 			_phase_timer -= delta
+			if is_flying:
+				# Hover-brake while airborne: wings hold position instead of backstepping.
+				velocity.x = lerpf(velocity.x, _knockback.x, clampf(delta * 3.0, 0.0, 1.0))
+				velocity.z = lerpf(velocity.z, _knockback.z, clampf(delta * 3.0, 0.0, 1.0))
 			# Backstep gently during Recovery so monster repositions cleanly!
-			if attack_phase == Phase.RECOVERY and current_target != null and is_instance_valid(current_target):
+			elif attack_phase == Phase.RECOVERY and current_target != null and is_instance_valid(current_target):
 				var away := global_position - current_target.global_position
 				away.y = 0.0
 				if away.length_squared() > 0.01:
@@ -849,6 +1003,9 @@ class TacticalMonster extends CharacterBody3D:
 	func apply_damage(amount: float, attacker: Node = null, heavy_stagger: bool = false) -> void:
 		if is_dead:
 			return
+		# Riposte credit only if she was ALREADY staggered (parry) before this blow —
+		# the killing heavy hit setting STAGGERED below must not forge its own bonus.
+		var _was_staggered := attack_phase == Phase.STAGGERED
 		# Hero Rescue Aggro Switch: striking a monster attacking a villager immediately pulls aggro to the player!
 		if attacker is HollowPlayer:
 			var was_on_citizen := (current_target != null and current_target != attacker) or (_previously_attacked_citizen != null)
@@ -886,6 +1043,9 @@ class TacticalMonster extends CharacterBody3D:
 		HollowVFX.spawn_gpu_burst(global_position + Vector3(0.0, 1.1, 0.0), Color(0.65, 0.95, 1.0, 0.95) if is_crit else Color(1.0, 0.82, 0.35, 0.95), 14, 6.2, -9.0, 0.20)
 
 		if hp <= 0.0:
+			# Energy economy: how the player kills decides how much Energy comes back.
+			if attacker is HollowPlayer:
+				(attacker as HollowPlayer).on_monster_killed(self, heavy_stagger or is_crit, _was_staggered)
 			_die_with_active_ragdoll(push_dir, amount)
 
 	func _die_with_active_ragdoll(launch_dir: Vector3, final_dmg: float) -> void:

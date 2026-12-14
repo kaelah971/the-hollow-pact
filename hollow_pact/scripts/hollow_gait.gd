@@ -12,6 +12,29 @@ extends Node
 
 enum RigMode { ANIM_TREE_BIPED, MIXAMO_BONE_BIPED, ARTICULATED_QUADRUPED }
 
+## Per-species quadruped gait profiles, reverse-engineered from reference animal locomotion:
+##  cheetah: rotary-bound gallop, huge spine flexion, long stride, head stabilised.
+##  hyena:   front-heavy lope/amble — big front-leg swing, smaller hind drive, sloped effort.
+##  goat:    deliberate diagonal walk/trot, short stride, near-level spine, head-bob carriage.
+##  wolf:    diagonal trot at cruise flowing into transverse gallop at speed.
+##  boar:    diagonal amble, head-down carriage, stiff short strides, surge at charge.
+##  dragon:  bound gallop + wing-assisted leaps, wings flap for flight.
+const SPECIES_PROFILES := {
+	"cheetah": {"stride_mul": 1.45, "gallop_at": 3.1, "spine_flex": 0.50, "bob": 0.17, "amp": 1.28, "front_amp": 1.05, "back_amp": 1.15, "rig_pitch": 0.0},
+	"hyena":   {"stride_mul": 1.08, "gallop_at": 4.1, "spine_flex": 0.16, "bob": 0.07, "amp": 1.05, "front_amp": 1.28, "back_amp": 0.78, "rig_pitch": 0.10},
+	"goat":    {"stride_mul": 0.82, "gallop_at": 99.0, "spine_flex": 0.07, "bob": 0.045, "amp": 0.82, "front_amp": 1.0, "back_amp": 1.0, "rig_pitch": -0.06},
+	"wolf":    {"stride_mul": 1.18, "gallop_at": 3.6, "spine_flex": 0.28, "bob": 0.10, "amp": 1.08, "front_amp": 1.0, "back_amp": 1.05, "rig_pitch": 0.02},
+	"boar":    {"stride_mul": 0.92, "gallop_at": 4.4, "spine_flex": 0.12, "bob": 0.06, "amp": 0.95, "front_amp": 1.1, "back_amp": 0.9, "rig_pitch": 0.16},
+	"dragon":  {"stride_mul": 1.32, "gallop_at": 3.8, "spine_flex": 0.24, "bob": 0.09, "amp": 1.12, "front_amp": 1.05, "back_amp": 1.1, "rig_pitch": 0.03},
+}
+var species: String = "wolf"
+var _profile: Dictionary = {}
+var _quad_rig: Node3D = null
+var is_flying: bool = false
+var _fly_t: float = 0.0
+var _move_anim_t: float = 0.0
+var _move_kind: String = ""
+
 const QUAD_BODY_GAIT_SHADER := """
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley;
@@ -199,11 +222,14 @@ func setup_quadruped(
 	tex_path: String,
 	tint: Color,
 	height: float,
-	is_dragon: bool = false
+	is_dragon: bool = false,
+	p_species: String = "wolf"
 ) -> void:
 	mode = RigMode.ARTICULATED_QUADRUPED
 	_body_pivot = body_pivot
-	_stride_length = maxf(1.2, height * 1.15)
+	species = p_species if SPECIES_PROFILES.has(p_species) else "wolf"
+	_profile = SPECIES_PROFILES.get(species, SPECIES_PROFILES["wolf"])
+	_stride_length = maxf(1.2, height * 1.15) * float(_profile.get("stride_mul", 1.0))
 	_quad_legs.clear()
 	_quad_wings.clear()
 
@@ -228,6 +254,8 @@ func setup_quadruped(
 	var rig := Node3D.new()
 	rig.name = "ArticulatedQuadrupedRig"
 	body_pivot.add_child(rig)
+	_quad_rig = rig
+	rig.rotation.x = float(_profile.get("rig_pitch", 0.0))
 
 	var limb_mat := StandardMaterial3D.new()
 	limb_mat.albedo_color = tint * Color(0.55, 0.50, 0.45)
@@ -341,6 +369,20 @@ func trigger_attack_anim() -> void:
 	if mode == RigMode.ANIM_TREE_BIPED and _state_playback != null:
 		_state_playback.travel(&"Attack")
 
+## Distinct named combat moves (punch / kick / bite_grab / scratch / leap_bite / slam),
+## posed procedurally on the Mixamo bone overlay and quadruped rig on top of locomotion.
+func trigger_move_anim(move_kind: String) -> void:
+	_move_kind = move_kind
+	_move_anim_t = 0.52
+	if mode == RigMode.ANIM_TREE_BIPED and _state_playback != null:
+		_state_playback.travel(&"Attack")
+
+## Flight flag for the Level-5 dragon boss: wings beat hard, legs tuck, body pitches into the swoop.
+func set_flying(on: bool) -> void:
+	is_flying = on
+	if on:
+		_fly_t = 0.0
+
 func trigger_hit_anim() -> void:
 	_hit_anim_t = 0.34
 	if mode == RigMode.ANIM_TREE_BIPED and _state_playback != null:
@@ -357,11 +399,16 @@ func update_gait(delta: float, horiz_speed: float, turn_rate: float = 0.0) -> vo
 		_attack_anim_t = maxf(0.0, _attack_anim_t - delta)
 	if _hit_anim_t > 0.0:
 		_hit_anim_t = maxf(0.0, _hit_anim_t - delta)
+	if _move_anim_t > 0.0:
+		_move_anim_t = maxf(0.0, _move_anim_t - delta)
+	_fly_t += delta
 
-	# Strictly advance stride phase proportional to actual ground speed (ZERO sliding!)
+	# Strictly advance stride phase proportional to actual ground speed (ZERO sliding!).
+	# One full stride cycle covers exactly _stride_length metres of ground travel:
+	# phase_delta = distance / stride_length * TAU. (A fudge factor here reads as skating.)
 	var moving := horiz_speed > 0.22
 	if moving:
-		stride_phase += (horiz_speed / maxf(0.8, _stride_length)) * TAU * delta * 0.55
+		stride_phase += (horiz_speed * delta / maxf(0.8, _stride_length)) * TAU
 	else:
 		# Smoothly settle phase toward neutral standing pose
 		stride_phase = fmod(stride_phase, TAU)
@@ -420,7 +467,45 @@ func _update_mixamo_biped_gait(delta: float, speed: float, moving: bool) -> void
 	_set_bone_euler("l_lleg", Vector3(l_knee, 0.0, 0.0), b)
 	_set_bone_euler("r_lleg", Vector3(r_knee, 0.0, 0.0), b)
 
-	if _attack_anim_t > 0.0:
+	if _move_anim_t > 0.0:
+		# Named special moves, each with its own pose language (Antigravity pass had one generic attack).
+		var mp := sin((_move_anim_t / 0.52) * PI)
+		match _move_kind:
+			"kick", "leaping_kick":
+				# Rear-leg kick: thigh drives forward/up, knee snaps straight, torso counter-twists.
+				_set_bone_euler("r_uleg", Vector3(-105.0 * mp, 0.0, 6.0), b * 1.5)
+				_set_bone_euler("r_lleg", Vector3(10.0 * mp, 0.0, 0.0), b * 1.5)
+				_set_bone_euler("l_uleg", Vector3(18.0 * mp, 0.0, 0.0), b)
+				_set_bone_euler("spine", Vector3(-10.0 * mp, 34.0 * mp, 0.0), b * 1.4)
+				_set_bone_euler("r_uarm", Vector3(35.0 * mp, 0.0, 30.0), b)
+				_set_bone_euler("l_uarm", Vector3(-55.0 * mp, 0.0, -25.0), b)
+			"bite_grab":
+				# Zombie head-bite: whole torso lunges in, neck cranes down, arms grab forward.
+				_set_bone_euler("spine", Vector3(48.0 * mp, 0.0, 0.0), b * 1.5)
+				_set_bone_euler("chest", Vector3(30.0 * mp, 0.0, 0.0), b * 1.5)
+				_set_bone_euler("head", Vector3(38.0 * mp, 0.0, 8.0 * mp), b * 1.5)
+				_set_bone_euler("l_uarm", Vector3(-95.0 * mp, 0.0, -28.0), b * 1.4)
+				_set_bone_euler("r_uarm", Vector3(-95.0 * mp, 0.0, 28.0), b * 1.4)
+				_set_bone_euler("l_farm", Vector3(-70.0 * mp, 0.0, 0.0), b * 1.4)
+				_set_bone_euler("r_farm", Vector3(-70.0 * mp, 0.0, 0.0), b * 1.4)
+			"slam":
+				_set_bone_euler("spine", Vector3(55.0 * mp, 0.0, 0.0), b * 1.5)
+				_set_bone_euler("l_uarm", Vector3(-140.0 * mp, 0.0, -12.0), b * 1.5)
+				_set_bone_euler("r_uarm", Vector3(-140.0 * mp, 0.0, 12.0), b * 1.5)
+				_set_bone_euler("l_farm", Vector3(-25.0 * mp, 0.0, 0.0), b * 1.5)
+				_set_bone_euler("r_farm", Vector3(-25.0 * mp, 0.0, 0.0), b * 1.5)
+			"shadow_slash":
+				# Vampire blink-slash: deep torso coil unwinds into a wide backhand sweep.
+				_set_bone_euler("spine", Vector3(12.0 * mp, -58.0 * mp, 0.0), b * 1.5)
+				_set_bone_euler("r_uarm", Vector3(-35.0 * mp, -75.0 * mp, 55.0 * mp), b * 1.5)
+				_set_bone_euler("r_farm", Vector3(-15.0, 0.0, 0.0), b * 1.5)
+				_set_bone_euler("l_uarm", Vector3(30.0 * mp, 20.0, -35.0), b)
+			_: # punch_combo and anything else: fast cross punch with hip twist
+				_set_bone_euler("r_uarm", Vector3(-135.0 * mp, -18.0 * mp, 12.0), b * 1.5)
+				_set_bone_euler("r_farm", Vector3(-18.0 * mp, 0.0, 0.0), b * 1.5)
+				_set_bone_euler("l_uarm", Vector3(-70.0 * mp, 12.0, -20.0), b * 1.3)
+				_set_bone_euler("spine", Vector3(14.0 * mp, -30.0 * mp, 0.0), b * 1.4)
+	elif _attack_anim_t > 0.0:
 		var atk_p := sin((_attack_anim_t / 0.52) * PI)
 		_set_bone_euler("r_uarm", Vector3(-125.0 * atk_p, -25.0 * atk_p, 18.0), b * 1.4)
 		_set_bone_euler("l_uarm", Vector3(-45.0 * atk_p, 15.0 * atk_p, -15.0), b * 1.4)
@@ -440,8 +525,9 @@ func _update_mixamo_biped_gait(delta: float, speed: float, moving: bool) -> void
 		_body_pivot.position.y = lerpf(_body_pivot.position.y, bob, clampf(delta * 12.0, 0.0, 1.0))
 
 func _update_quadruped_gait(delta: float, speed: float, moving: bool, turn_rate: float) -> void:
-	var gallop_blend := clampf((speed - 3.6) / 2.6, 0.0, 1.0)
-	var amp_factor := clampf(speed / 4.2, 0.0, 1.35) if moving else 0.0
+	var gallop_at := float(_profile.get("gallop_at", 3.6))
+	var gallop_blend := clampf((speed - gallop_at) / 2.4, 0.0, 1.0) if gallop_at < 90.0 else 0.0
+	var amp_factor := (clampf(speed / 4.2, 0.0, 1.35) * float(_profile.get("amp", 1.0))) if moving else 0.0
 	var b := clampf(delta * 14.0, 0.0, 1.0)
 
 	# 1. Drive all 4 Articulated Hip -> Knee pivots (diagonal trot -> bound gallop!)
@@ -456,7 +542,16 @@ func _update_quadruped_gait(delta: float, speed: float, moving: bool, turn_rate:
 
 		var hip_deg := 0.0
 		var knee_deg := 0.0
-		if _attack_anim_t > 0.0 and is_front:
+		var leg_amp := amp_factor * float(_profile.get("front_amp" if is_front else "back_amp", 1.0))
+		if is_flying:
+			# Airborne dragon: forelegs reach, hindlegs trail tucked (flight pose, not gait).
+			hip_deg = -38.0 if is_front else 30.0
+			knee_deg = 30.0 if is_front else 46.0
+		elif _move_anim_t > 0.0 and is_front and _move_kind in ["scratch", "bite_grab", "leap_bite", "pounce_scratch"]:
+			var swipe := sin((_move_anim_t / 0.52) * PI)
+			hip_deg = -82.0 * swipe
+			knee_deg = 48.0 * swipe
+		elif _attack_anim_t > 0.0 and is_front:
 			var swipe := sin((_attack_anim_t / 0.52) * PI)
 			hip_deg = -68.0 * swipe
 			knee_deg = 42.0 * swipe
@@ -464,8 +559,8 @@ func _update_quadruped_gait(delta: float, speed: float, moving: bool, turn_rate:
 			hip_deg = -44.0
 			knee_deg = 54.0
 		elif moving:
-			hip_deg = sin(ph) * 42.0 * amp_factor
-			knee_deg = maxf(0.0, cos(ph)) * 56.0 * amp_factor * (1.0 if is_front else -0.85)
+			hip_deg = sin(ph) * 42.0 * leg_amp
+			knee_deg = maxf(0.0, cos(ph)) * 56.0 * leg_amp * (1.0 if is_front else -0.85)
 
 		hip.rotation.x = lerpf(hip.rotation.x, deg_to_rad(hip_deg), b)
 		knee.rotation.x = lerpf(knee.rotation.x, deg_to_rad(knee_deg), b)
@@ -481,9 +576,19 @@ func _update_quadruped_gait(delta: float, speed: float, moving: bool, turn_rate:
 		var wp: Node3D = _quad_wings[wi]
 		var sgn := -1.0 if wi == 0 else 1.0
 		var flap := sin(stride_phase * 1.15) * (36.0 if moving else 14.0)
-		if _attack_anim_t > 0.0 or _is_windup:
+		if is_flying:
+			flap = sin(_fly_t * 9.0) * 58.0
+		elif _attack_anim_t > 0.0 or _is_windup:
 			flap = 46.0 if _is_windup else -38.0
 		wp.rotation.z = lerpf(wp.rotation.z, deg_to_rad(sgn * flap), b)
+
+	# Species spine: cheetah-style flexion at gallop, near-rigid carriage for hyena/goat/boar.
+	# Applied to the rig (not the body pivot) so the monster IK pitch keeps ownership of rotation.x.
+	if _quad_rig != null:
+		var base_pitch := float(_profile.get("rig_pitch", 0.0))
+		var flex := sin(stride_phase) * float(_profile.get("spine_flex", 0.2)) * gallop_blend if moving else 0.0
+		var fly_pitch := 0.22 if is_flying else 0.0
+		_quad_rig.rotation.x = lerpf(_quad_rig.rotation.x, base_pitch + flex + fly_pitch, b)
 
 	# 3. Sync stride-locked vertex shader on the sculpted quadruped body!
 	if _quad_shader_mat != null:
@@ -492,8 +597,9 @@ func _update_quadruped_gait(delta: float, speed: float, moving: bool, turn_rate:
 		_quad_shader_mat.set_shader_parameter("hit_flash", 1.0 if _hit_anim_t > 0.16 else 0.0)
 		_quad_shader_mat.set_shader_parameter("telegraph_flash", 1.0 if _is_windup else 0.0)
 
-	# 4. Vertical stride bob & subtle turn bank lean
+	# 4. Vertical stride bob & subtle turn bank lean (per-species bob amplitude;
+	# cheetah bounds high at gallop, hyena/goat stay low and level)
 	if _body_pivot != null:
-		var bob := absf(sin(stride_phase * 1.0)) * 0.11 * amp_factor if moving else 0.0
+		var bob := absf(sin(stride_phase * 1.0)) * float(_profile.get("bob", 0.1)) * amp_factor if moving else 0.0
 		_body_pivot.position.y = lerpf(_body_pivot.position.y, bob, clampf(delta * 12.0, 0.0, 1.0))
 		_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, clampf(turn_rate * 0.18, -0.22, 0.22), clampf(delta * 8.0, 0.0, 1.0))

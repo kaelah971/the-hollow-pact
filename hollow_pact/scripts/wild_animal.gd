@@ -123,7 +123,7 @@ func _build_structure() -> void:
 		_gait = HollowGaitController.new()
 		_gait.name = "GaitController"
 		add_child(_gait)
-		_gait.setup_quadruped(_visual_mesh, _model_holder, t_path, Color.WHITE, 1.15, false)
+		_gait.setup_quadruped(_visual_mesh, _model_holder, t_path, Color.WHITE, 1.15, false, "boar" if is_bushpig else "hyena")
 		_shader_mat = _gait._quad_shader_mat
 	else:
 		var body_mi := MeshInstance3D.new()
