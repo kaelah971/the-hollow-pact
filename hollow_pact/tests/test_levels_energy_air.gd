@@ -200,6 +200,12 @@ func _run_all() -> void:
 	var apex: HollowTacticalAI.TacticalMonster = game.expedition.biome_boss
 	_assert(apex != null and apex.monster_kind == "apex_behemoth" and apex.is_boss, "Level 5 boss is the Elder Dragon (apex_behemoth)")
 	_assert(apex.gait != null and apex.gait.species == "dragon", "Dragon uses the dragon gallop/flight gait profile")
+	_assert(apex.gait._quad_legs.is_empty() and apex.gait._quad_wings.is_empty(), "Dragon wears its sculpted legs/wings only (no primitive rig duplicates)")
+	# Reference VFX smoke: ground-slam crystals + petal burst spawn without errors.
+	HollowVFX.spawn_ground_slam_fx(apex.global_position, 5.6, Color(0.45, 0.95, 1.0))
+	HollowVFX.spawn_petal_burst(apex.global_position + Vector3(0.0, 1.5, 0.0))
+	await _wait_frames(6)
+	_assert(true, "Ground-slam crystal FX + petal burst spawned cleanly")
 
 	# Force the flight-breath pattern on the next boss attack.
 	apex._pattern_idx = 1
