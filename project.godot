@@ -2,14 +2,24 @@
 config_version=5
 
 [application]
-config/name="THE FORGOTTEN"
-run/main_scene="res://scenes/boot.tscn"
+config/name="The Hollow Pact"
+run/main_scene="res://hollow_pact/scenes/hollow_pact_world.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
+config/icon="res://assets/hollow_pact/icon_hollow_pact.png"
+
+[autoload]
+
+BeehaveGlobalMetrics="*res://addons/beehave/metrics/beehave_global_metrics.gd"
+BeehaveGlobalDebugger="*res://addons/beehave/debug/global_debugger.gd"
 
 [display]
 window/size/viewport_width=1280
 window/size/viewport_height=720
 window/stretch/aspect="expand"
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/beehave/plugin.cfg")
 
 [rendering]
 renderer/rendering_method="gl_compatibility"

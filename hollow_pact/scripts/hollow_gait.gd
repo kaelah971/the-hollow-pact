@@ -1,0 +1,499 @@
+class_name HollowGaitController
+extends Node
+## Unified Zero-Slide Locomotion & Procedural Gait Controller for ALL Bipeds & Quadrupeds:
+## 1. Standard Humanoid Skeleton3D (zombie, werewolf, trader): wires real Godot AnimationTree
+##    (AnimationNodeStateMachine + AnimationNodeBlendSpace1D for idle -> walk -> sprint + attack/hit)
+##    driven strictly by horizontal velocity.length().
+## 2. Mixamo Skeleton3D (vampire, guard, villagers): drives Walking clip speed-matched to velocity
+##    PLUS explicit bone-level Hip -> Upper Leg -> Knee -> Lower Leg & Arm stride rotations!
+## 3. Quadrupeds (barkhounds, wolves, boars, dragons, wild animals): builds REAL articulated 4-leg
+##    Hip -> Upper Leg -> Knee -> Lower Leg pivot hierarchies (+ Head, Tail, Wings for dragons) AND
+##    stride-synced vertex gait shader on the body mesh — diagonal trot transitioning to gallop!
+
+enum RigMode { ANIM_TREE_BIPED, MIXAMO_BONE_BIPED, ARTICULATED_QUADRUPED }
+
+const QUAD_BODY_GAIT_SHADER := """
+shader_type spatial;
+render_mode cull_disabled, diffuse_burley;
+uniform sampler2D albedo_tex : source_color, filter_linear_mipmap;
+uniform vec4 tint_col : source_color = vec4(1.0, 1.0, 1.0, 1.0);
+uniform float phase = 0.0;
+uniform float amp = 0.0;
+uniform float leg_top = -0.05;
+uniform float ground = -0.55;
+uniform float hit_flash = 0.0;
+uniform float telegraph_flash = 0.0;
+void vertex() {
+	float h = clamp((leg_top - VERTEX.y) / max(0.05, leg_top - ground), 0.0, 1.0);
+	float diag = ((VERTEX.z > 0.0) != (VERTEX.x > 0.0)) ? 0.0 : 3.14159;
+	float s = sin(phase + diag);
+	VERTEX.z += s * amp * h;
+	VERTEX.y += max(0.0, cos(phase + diag)) * amp * 0.55 * h * h;
+	float breath = sin(TIME * 2.5) * 0.018 * (1.0 - h);
+	VERTEX.x *= 1.0 + breath;
+}
+void fragment() {
+	vec3 c = texture(albedo_tex, UV).rgb * tint_col.rgb;
+	c = mix(c, vec3(1.0, 0.14, 0.14), telegraph_flash * 0.65);
+	c = mix(c, vec3(1.0, 0.92, 0.85), hit_flash * 0.72);
+	ALBEDO = c;
+	ROUGHNESS = 0.88;
+}
+"""
+
+static var _quad_shader: Shader = null
+
+var mode: RigMode = RigMode.MIXAMO_BONE_BIPED
+var stride_phase: float = 0.0
+var last_speed: float = 0.0
+var anim_tree: AnimationTree = null
+var anim_player: AnimationPlayer = null
+var skeleton: Skeleton3D = null
+var _state_playback: AnimationNodeStateMachinePlayback = null
+var _body_pivot: Node3D = null
+var _bones: Dictionary = {}
+var _quad_legs: Array[Dictionary] = [] # [{hip, knee, phase_off, is_front}]
+var _quad_head: Node3D = null
+var _quad_tail: Node3D = null
+var _quad_wings: Array[Node3D] = []
+var _quad_shader_mat: ShaderMaterial = null
+var _attack_anim_t: float = 0.0
+var _hit_anim_t: float = 0.0
+var _is_cowering: bool = false
+var _is_windup: bool = false
+var _stride_length: float = 1.65
+var _walk_clip_name: String = ""
+
+## Attach to a Biped model (Skeleton3D inside `model_holder`). Automatically detects Godot Humanoid
+## vs Mixamo rig and mounts AnimationTree (BlendSpace1D) or Bone-Stride Gait!
+func setup_biped(model_holder: Node3D, body_pivot: Node3D) -> void:
+	_body_pivot = body_pivot
+	if model_holder == null:
+		return
+	var skel := model_holder.find_child("GeneralSkeleton", true, false) as Skeleton3D
+	if skel == null:
+		for c in model_holder.find_children("*", "Skeleton3D", true, false):
+			skel = c as Skeleton3D
+			break
+	skeleton = skel
+	if skel == null:
+		return
+
+	_cache_biped_bones(skel)
+	var is_godot_humanoid := skel.find_bone("LeftUpperLeg") >= 0 and skel.find_bone("RightUpperLeg") >= 0
+
+	if is_godot_humanoid:
+		# Build full AnimationPlayer + AnimationTree (StateMachine + BlendSpace1D idle/walk/sprint + attack + hit)!
+		mode = RigMode.ANIM_TREE_BIPED
+		var model_root: Node = model_holder.get_child(0) if model_holder.get_child_count() > 0 else model_holder
+		anim_player = AnimationPlayer.new()
+		anim_player.name = "GaitAnimPlayer"
+		model_holder.add_child(anim_player)
+		anim_player.root_node = anim_player.get_path_to(model_root)
+		var lib := AnimUtil.build_library(
+			anim_player,
+			skel,
+			["idle", "walk", "sprint", "slash", "hit"],
+			["slash", "hit"]
+		)
+		anim_player.add_animation_library("", lib)
+		_build_biped_anim_tree(model_holder, anim_player)
+	else:
+		# Mixamo skeleton: find embedded Walking clip AND run real-time bone stride controller!
+		mode = RigMode.MIXAMO_BONE_BIPED
+		for c in model_holder.find_children("*", "AnimationPlayer", true, false):
+			anim_player = c as AnimationPlayer
+			break
+		if anim_player != null:
+			for aname in anim_player.get_animation_list():
+				var s := String(aname)
+				if s != "RESET":
+					_walk_clip_name = s
+					var anim := anim_player.get_animation(aname)
+					if anim != null:
+						anim.loop_mode = Animation.LOOP_LINEAR
+					break
+
+func _build_biped_anim_tree(holder: Node3D, ap: AnimationPlayer) -> void:
+	var tree := AnimationTree.new()
+	tree.name = "GaitAnimationTree"
+	holder.add_child(tree)
+	tree.anim_player = tree.get_path_to(ap)
+
+	var sm := AnimationNodeStateMachine.new()
+	var bs := AnimationNodeBlendSpace1D.new()
+	bs.min_space = 0.0
+	bs.max_space = 6.0
+	bs.blend_mode = AnimationNodeBlendSpace1D.BLEND_MODE_INTERPOLATED
+
+	var n_idle := AnimationNodeAnimation.new()
+	n_idle.animation = &"idle"
+	var n_walk := AnimationNodeAnimation.new()
+	n_walk.animation = &"walk"
+	var n_run := AnimationNodeAnimation.new()
+	n_run.animation = &"sprint"
+
+	bs.add_blend_point(n_idle, 0.0, -1, &"idle")
+	bs.add_blend_point(n_walk, 2.5, -1, &"walk")
+	bs.add_blend_point(n_run, 5.5, -1, &"run")
+	sm.add_node(&"Locomotion", bs)
+
+	var n_atk := AnimationNodeAnimation.new()
+	n_atk.animation = &"slash"
+	sm.add_node(&"Attack", n_atk)
+
+	var n_hit := AnimationNodeAnimation.new()
+	n_hit.animation = &"hit"
+	sm.add_node(&"Hit", n_hit)
+
+	var t_start := AnimationNodeStateMachineTransition.new()
+	t_start.advance_mode = AnimationNodeStateMachineTransition.ADVANCE_MODE_AUTO
+	sm.add_transition(&"Start", &"Locomotion", t_start)
+
+	var t_atk_back := AnimationNodeStateMachineTransition.new()
+	t_atk_back.switch_mode = AnimationNodeStateMachineTransition.SWITCH_MODE_AT_END
+	t_atk_back.advance_mode = AnimationNodeStateMachineTransition.ADVANCE_MODE_AUTO
+	t_atk_back.xfade_time = 0.14
+	sm.add_transition(&"Attack", &"Locomotion", t_atk_back)
+
+	var t_hit_back := AnimationNodeStateMachineTransition.new()
+	t_hit_back.switch_mode = AnimationNodeStateMachineTransition.SWITCH_MODE_AT_END
+	t_hit_back.advance_mode = AnimationNodeStateMachineTransition.ADVANCE_MODE_AUTO
+	t_hit_back.xfade_time = 0.12
+	sm.add_transition(&"Hit", &"Locomotion", t_hit_back)
+
+	tree.tree_root = sm
+	tree.active = true
+	anim_tree = tree
+	_state_playback = tree.get("parameters/playback") as AnimationNodeStateMachinePlayback
+
+func _cache_biped_bones(skel: Skeleton3D) -> void:
+	var lookup := {
+		"hips": ["Hips", "mixamorig_Hips", "mixamorig:Hips"],
+		"spine": ["Spine", "mixamorig_Spine", "mixamorig:Spine"],
+		"chest": ["Chest", "Spine1", "mixamorig_Spine1", "mixamorig:Spine1"],
+		"head": ["Head", "mixamorig_Head", "mixamorig:Head"],
+		"l_uleg": ["LeftUpperLeg", "mixamorig_LeftUpLeg", "mixamorig:LeftUpLeg"],
+		"l_lleg": ["LeftLowerLeg", "mixamorig_LeftLeg", "mixamorig:LeftLeg"],
+		"r_uleg": ["RightUpperLeg", "mixamorig_RightUpLeg", "mixamorig:RightUpLeg"],
+		"r_lleg": ["RightLowerLeg", "mixamorig_RightLeg", "mixamorig:RightLeg"],
+		"l_uarm": ["LeftUpperArm", "mixamorig_LeftArm", "mixamorig:LeftArm"],
+		"l_farm": ["LeftLowerArm", "mixamorig_LeftForeArm", "mixamorig:LeftForeArm"],
+		"r_uarm": ["RightUpperArm", "mixamorig_RightArm", "mixamorig:RightArm"],
+		"r_farm": ["RightLowerArm", "mixamorig_RightForeArm", "mixamorig:RightForeArm"],
+	}
+	for k in lookup.keys():
+		var found := -1
+		for cand in lookup[k]:
+			found = skel.find_bone(String(cand))
+			if found >= 0:
+				break
+		_bones[k] = found
+
+## Builds a REAL Articulated 4-Legged Rig (Hip -> Upper Leg -> Knee -> Lower Leg + Paw, Head, Tail,
+## plus articulated Wings for dragons!) AND attaches a stride-synced quadruped gait shader to the
+## sculpted body mesh so ZERO quadrupeds ever glide!
+func setup_quadruped(
+	body_pivot: Node3D,
+	model_holder: Node3D,
+	tex_path: String,
+	tint: Color,
+	height: float,
+	is_dragon: bool = false
+) -> void:
+	mode = RigMode.ARTICULATED_QUADRUPED
+	_body_pivot = body_pivot
+	_stride_length = maxf(1.2, height * 1.15)
+	_quad_legs.clear()
+	_quad_wings.clear()
+
+	# 1. Attach stride-synced gait vertex shader to the sculpted quadruped mesh (legs flex in sync!)
+	if model_holder != null:
+		var mi := model_holder.find_child("ResMesh", true, false) as MeshInstance3D
+		if mi != null and mi.mesh != null:
+			if _quad_shader == null:
+				_quad_shader = Shader.new()
+				_quad_shader.code = QUAD_BODY_GAIT_SHADER
+			_quad_shader_mat = ShaderMaterial.new()
+			_quad_shader_mat.shader = _quad_shader
+			if not tex_path.is_empty() and ResourceLoader.exists(tex_path):
+				_quad_shader_mat.set_shader_parameter("albedo_tex", load(tex_path))
+			_quad_shader_mat.set_shader_parameter("tint_col", tint)
+			var ab := mi.mesh.get_aabb()
+			_quad_shader_mat.set_shader_parameter("leg_top", ab.position.y + ab.size.y * 0.44)
+			_quad_shader_mat.set_shader_parameter("ground", ab.position.y)
+			mi.material_override = _quad_shader_mat
+
+	# 2. Build REAL Articulated 4-Legged Hierarchy (Hip -> Upper Leg -> Knee -> Lower Leg + Paw)
+	var rig := Node3D.new()
+	rig.name = "ArticulatedQuadrupedRig"
+	body_pivot.add_child(rig)
+
+	var limb_mat := StandardMaterial3D.new()
+	limb_mat.albedo_color = tint * Color(0.55, 0.50, 0.45)
+	limb_mat.roughness = 0.88
+	var paw_mat := StandardMaterial3D.new()
+	paw_mat.albedo_color = Color(0.16, 0.14, 0.12)
+	paw_mat.roughness = 0.82
+
+	var hip_y := height * (0.42 if is_dragon else 0.46)
+	var spread_x := height * (0.34 if is_dragon else 0.24)
+	var front_z := -height * (0.36 if is_dragon else 0.34)
+	var back_z := height * (0.36 if is_dragon else 0.34)
+	var upper_len := hip_y * 0.54
+	var lower_len := hip_y * 0.50
+	var r_leg := maxf(0.06, height * 0.065)
+
+	# Opposite-phase diagonal trot offsets: FL(0), BR(0.18), FR(PI), BL(PI+0.18)
+	var leg_specs := [
+		{"name": "Leg_FL", "pos": Vector3(-spread_x, hip_y, front_z), "off": 0.0,        "front": true},
+		{"name": "Leg_FR", "pos": Vector3(spread_x,  hip_y, front_z), "off": PI,         "front": true},
+		{"name": "Leg_BL", "pos": Vector3(-spread_x, hip_y, back_z),  "off": PI + 0.22,  "front": false},
+		{"name": "Leg_BR", "pos": Vector3(spread_x,  hip_y, back_z),  "off": 0.22,       "front": false},
+	]
+	for ls in leg_specs:
+		var hip := Node3D.new()
+		hip.name = String(ls["name"]) + "_HipPivot"
+		hip.position = ls["pos"]
+		rig.add_child(hip)
+
+		var u_mesh := MeshInstance3D.new()
+		var u_cm := CylinderMesh.new()
+		u_cm.top_radius = r_leg * 1.15
+		u_cm.bottom_radius = r_leg * 0.85
+		u_cm.height = upper_len
+		u_cm.radial_segments = 8
+		u_mesh.mesh = u_cm
+		u_mesh.position = Vector3(0.0, -upper_len * 0.5, 0.0)
+		u_mesh.material_override = limb_mat
+		hip.add_child(u_mesh)
+
+		var knee := Node3D.new()
+		knee.name = String(ls["name"]) + "_KneePivot"
+		knee.position = Vector3(0.0, -upper_len, 0.0)
+		hip.add_child(knee)
+
+		var l_mesh := MeshInstance3D.new()
+		var l_cm := CylinderMesh.new()
+		l_cm.top_radius = r_leg * 0.82
+		l_cm.bottom_radius = r_leg * 0.62
+		l_cm.height = lower_len
+		l_cm.radial_segments = 8
+		l_mesh.mesh = l_cm
+		l_mesh.position = Vector3(0.0, -lower_len * 0.5, 0.0)
+		l_mesh.material_override = limb_mat
+		knee.add_child(l_mesh)
+
+		var paw := MeshInstance3D.new()
+		var p_bm := BoxMesh.new()
+		p_bm.size = Vector3(r_leg * 2.1, r_leg * 1.2, r_leg * 2.8)
+		paw.mesh = p_bm
+		paw.position = Vector3(0.0, -lower_len, -r_leg * 0.45)
+		paw.material_override = paw_mat
+		knee.add_child(paw)
+
+		_quad_legs.append({
+			"hip": hip,
+			"knee": knee,
+			"phase_off": float(ls["off"]),
+			"is_front": bool(ls["front"]),
+		})
+
+	# Articulated Tail Pivot
+	_quad_tail = Node3D.new()
+	_quad_tail.name = "TailPivot"
+	_quad_tail.position = Vector3(0.0, hip_y * 1.18, back_z + height * 0.14)
+	rig.add_child(_quad_tail)
+	var tail_mi := MeshInstance3D.new()
+	var t_cm := CylinderMesh.new()
+	t_cm.top_radius = r_leg * 0.35
+	t_cm.bottom_radius = r_leg * 0.85
+	t_cm.height = height * (0.72 if is_dragon else 0.42)
+	t_cm.radial_segments = 8
+	tail_mi.mesh = t_cm
+	tail_mi.position = Vector3(0.0, 0.0, t_cm.height * 0.45)
+	tail_mi.rotation_degrees = Vector3(72.0, 0.0, 0.0)
+	tail_mi.material_override = limb_mat
+	_quad_tail.add_child(tail_mi)
+
+	# Articulated Dragon Wings (flapping during strikes & gallops!)
+	if is_dragon:
+		var wing_mat := StandardMaterial3D.new()
+		wing_mat.albedo_color = tint * Color(0.62, 0.34, 0.24)
+		wing_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		wing_mat.roughness = 0.78
+		for side in [-1.0, 1.0]:
+			var wp := Node3D.new()
+			wp.name = "WingPivot_" + ("L" if side < 0 else "R")
+			wp.position = Vector3(side * height * 0.26, height * 0.68, -height * 0.06)
+			rig.add_child(wp)
+			var wmi := MeshInstance3D.new()
+			var wbm := BoxMesh.new()
+			wbm.size = Vector3(height * 0.85, 0.08, height * 0.55)
+			wmi.mesh = wbm
+			wmi.position = Vector3(side * height * 0.42, 0.0, 0.0)
+			wmi.material_override = wing_mat
+			wp.add_child(wmi)
+			_quad_wings.append(wp)
+
+func trigger_attack_anim() -> void:
+	_attack_anim_t = 0.52
+	if mode == RigMode.ANIM_TREE_BIPED and _state_playback != null:
+		_state_playback.travel(&"Attack")
+
+func trigger_hit_anim() -> void:
+	_hit_anim_t = 0.34
+	if mode == RigMode.ANIM_TREE_BIPED and _state_playback != null:
+		_state_playback.travel(&"Hit")
+
+func set_combat_flags(windup: bool, cowering: bool = false) -> void:
+	_is_windup = windup
+	_is_cowering = cowering
+
+## Must be called every physics frame with actual horizontal velocity (m/s) & turn yaw rate!
+func update_gait(delta: float, horiz_speed: float, turn_rate: float = 0.0) -> void:
+	last_speed = horiz_speed
+	if _attack_anim_t > 0.0:
+		_attack_anim_t = maxf(0.0, _attack_anim_t - delta)
+	if _hit_anim_t > 0.0:
+		_hit_anim_t = maxf(0.0, _hit_anim_t - delta)
+
+	# Strictly advance stride phase proportional to actual ground speed (ZERO sliding!)
+	var moving := horiz_speed > 0.22
+	if moving:
+		stride_phase += (horiz_speed / maxf(0.8, _stride_length)) * TAU * delta * 0.55
+	else:
+		# Smoothly settle phase toward neutral standing pose
+		stride_phase = fmod(stride_phase, TAU)
+
+	match mode:
+		RigMode.ANIM_TREE_BIPED:
+			if anim_tree != null:
+				anim_tree.set("parameters/Locomotion/blend_position", clampf(horiz_speed, 0.0, 6.0))
+			if _body_pivot != null:
+				var target_y := absf(sin(stride_phase)) * 0.05 if moving else 0.0
+				_body_pivot.position.y = lerpf(_body_pivot.position.y, target_y, clampf(delta * 10.0, 0.0, 1.0))
+
+		RigMode.MIXAMO_BONE_BIPED:
+			_update_mixamo_biped_gait(delta, horiz_speed, moving)
+
+		RigMode.ARTICULATED_QUADRUPED:
+			_update_quadruped_gait(delta, horiz_speed, moving, turn_rate)
+
+func _set_bone_euler(key: String, deg: Vector3, blend: float) -> void:
+	var idx: int = int(_bones.get(key, -1))
+	if idx < 0 or skeleton == null:
+		return
+	var target_q := Quaternion.from_euler(Vector3(deg_to_rad(deg.x), deg_to_rad(deg.y), deg_to_rad(deg.z)))
+	skeleton.set_bone_pose_rotation(idx, skeleton.get_bone_pose_rotation(idx).slerp(target_q, clampf(blend, 0.0, 1.0)))
+
+func _update_mixamo_biped_gait(delta: float, speed: float, moving: bool) -> void:
+	# 1. Scale embedded Walking clip strictly to speed (pause cleanly when stopped!)
+	if anim_player != null and not _walk_clip_name.is_empty():
+		if moving and not _is_cowering:
+			if not anim_player.is_playing():
+				anim_player.play(_walk_clip_name, 0.16)
+			anim_player.speed_scale = clampf(speed / 2.2, 0.45, 2.2)
+		else:
+			if anim_player.is_playing():
+				anim_player.pause()
+
+	# 2. Explicit bone-level Upper Leg, Knee & Arm stride overlay (guarantees visible 2-leg strides!)
+	var b := clampf(delta * 14.0, 0.0, 1.0)
+	if _is_cowering:
+		_set_bone_euler("spine", Vector3(28.0, 0.0, 0.0), b)
+		_set_bone_euler("l_uarm", Vector3(-115.0, 0.0, -25.0), b)
+		_set_bone_euler("r_uarm", Vector3(-115.0, 0.0, 25.0), b)
+		_set_bone_euler("l_uleg", Vector3(-24.0, 0.0, 0.0), b)
+		_set_bone_euler("r_uleg", Vector3(-24.0, 0.0, 0.0), b)
+		_set_bone_euler("l_lleg", Vector3(44.0, 0.0, 0.0), b)
+		_set_bone_euler("r_lleg", Vector3(44.0, 0.0, 0.0), b)
+		return
+
+	var run_fac := clampf(speed / 4.5, 0.0, 1.25)
+	var swing := sin(stride_phase) * 38.0 * run_fac if moving else 0.0
+	var l_knee := maxf(0.0, -cos(stride_phase)) * 48.0 * run_fac if moving else 0.0
+	var r_knee := maxf(0.0, cos(stride_phase)) * 48.0 * run_fac if moving else 0.0
+
+	_set_bone_euler("l_uleg", Vector3(swing, 0.0, 0.0), b)
+	_set_bone_euler("r_uleg", Vector3(-swing, 0.0, 0.0), b)
+	_set_bone_euler("l_lleg", Vector3(l_knee, 0.0, 0.0), b)
+	_set_bone_euler("r_lleg", Vector3(r_knee, 0.0, 0.0), b)
+
+	if _attack_anim_t > 0.0:
+		var atk_p := sin((_attack_anim_t / 0.52) * PI)
+		_set_bone_euler("r_uarm", Vector3(-125.0 * atk_p, -25.0 * atk_p, 18.0), b * 1.4)
+		_set_bone_euler("l_uarm", Vector3(-45.0 * atk_p, 15.0 * atk_p, -15.0), b * 1.4)
+		_set_bone_euler("spine", Vector3(16.0 * atk_p, -22.0 * atk_p, 0.0), b * 1.4)
+	elif _is_windup:
+		_set_bone_euler("r_uarm", Vector3(-145.0, 20.0, 35.0), b)
+		_set_bone_euler("spine", Vector3(-14.0, 20.0, 0.0), b)
+	elif _hit_anim_t > 0.0:
+		_set_bone_euler("spine", Vector3(-22.0, 0.0, 0.0), b * 1.5)
+	else:
+		_set_bone_euler("l_uarm", Vector3(-swing * 0.72, 0.0, -8.0), b)
+		_set_bone_euler("r_uarm", Vector3(swing * 0.72, 0.0, 8.0), b)
+		_set_bone_euler("spine", Vector3(6.0 * run_fac, 0.0, 0.0), b)
+
+	if _body_pivot != null:
+		var bob := absf(sin(stride_phase)) * 0.08 * run_fac if moving else 0.0
+		_body_pivot.position.y = lerpf(_body_pivot.position.y, bob, clampf(delta * 12.0, 0.0, 1.0))
+
+func _update_quadruped_gait(delta: float, speed: float, moving: bool, turn_rate: float) -> void:
+	var gallop_blend := clampf((speed - 3.6) / 2.6, 0.0, 1.0)
+	var amp_factor := clampf(speed / 4.2, 0.0, 1.35) if moving else 0.0
+	var b := clampf(delta * 14.0, 0.0, 1.0)
+
+	# 1. Drive all 4 Articulated Hip -> Knee pivots (diagonal trot -> bound gallop!)
+	for leg in _quad_legs:
+		var hip: Node3D = leg["hip"]
+		var knee: Node3D = leg["knee"]
+		var is_front: bool = bool(leg["is_front"])
+		var trot_off: float = float(leg["phase_off"])
+		var gallop_off := 0.0 if is_front else PI * 0.85
+		var eff_off := lerpf(trot_off, gallop_off, gallop_blend)
+		var ph := stride_phase + eff_off
+
+		var hip_deg := 0.0
+		var knee_deg := 0.0
+		if _attack_anim_t > 0.0 and is_front:
+			var swipe := sin((_attack_anim_t / 0.52) * PI)
+			hip_deg = -68.0 * swipe
+			knee_deg = 42.0 * swipe
+		elif _is_windup and is_front:
+			hip_deg = -44.0
+			knee_deg = 54.0
+		elif moving:
+			hip_deg = sin(ph) * 42.0 * amp_factor
+			knee_deg = maxf(0.0, cos(ph)) * 56.0 * amp_factor * (1.0 if is_front else -0.85)
+
+		hip.rotation.x = lerpf(hip.rotation.x, deg_to_rad(hip_deg), b)
+		knee.rotation.x = lerpf(knee.rotation.x, deg_to_rad(knee_deg), b)
+
+	# 2. Tail whip & Dragon wing beats!
+	if _quad_tail != null:
+		var tail_sway := sin(stride_phase * 0.85) * (28.0 if moving else 8.0)
+		if _attack_anim_t > 0.0:
+			tail_sway = sin((_attack_anim_t / 0.52) * TAU) * 65.0
+		_quad_tail.rotation.y = lerpf(_quad_tail.rotation.y, deg_to_rad(tail_sway), b)
+
+	for wi in _quad_wings.size():
+		var wp: Node3D = _quad_wings[wi]
+		var sgn := -1.0 if wi == 0 else 1.0
+		var flap := sin(stride_phase * 1.15) * (36.0 if moving else 14.0)
+		if _attack_anim_t > 0.0 or _is_windup:
+			flap = 46.0 if _is_windup else -38.0
+		wp.rotation.z = lerpf(wp.rotation.z, deg_to_rad(sgn * flap), b)
+
+	# 3. Sync stride-locked vertex shader on the sculpted quadruped body!
+	if _quad_shader_mat != null:
+		_quad_shader_mat.set_shader_parameter("phase", stride_phase)
+		_quad_shader_mat.set_shader_parameter("amp", clampf(speed * 0.065, 0.0, 0.34) if moving else 0.0)
+		_quad_shader_mat.set_shader_parameter("hit_flash", 1.0 if _hit_anim_t > 0.16 else 0.0)
+		_quad_shader_mat.set_shader_parameter("telegraph_flash", 1.0 if _is_windup else 0.0)
+
+	# 4. Vertical stride bob & subtle turn bank lean
+	if _body_pivot != null:
+		var bob := absf(sin(stride_phase * 1.0)) * 0.11 * amp_factor if moving else 0.0
+		_body_pivot.position.y = lerpf(_body_pivot.position.y, bob, clampf(delta * 12.0, 0.0, 1.0))
+		_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, clampf(turn_rate * 0.18, -0.22, 0.22), clampf(delta * 8.0, 0.0, 1.0))

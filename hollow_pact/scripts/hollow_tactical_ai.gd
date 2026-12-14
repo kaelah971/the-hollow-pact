@@ -1,0 +1,945 @@
+class_name HollowTacticalAI
+extends RefCounted
+## Advanced Monster Combat AI, Action Token Pool, LimboAI Boss HSM, Beehave Mob Behavior Trees,
+## Zero-Slide 2-Leg & 4-Leg Gait (AnimationTree + Articulated Quadruped Rigs), Active Area3D Attack
+## Hitboxes, Ranged Projectiles, Timed Parry Stagger, Citizen Raiding + Hero Rescue Aggro Switch & Active Ragdoll!
+
+# ==============================================================================
+# 1. SHARED ACTION TOKEN POOL (Combat Choreography — Prevents Dogpiling!)
+# ==============================================================================
+class CombatDirector extends RefCounted:
+	const MAX_REGULAR_TOKENS := 2
+	static var active_holders: Array[int] = []
+
+	static func reset() -> void:
+		active_holders.clear()
+
+	static func request_token(actor_id: int) -> bool:
+		if active_holders.has(actor_id):
+			return true
+		if active_holders.size() < MAX_REGULAR_TOKENS:
+			active_holders.append(actor_id)
+			return true
+		return false
+
+	static func release_token(actor_id: int) -> void:
+		active_holders.erase(actor_id)
+
+	static func has_token(actor_id: int) -> bool:
+		return active_holders.has(actor_id)
+
+	static func active_token_count() -> int:
+		return active_holders.size()
+
+
+# ==============================================================================
+# 2. RANGED ENEMY PROJECTILE WITH ACTIVE AREA3D HITBOX (Vampires, Ferrymen, Bosses)
+# ==============================================================================
+class EnemyProjectile extends Area3D:
+	var velocity_vec: Vector3 = Vector3.ZERO
+	var damage: float = 16.0
+	var source_name: String = "Monster"
+	var shooter: Node = null
+	var survival_ref: HollowSurvival = null
+	var _life: float = 3.2
+
+	func configure(pos: Vector3, dir: Vector3, spd: float, dmg: float, src: String, owner_m: Node, s_ref: HollowSurvival, col: Color) -> void:
+		position = pos
+		velocity_vec = dir.normalized() * spd
+		damage = dmg
+		source_name = src
+		shooter = owner_m
+		survival_ref = s_ref
+		collision_layer = 0
+		collision_mask = 2
+		monitoring = true
+		monitorable = false
+
+		var cs := CollisionShape3D.new()
+		var sp := SphereShape3D.new()
+		sp.radius = 0.55
+		cs.shape = sp
+		add_child(cs)
+
+		var mi := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.28
+		sm.height = 0.56
+		mi.mesh = sm
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = col
+		mat.emission_enabled = true
+		mat.emission = col
+		mat.emission_energy_multiplier = 3.8
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mi.material_override = mat
+		add_child(mi)
+
+	func _physics_process(delta: float) -> void:
+		_life -= delta
+		if _life <= 0.0:
+			queue_free()
+			return
+		global_position += velocity_vec * delta
+		for b in get_overlapping_bodies():
+			if b is HollowPlayer:
+				var p := b as HollowPlayer
+				if p.has_method("resolve_incoming_strike"):
+					var parry_res: Dictionary = p.resolve_incoming_strike(damage, source_name, shooter, velocity_vec.normalized())
+					if bool(parry_res.get("parried", false)):
+						queue_free()
+						return
+					var eff_dmg := float(parry_res.get("damage", damage))
+					if eff_dmg > 0.0 and survival_ref != null:
+						survival_ref.apply_damage(eff_dmg, source_name)
+				elif survival_ref != null:
+					survival_ref.apply_damage(damage, source_name)
+				HollowVFX.spawn_hit_impact(global_position, damage, false, Color(1.0, 0.35, 0.25))
+				queue_free()
+				return
+
+
+# ==============================================================================
+# 3. BEEHAVE BEHAVIOR TREE LEAVES (Aggressive Combat Loop + Dual Targeting!)
+# ==============================================================================
+class BTConditionHasTarget extends ConditionLeaf:
+	func tick(actor: Node, _bb: BeehaveBlackboard) -> int:
+		if actor is TacticalMonster and (actor as TacticalMonster).resolve_active_target() != null:
+			return SUCCESS
+		return FAILURE
+
+class BTConditionCanAttackWithToken extends ConditionLeaf:
+	func tick(actor: Node, _bb: BeehaveBlackboard) -> int:
+		if actor is TacticalMonster and (actor as TacticalMonster).try_acquire_attack_turn():
+			return SUCCESS
+		return FAILURE
+
+class BTActionExecuteTelegraphedAttack extends ActionLeaf:
+	func tick(actor: Node, _bb: BeehaveBlackboard) -> int:
+		if not (actor is TacticalMonster):
+			return FAILURE
+		var m := actor as TacticalMonster
+		if m.attack_phase == TacticalMonster.Phase.IDLE:
+			m.start_telegraphed_attack()
+			return RUNNING
+		if m.attack_phase == TacticalMonster.Phase.WIND_UP or m.attack_phase == TacticalMonster.Phase.ACTIVE_STRIKE or m.attack_phase == TacticalMonster.Phase.RECOVERY:
+			return RUNNING
+		return SUCCESS
+
+class BTActionTacticalApproachStrafe extends ActionLeaf:
+	func tick(actor: Node, _bb: BeehaveBlackboard) -> int:
+		if actor is TacticalMonster:
+			(actor as TacticalMonster).do_tactical_circle_strafe()
+			return RUNNING
+		return FAILURE
+
+class BTActionPatrolHome extends ActionLeaf:
+	func tick(actor: Node, _bb: BeehaveBlackboard) -> int:
+		if actor is TacticalMonster:
+			(actor as TacticalMonster).do_patrol()
+			return RUNNING
+		return FAILURE
+
+
+# ==============================================================================
+# 4. TACTICAL MONSTER & MULTI-PHASE BOSS ACTOR
+# ==============================================================================
+class TacticalMonster extends CharacterBody3D:
+	signal defeated(monster: TacticalMonster)
+	signal citizen_aggro_switched(monster: TacticalMonster, saved_citizen: Node)
+
+	enum Phase { IDLE, WIND_UP, ACTIVE_STRIKE, RECOVERY, STAGGERED }
+
+	const GRAVITY := 18.0
+	const PRESETS := {
+		# Level 1 — Shadow Fern Trail
+		"barkhound":        {"lbl": "BARKHOUND",        "hp": 52.0,  "spd": 5.4, "dmg": 13.0, "model": "hyena",    "h": 1.45, "tint": Color(0.55, 0.72, 0.42), "boss": false, "quad": true,  "ranged": false},
+		"stray_zombie":     {"lbl": "STRAY ZOMBIE",     "hp": 62.0,  "spd": 3.5, "dmg": 15.0, "model": "zombie",   "h": 1.85, "tint": Color(0.76, 0.88, 0.72), "boss": false, "quad": false, "ranged": false},
+		"forest_boar":      {"lbl": "FOREST BOAR",      "hp": 72.0,  "spd": 4.8, "dmg": 17.0, "model": "boar",     "h": 1.40, "tint": Color(0.84, 0.68, 0.56), "boss": false, "quad": true,  "ranged": false},
+		"alpha_pack_beast": {"lbl": "ALPHA PACK BEAST", "hp": 420.0, "spd": 5.5, "dmg": 24.0, "model": "werewolf", "h": 3.10, "tint": Color(0.28, 0.12, 0.11), "boss": true,  "quad": false, "ranged": true},
+		# Level 2 — Flooded River Fields
+		"drowned_ferryman": {"lbl": "DROWNED FERRYMAN", "hp": 64.0,  "spd": 6.0, "dmg": 16.0, "model": "vampire",  "h": 1.88, "tint": Color(0.52, 0.84, 0.86), "boss": false, "quad": false, "ranged": true},
+		"drowned_brute":    {"lbl": "DROWNED BRUTE",    "hp": 96.0,  "spd": 3.8, "dmg": 21.0, "model": "werewolf", "h": 2.35, "tint": Color(0.22, 0.42, 0.46), "boss": false, "quad": false, "ranged": false},
+		"swamp_zombie":     {"lbl": "SWAMP ZOMBIE",     "hp": 68.0,  "spd": 3.6, "dmg": 15.0, "model": "zombie",   "h": 1.85, "tint": Color(0.46, 0.74, 0.66), "boss": false, "quad": false, "ranged": false},
+		"drowned_warden":   {"lbl": "DROWNED WARDEN",   "hp": 520.0, "spd": 5.2, "dmg": 27.0, "model": "werewolf", "h": 3.35, "tint": Color(0.14, 0.36, 0.44), "boss": true,  "quad": false, "ranged": true},
+		# Level 3 — Moonlit Timberline
+		"dire_wolf":        {"lbl": "DIRE WOLF",        "hp": 74.0,  "spd": 6.2, "dmg": 18.0, "model": "hyena",    "h": 1.65, "tint": Color(0.62, 0.70, 0.88), "boss": false, "quad": true,  "ranged": false},
+		"night_stalker":    {"lbl": "NIGHT STALKER",    "hp": 70.0,  "spd": 6.5, "dmg": 19.0, "model": "vampire",  "h": 1.92, "tint": Color(0.32, 0.38, 0.68), "boss": false, "quad": false, "ranged": true},
+		"werewolf":         {"lbl": "TIMBER WEREWOLF",  "hp": 98.0,  "spd": 5.6, "dmg": 22.0, "model": "werewolf", "h": 2.40, "tint": Color(0.34, 0.34, 0.42), "boss": false, "quad": false, "ranged": false},
+		"bloodfang_lycan":  {"lbl": "BLOODFANG LYCAN",  "hp": 600.0, "spd": 6.0, "dmg": 30.0, "model": "werewolf", "h": 3.45, "tint": Color(0.46, 0.14, 0.22), "boss": true,  "quad": false, "ranged": true},
+		# Level 4 — Sunken Blood Marsh
+		"vampire":          {"lbl": "BLOOD VAMPIRE",    "hp": 84.0,  "spd": 6.6, "dmg": 20.0, "model": "vampire",  "h": 1.95, "tint": Color(0.88, 0.28, 0.44), "boss": false, "quad": false, "ranged": true},
+		"marsh_zombie":     {"lbl": "MARSH ZOMBIE",     "hp": 86.0,  "spd": 3.8, "dmg": 18.0, "model": "zombie",   "h": 1.90, "tint": Color(0.68, 0.36, 0.42), "boss": false, "quad": false, "ranged": false},
+		"blood_brute":      {"lbl": "BLOOD BRUTE",      "hp": 115.0, "spd": 4.2, "dmg": 24.0, "model": "werewolf", "h": 2.45, "tint": Color(0.46, 0.12, 0.16), "boss": false, "quad": false, "ranged": false},
+		"swamp_sovereign":  {"lbl": "SWAMP SOVEREIGN",  "hp": 680.0, "spd": 5.8, "dmg": 32.0, "model": "vampire",  "h": 3.30, "tint": Color(0.95, 0.18, 0.42), "boss": true,  "quad": false, "ranged": true},
+		# Level 5 — Rocky Boss Basin
+		"elite_guard":      {"lbl": "ELITE CANYON GUARD","hp": 105.0,"spd": 5.6, "dmg": 22.0, "model": "guard",    "h": 2.00, "tint": Color(0.92, 0.72, 0.38), "boss": false, "quad": false, "ranged": false},
+		"armored_brute":    {"lbl": "ARMORED BRUTE",    "hp": 135.0, "spd": 4.5, "dmg": 26.0, "model": "werewolf", "h": 2.55, "tint": Color(0.56, 0.44, 0.28), "boss": false, "quad": false, "ranged": false},
+		"apex_behemoth":    {"lbl": "ELDER DRAGON APEX BEHEMOTH", "hp": 840.0, "spd": 5.8, "dmg": 36.0, "model": "dragon", "h": 4.20, "tint": Color(0.96, 0.62, 0.32), "boss": true, "quad": true, "ranged": true},
+	}
+
+	var monster_kind: String = "barkhound"
+	var archetype: String = "flanker"
+	var level_idx: int = 1
+	var is_boss: bool = false
+	var is_ambush: bool = false
+	var is_city_raider: bool = false
+	var home_pos: Vector3 = Vector3.ZERO
+	var max_hp: float = 60.0
+	var hp: float = 60.0
+	var base_speed: float = 5.0
+	var attack_damage: float = 15.0
+	var is_dead: bool = false
+	var boss_phase: int = 1
+	var attack_phase: Phase = Phase.IDLE
+	var current_target: Node3D = null
+	var forced_target: Node3D = null
+	var _previously_attacked_citizen: Node = null
+
+	var player_ref: HollowPlayer = null
+	var survival_ref: HollowSurvival = null
+	var world_ref: HollowWorldBuilder = null
+
+	# Real Addon Brains + Real Gait Controller + Active Area3D Attack Hitbox!
+	var beehave_tree: BeehaveTree = null
+	var limbo_hsm: LimboHSM = null
+	var limbo_blackboard: Blackboard = null
+	var gait: HollowGaitController = null
+	var attack_hitbox: Area3D = null
+	var _hitbox_shape: CollisionShape3D = null
+
+	var _visual_mesh: Node3D
+	var _body_pivot: Node3D
+	var _eyes_node: Node3D = null
+	var _skeleton: Skeleton3D = null
+	var _head_bone_idx: int = -1
+	var _collision: CollisionShape3D
+
+	var _strafe_sign: float = 1.0
+	var _strafe_switch_t: float = 2.2
+	var _attack_cd: float = 0.75
+	var _phase_timer: float = 0.0
+	var _hit_flinch_t: float = 0.0
+	var _hit_flinch_dir: Vector3 = Vector3.ZERO
+	var _knockback: Vector3 = Vector3.ZERO
+	var _active_tg_node: Node3D = null
+	var _pattern_idx: int = 0
+	var _roam_t: float = 0.0
+	var _prev_yaw: float = 0.0
+	var _rng := RandomNumberGenerator.new()
+
+	func configure(kind: String, arch: String, lvl: int, pos: Vector3, ambush: bool, p_ref: HollowPlayer, s_ref: HollowSurvival, w_ref: HollowWorldBuilder, raider: bool = false) -> void:
+		monster_kind = kind
+		var cfg: Dictionary = PRESETS.get(kind, PRESETS["barkhound"])
+		is_boss = bool(cfg.get("boss", false))
+		archetype = "boss" if is_boss else arch
+		level_idx = lvl
+		is_ambush = ambush
+		is_city_raider = raider
+		position = pos
+		home_pos = pos
+		max_hp = float(cfg.get("hp", 60.0))
+		hp = max_hp
+		base_speed = float(cfg.get("spd", 5.0))
+		attack_damage = float(cfg.get("dmg", 15.0))
+		player_ref = p_ref
+		survival_ref = s_ref
+		world_ref = w_ref
+
+	func _ready() -> void:
+		_rng.randomize()
+		_strafe_sign = -1.0 if _rng.randf() < 0.5 else 1.0
+		add_to_group("hp_damageable")
+		add_to_group("hp_tactical_monster")
+		collision_layer = 4
+		collision_mask = 1
+		floor_max_angle = deg_to_rad(52.0)
+		floor_snap_length = 0.55
+		_build_visuals_and_hitbox()
+		if is_boss:
+			_attach_limbo_boss_hsm()
+		else:
+			_attach_beehave_mob_tree()
+
+	func _exit_tree() -> void:
+		CombatDirector.release_token(get_instance_id())
+
+	func _build_visuals_and_hitbox() -> void:
+		var cfg: Dictionary = PRESETS.get(monster_kind, PRESETS["barkhound"])
+		var h: float = float(cfg.get("h", 1.8))
+		var tint: Color = cfg.get("tint", Color.WHITE)
+		var mdl := String(cfg.get("model", "hyena"))
+		var is_quad := bool(cfg.get("quad", false))
+
+		_collision = CollisionShape3D.new()
+		var cap := CapsuleShape3D.new()
+		cap.radius = 1.05 if is_boss else 0.46
+		cap.height = maxf(1.5, h * 0.92)
+		_collision.shape = cap
+		_collision.position = Vector3(0.0, cap.height * 0.5, 0.0)
+		add_child(_collision)
+
+		# Real Active Area3D Melee Attack Hitbox sweeping forward during ACTIVE_STRIKE!
+		attack_hitbox = Area3D.new()
+		attack_hitbox.name = "AttackHitboxArea"
+		attack_hitbox.collision_layer = 0
+		attack_hitbox.collision_mask = 2 | 8
+		attack_hitbox.monitoring = false
+		attack_hitbox.monitorable = false
+		_hitbox_shape = CollisionShape3D.new()
+		var hbox := BoxShape3D.new()
+		var reach := 4.4 if is_boss else 2.8
+		hbox.size = Vector3(reach * 1.15, h * 1.1, reach)
+		_hitbox_shape.shape = hbox
+		_hitbox_shape.position = Vector3(0.0, h * 0.55, -reach * 0.52)
+		attack_hitbox.add_child(_hitbox_shape)
+		add_child(attack_hitbox)
+
+		_visual_mesh = Node3D.new()
+		_visual_mesh.name = "VisualMesh"
+		add_child(_visual_mesh)
+
+		_body_pivot = Node3D.new()
+		_body_pivot.name = "ProceduralBodyPivot"
+		_visual_mesh.add_child(_body_pivot)
+
+		gait = HollowGaitController.new()
+		gait.name = "HollowGaitController"
+		add_child(gait)
+
+		var mounted: Node3D = null
+		var tex_path := ""
+		match mdl:
+			"hyena":
+				tex_path = "res://assets/animals/hyena_albedo.png"
+				mounted = HollowVisuals.mount_mesh_res(_body_pivot, "res://assets/animals/hyena_mesh.res", tex_path, h, -1, 180.0, Vector3.ZERO, tint)
+			"boar":
+				tex_path = "res://assets/animals/bushpig_albedo.png"
+				mounted = HollowVisuals.mount_mesh_res(_body_pivot, "res://assets/animals/bushpig_mesh.res", tex_path, h, -1, 180.0, Vector3.ZERO, tint)
+			"zombie":
+				mounted = HollowVisuals.mount_scene(_body_pivot, "res://assets/zombie/zombie.glb", h, 1, 180.0, Vector3.ZERO)
+				if mounted != null:
+					HollowVisuals.tint_model(mounted, tint)
+			"vampire":
+				mounted = HollowVisuals.mount_scene(_body_pivot, "res://assets/hollow_pact/characters/vampire.glb", h, 1, 180.0, Vector3.ZERO)
+				if mounted != null:
+					HollowVisuals.tint_model(mounted, tint)
+			"guard":
+				mounted = HollowVisuals.mount_scene(_body_pivot, "res://assets/hollow_pact/characters/smuggler_guard.glb", h, 1, 180.0, Vector3.ZERO)
+				if mounted != null:
+					HollowVisuals.tint_model(mounted, tint)
+			"dragon":
+				tex_path = "res://assets/dragon/dragon2_0.jpg"
+				mounted = HollowVisuals.mount_mesh_res(_body_pivot, "res://assets/dragon/dragon_mesh.res", tex_path, h, 1, 180.0, Vector3.ZERO, tint)
+			_:
+				mounted = HollowVisuals.mount_scene(_body_pivot, "res://assets/werewolf/werewolf.scn", h, 1, 180.0, Vector3.ZERO)
+				if mounted != null:
+					var fur := StandardMaterial3D.new()
+					fur.albedo_color = tint
+					fur.roughness = 0.86
+					fur.rim_enabled = true
+					fur.rim = 0.40
+					for mn in mounted.find_children("*", "MeshInstance3D", true, false):
+						(mn as MeshInstance3D).material_override = fur
+
+		# Wire ZERO-SLIDE Gait Controller (Articulated 4-Legged Rig for Quadrupeds, AnimationTree/Bone-Stride for Bipeds!)
+		if is_quad:
+			gait.setup_quadruped(_body_pivot, mounted, tex_path, tint, h, mdl == "dragon")
+		elif mounted != null:
+			gait.setup_biped(mounted, _body_pivot)
+			_skeleton = gait.skeleton
+			if _skeleton != null:
+				for bn in ["Head", "Neck", "mixamorig_Head", "mixamorig_Neck", "Spine2"]:
+					var idx := _skeleton.find_bone(bn)
+					if idx >= 0:
+						_head_bone_idx = idx
+						break
+
+		# Glowing Eyes
+		_eyes_node = Node3D.new()
+		var eye_mat := StandardMaterial3D.new()
+		eye_mat.albedo_color = Color(1.0, 0.24, 0.14)
+		eye_mat.emission_enabled = true
+		eye_mat.emission = Color(1.0, 0.20, 0.10)
+		eye_mat.emission_energy_multiplier = 4.0
+		var ey := h * 0.78
+		var ez := -0.65 if is_boss else -0.40
+		for ex in [-0.16, 0.16]:
+			var emi := MeshInstance3D.new()
+			var sm := SphereMesh.new()
+			sm.radius = 0.065 if is_boss else 0.04
+			sm.height = sm.radius * 2.0
+			emi.mesh = sm
+			emi.position = Vector3(ex, ey, ez)
+			emi.material_override = eye_mat
+			_eyes_node.add_child(emi)
+		_body_pivot.add_child(_eyes_node)
+
+		if is_boss:
+			var ring := MeshInstance3D.new()
+			var tm := TorusMesh.new()
+			tm.inner_radius = 1.6
+			tm.outer_radius = 1.88
+			ring.mesh = tm
+			ring.position = Vector3(0.0, 0.08, 0.0)
+			var rmat := StandardMaterial3D.new()
+			rmat.albedo_color = Color(0.95, 0.24, 0.16, 0.65)
+			rmat.emission_enabled = true
+			rmat.emission = Color(1.0, 0.26, 0.14)
+			rmat.emission_energy_multiplier = 2.6
+			rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			ring.material_override = rmat
+			_visual_mesh.add_child(ring)
+
+		var lbl_col := Color(1.0, 0.36, 0.26) if is_boss else Color(1.0, 0.86, 0.48)
+		Interactable.create_floating_label(_visual_mesh, String(cfg.get("lbl", "MONSTER")), Vector3(0.0, h + 0.55, 0.0), lbl_col, 0.0085 if is_boss else 0.0068, 28.0)
+
+	# --- BEEHAVE BEHAVIOR TREE FOR REGULAR MOBS ---
+	func _attach_beehave_mob_tree() -> void:
+		beehave_tree = BeehaveTree.new()
+		beehave_tree.name = "MobBeehaveTree"
+		beehave_tree.actor_node_path = NodePath("..")
+		var root_sel := SelectorComposite.new()
+		root_sel.name = "CombatRootSelector"
+
+		var atk_seq := SequenceComposite.new()
+		atk_seq.name = "TokenAttackSequence"
+		atk_seq.add_child(BTConditionHasTarget.new())
+		atk_seq.add_child(BTConditionCanAttackWithToken.new())
+		atk_seq.add_child(BTActionExecuteTelegraphedAttack.new())
+		root_sel.add_child(atk_seq)
+
+		var strafe_seq := SequenceComposite.new()
+		strafe_seq.name = "TacticalStrafeSequence"
+		strafe_seq.add_child(BTConditionHasTarget.new())
+		strafe_seq.add_child(BTActionTacticalApproachStrafe.new())
+		root_sel.add_child(strafe_seq)
+
+		root_sel.add_child(BTActionPatrolHome.new())
+		beehave_tree.add_child(root_sel)
+		add_child(beehave_tree)
+
+	# --- LIMBOAI HIERARCHICAL STATE MACHINE FOR BOSSES ---
+	func _attach_limbo_boss_hsm() -> void:
+		limbo_hsm = LimboHSM.new()
+		limbo_hsm.name = "BossLimboHSM"
+		limbo_blackboard = Blackboard.new()
+		limbo_blackboard.set_var(&"phase", 1)
+
+		var p1 := LimboState.new()
+		p1.name = "BossPhase1"
+		var p2 := LimboState.new()
+		p2.name = "BossPhase2Enraged"
+		var p3 := LimboState.new()
+		p3.name = "BossPhase3Apex"
+
+		limbo_hsm.add_child(p1)
+		limbo_hsm.add_child(p2)
+		limbo_hsm.add_child(p3)
+		limbo_hsm.initial_state = p1
+		limbo_hsm.add_transition(p1, p2, &"enter_phase_2")
+		limbo_hsm.add_transition(p2, p3, &"enter_phase_3")
+		add_child(limbo_hsm)
+		limbo_hsm.initialize(self)
+		limbo_hsm.set_active(true)
+
+	## Dual-Targeting Scanner: Scans BOTH `"citizens"` AND `"player"`!
+	## Hero Rescue Aggro Switch: stepping close between a monster and citizen pulls aggro onto player!
+	func resolve_active_target() -> Node3D:
+		if is_dead:
+			current_target = null
+			return null
+		if forced_target != null and is_instance_valid(forced_target):
+			current_target = forced_target
+			return current_target
+
+		var aggro := (30.0 if is_boss else 24.0) * (1.25 if HollowWorldState.is_night else 1.0)
+		var best: Node3D = null
+		var best_score := INF
+
+		# 1. Check Player
+		var p_dist := INF
+		if player_ref != null and is_instance_valid(player_ref):
+			p_dist = global_position.distance_to(player_ref.global_position)
+			if p_dist <= aggro:
+				best = player_ref
+				best_score = p_dist
+
+		# 2. Check City Residents ("citizens" group) — raiders & nearby roaming monsters stalk & attack villagers!
+		if not is_boss and is_inside_tree():
+			for c in get_tree().get_nodes_in_group("citizens"):
+				if not (c is Node3D) or not is_instance_valid(c):
+					continue
+				if c.has_method("is_targetable_citizen") and not c.is_targetable_citizen():
+					continue
+				var cn := c as Node3D
+				var cd := global_position.distance_to(cn.global_position)
+				var max_c_range := 34.0 if is_city_raider else 18.0
+				if cd <= max_c_range:
+					# Hero Intervention: if player steps within 4.2m between monster & villager, player wins aggro!
+					if player_ref != null and p_dist <= 4.2:
+						forced_target = player_ref
+						if _previously_attacked_citizen != null:
+							citizen_aggro_switched.emit(self, _previously_attacked_citizen)
+						current_target = player_ref
+						return current_target
+					var score := cd * (0.55 if is_city_raider else 0.90)
+					if score < best_score:
+						best_score = score
+						best = cn
+
+		current_target = best
+		return current_target
+
+	func try_acquire_attack_turn() -> bool:
+		if attack_phase != Phase.IDLE:
+			return true
+		if _attack_cd > 0.0:
+			return false
+		var tgt := resolve_active_target()
+		if tgt == null:
+			return false
+		var d := global_position.distance_to(tgt.global_position)
+		var cfg: Dictionary = PRESETS.get(monster_kind, PRESETS["barkhound"])
+		var engage_r := 11.0 if bool(cfg.get("ranged", false)) else (9.5 if is_boss else 5.2)
+		if d > engage_r:
+			return false
+		return CombatDirector.request_token(get_instance_id())
+
+	func do_tactical_circle_strafe() -> void:
+		var tgt := resolve_active_target()
+		if tgt == null or attack_phase != Phase.IDLE:
+			return
+		var to_p := tgt.global_position - global_position
+		to_p.y = 0.0
+		var d := to_p.length()
+		var dir := to_p.normalized() if d > 0.01 else Vector3.FORWARD
+		var tangent := Vector3(-dir.z, 0.0, dir.x) * _strafe_sign
+
+		# Never clip into player or citizen: maintain crisp combat spacing!
+		var min_space := 2.4 if is_boss else 1.75
+		var desired_dist := 2.8 if (tgt != player_ref or CombatDirector.has_token(get_instance_id())) else (4.8 if archetype == "flanker" else 4.0)
+		var radial := clampf((d - desired_dist) * 0.72, -1.0, 1.0)
+		if d < min_space:
+			radial = -1.0
+		var strafe_w := 0.25 if tgt != player_ref else (0.90 if archetype == "flanker" else 0.55)
+		var move_v := (dir * radial + tangent * strafe_w)
+		if move_v.length_squared() > 0.001:
+			move_v = move_v.normalized()
+		var night_m := 1.22 if HollowWorldState.is_night else 1.0
+		var spd := base_speed * 0.90 * night_m
+		velocity.x = lerpf(velocity.x, move_v.x * spd + _knockback.x, 0.22)
+		velocity.z = lerpf(velocity.z, move_v.z * spd + _knockback.z, 0.22)
+		rotation.y = lerp_angle(rotation.y, atan2(-dir.x, -dir.z), 0.18)
+
+	func do_patrol() -> void:
+		if attack_phase != Phase.IDLE:
+			return
+		CombatDirector.release_token(get_instance_id())
+		var orbit := home_pos + Vector3(cos(_roam_t * 0.55) * 4.2, 0.0, sin(_roam_t * 0.55) * 4.2)
+		var to_o := orbit - global_position
+		to_o.y = 0.0
+		if to_o.length() > 0.8:
+			var odir := to_o.normalized()
+			velocity.x = lerpf(velocity.x, odir.x * (base_speed * 0.48), 0.14)
+			velocity.z = lerpf(velocity.z, odir.z * (base_speed * 0.48), 0.14)
+			rotation.y = lerp_angle(rotation.y, atan2(-odir.x, -odir.z), 0.12)
+		else:
+			velocity.x = lerpf(velocity.x, 0.0, 0.16)
+			velocity.z = lerpf(velocity.z, 0.0, 0.16)
+
+	# --- MANDATORY 4-STAGE ATTACK: WIND-UP + CRIMSON TELEGRAPH -> ACTIVE STRIKE (Area3D) -> RECOVERY ---
+	func start_telegraphed_attack() -> void:
+		var tgt := resolve_active_target()
+		if tgt == null or is_dead:
+			return
+		attack_phase = Phase.WIND_UP
+		if tgt != player_ref:
+			_previously_attacked_citizen = tgt
+		var to_p := tgt.global_position - global_position
+		to_p.y = 0.0
+		var d_tgt := to_p.length()
+		var dir := to_p.normalized() if d_tgt > 0.01 else Vector3.FORWARD
+		rotation.y = atan2(-dir.x, -dir.z)
+
+		# Crimson Anticipation Flash (matching video_1.mp4!)
+		HollowVFX.spawn_crimson_telegraph_flash(global_position)
+
+		var cfg: Dictionary = PRESETS.get(monster_kind, PRESETS["barkhound"])
+		var can_ranged := bool(cfg.get("ranged", false)) and d_tgt > 5.4 and tgt == player_ref
+		var shape_kind := "cone"
+		var rad := 4.4
+		var angle_deg := 54.0
+		var windup := 0.58
+		var orig := global_position
+		var vfx_kind := "lunge"
+
+		if can_ranged:
+			shape_kind = "cone"
+			rad = 9.0
+			angle_deg = 28.0
+			windup = 0.55
+			vfx_kind = "projectile"
+		elif is_boss:
+			_pattern_idx = (_pattern_idx + 1) % 3
+			if _pattern_idx == 0:
+				shape_kind = "circle"
+				rad = 5.6 + float(boss_phase - 1) * 0.65
+				windup = 0.88 - float(boss_phase - 1) * 0.07
+				orig = global_position.lerp(tgt.global_position, 0.35)
+				orig.y = global_position.y
+				vfx_kind = "tail_swipe"
+			elif _pattern_idx == 1:
+				shape_kind = "purple_ring"
+				rad = 6.8 + float(boss_phase - 1) * 0.70
+				windup = 0.96 - float(boss_phase - 1) * 0.07
+				vfx_kind = "purple_shockwave"
+			else:
+				shape_kind = "cone"
+				rad = 8.4
+				angle_deg = 52.0
+				windup = 0.74
+				vfx_kind = "breath_arc"
+			HollowAudio.play_3d("werewolf_roar", global_position, -1.5, 50.0)
+		elif archetype == "bruiser":
+			shape_kind = "cone" if (_pattern_idx % 2 == 0) else "circle"
+			rad = 4.4 if shape_kind == "cone" else 3.5
+			angle_deg = 58.0
+			windup = 0.72
+			vfx_kind = "tail_swipe"
+			_pattern_idx += 1
+		else:
+			shape_kind = "cone"
+			rad = 4.4
+			angle_deg = 52.0
+			windup = 0.54
+			vfx_kind = "lunge"
+
+		if HollowWorldState.is_night:
+			windup = maxf(0.45, windup * 0.88)
+
+		var dmg := attack_damage * (1.20 if HollowWorldState.is_night else 1.0) * (1.0 + float(boss_phase - 1) * 0.15)
+		var cos_half := cos(deg_to_rad(angle_deg * 0.5))
+		_phase_timer = windup
+
+		_active_tg_node = HollowExpedition.spawn_ground_telegraph(
+			get_parent() as Node3D,
+			orig,
+			dir,
+			shape_kind,
+			rad,
+			angle_deg,
+			windup,
+			is_boss,
+			func():
+				if not is_instance_valid(self) or is_dead or attack_phase == Phase.STAGGERED:
+					return
+				_resolve_active_strike(orig, dir, shape_kind, rad, cos_half, dmg, vfx_kind, tgt)
+		)
+
+	func _resolve_active_strike(orig: Vector3, dir: Vector3, shape_kind: String, rad: float, cos_half: float, dmg: float, vfx_kind: String, intended_tgt: Node3D) -> void:
+		attack_phase = Phase.ACTIVE_STRIKE
+		if gait != null:
+			gait.trigger_attack_anim()
+
+		var cfg: Dictionary = PRESETS.get(monster_kind, PRESETS["barkhound"])
+		var src_lbl := String(cfg.get("lbl", "Monster"))
+
+		# Enable real Area3D melee hitbox during the active lunge!
+		if attack_hitbox != null:
+			attack_hitbox.monitoring = true
+
+		# Fire stylized VFX or Ranged Projectile!
+		match vfx_kind:
+			"projectile":
+				if get_parent() != null:
+					var proj := EnemyProjectile.new()
+					proj.configure(global_position + Vector3(0.0, 1.35, 0.0) + dir * 0.9, dir, 15.0, dmg, src_lbl, self, survival_ref, Color(1.0, 0.22, 0.34))
+					get_parent().add_child(proj)
+			"breath_arc":
+				HollowVFX.spawn_elemental_breath_arc(global_position, dir, rad, level_idx != 5)
+			"purple_shockwave":
+				HollowVFX.spawn_boss_purple_shockwave(orig, rad)
+			"tail_swipe":
+				HollowVFX.spawn_tail_swipe_trail(global_position, rotation.y, rad * 0.92)
+			_:
+				HollowVFX.spawn_gpu_burst(global_position + dir * 1.4 + Vector3(0.0, 0.4, 0.0), Color(1.0, 0.42, 0.22, 0.9), 14, 5.5, -7.0, 0.24)
+
+		# Lunge impulse + shallow river combat splash!
+		velocity.x = dir.x * (base_speed * 2.2)
+		velocity.z = dir.z * (base_speed * 2.2)
+		if world_ref != null and bool(world_ref.get_water_info_at(global_position).get("in_water", false)):
+			HollowVFX.spawn_river_splash(global_position, 1.35 if is_boss else 0.95)
+
+		# Active Hit Detection (Area3D overlapping bodies + telegraph shape check for both Player & Citizens!)
+		if vfx_kind != "projectile":
+			var hit_player := false
+			if attack_hitbox != null:
+				for b in attack_hitbox.get_overlapping_bodies():
+					if b == player_ref:
+						hit_player = true
+			if not hit_player and player_ref != null and is_instance_valid(player_ref):
+				var flat := Vector3(player_ref.global_position.x - orig.x, 0.0, player_ref.global_position.z - orig.z)
+				if shape_kind == "circle" or shape_kind == "purple_ring":
+					hit_player = flat.length() <= rad
+				else:
+					hit_player = flat.length() <= rad and (flat.length() < 0.65 or flat.normalized().dot(dir) >= cos_half)
+
+			if hit_player and player_ref != null and is_instance_valid(player_ref) and survival_ref != null:
+				# Check Player Block / Timed PARRY counterplay (matching video_1.mp4!)
+				if player_ref.has_method("resolve_incoming_strike"):
+					var pres: Dictionary = player_ref.resolve_incoming_strike(dmg, src_lbl, self, dir)
+					if bool(pres.get("parried", false)):
+						# Timed PARRY staggers the monster & opens a huge counter window!
+						apply_parry_stagger(player_ref)
+						if attack_hitbox != null:
+							attack_hitbox.monitoring = false
+						return
+					var eff_dmg := float(pres.get("damage", dmg))
+					if eff_dmg > 0.0:
+						survival_ref.apply_damage(eff_dmg, src_lbl)
+						player_ref.velocity += dir * (4.5 if is_boss else 2.8)
+				else:
+					survival_ref.apply_damage(dmg, src_lbl)
+
+			# Also damage targeted City Citizen if in strike zone!
+			if intended_tgt != null and is_instance_valid(intended_tgt) and intended_tgt != player_ref and intended_tgt.has_method("apply_citizen_damage"):
+				var cflat := Vector3(intended_tgt.global_position.x - orig.x, 0.0, intended_tgt.global_position.z - orig.z)
+				if cflat.length() <= rad + 0.8:
+					intended_tgt.apply_citizen_damage(dmg * 0.85, self)
+					HollowVFX.spawn_hit_impact(intended_tgt.global_position, dmg * 0.85, false, Color(1.0, 0.30, 0.24))
+
+		# Close active hitbox cleanly -> Recovery & Reposition!
+		if attack_hitbox != null:
+			attack_hitbox.monitoring = false
+		attack_phase = Phase.RECOVERY
+		_phase_timer = 0.65 if is_boss else 0.72
+		_attack_cd = (1.25 if is_boss else 1.55) / (1.18 if HollowWorldState.is_night else 1.0)
+		CombatDirector.release_token(get_instance_id())
+
+	## Called when Player lands a Timed Parry (`RMB` / `F`)!
+	func apply_parry_stagger(parrier: Node3D) -> void:
+		if _active_tg_node != null and is_instance_valid(_active_tg_node):
+			_active_tg_node.queue_free()
+			_active_tg_node = null
+		CombatDirector.release_token(get_instance_id())
+		attack_phase = Phase.STAGGERED
+		_phase_timer = 1.45 if not is_boss else 1.05
+		if gait != null:
+			gait.trigger_hit_anim()
+		if parrier != null:
+			var push := global_position - parrier.global_position
+			push.y = 0.0
+			if push.length_squared() > 0.01:
+				_knockback = push.normalized() * (5.5 if is_boss else 9.0)
+
+	func _physics_process(delta: float) -> void:
+		if is_dead:
+			return
+		_roam_t += delta
+		if _eyes_node != null:
+			_eyes_node.visible = is_boss or HollowWorldState.is_night or attack_phase == Phase.WIND_UP
+		if _attack_cd > 0.0:
+			_attack_cd = maxf(0.0, _attack_cd - delta)
+		_strafe_switch_t -= delta
+		if _strafe_switch_t <= 0.0:
+			_strafe_switch_t = _rng.randf_range(1.6, 3.2)
+			_strafe_sign = -_strafe_sign
+		if _hit_flinch_t > 0.0:
+			_hit_flinch_t = maxf(0.0, _hit_flinch_t - delta)
+		if _knockback.length_squared() > 0.01:
+			_knockback = _knockback.lerp(Vector3.ZERO, clampf(delta * 8.5, 0.0, 1.0))
+
+		if not is_on_floor():
+			velocity.y -= GRAVITY * delta
+
+		# Boss LimboAI HSM Phase Transitions (60% -> Phase 2, 30% -> Phase 3)!
+		if is_boss and limbo_hsm != null:
+			var hp_ratio := hp / maxf(1.0, max_hp)
+			if boss_phase == 1 and hp_ratio <= 0.60:
+				boss_phase = 2
+				limbo_blackboard.set_var(&"phase", 2)
+				limbo_hsm.dispatch(&"enter_phase_2")
+				HollowVFX.spawn_boss_purple_shockwave(global_position, 5.5)
+			elif boss_phase == 2 and hp_ratio <= 0.30:
+				boss_phase = 3
+				limbo_blackboard.set_var(&"phase", 3)
+				limbo_hsm.dispatch(&"enter_phase_3")
+				HollowVFX.spawn_boss_purple_shockwave(global_position, 7.0)
+
+		if attack_phase == Phase.RECOVERY or attack_phase == Phase.STAGGERED:
+			_phase_timer -= delta
+			# Backstep gently during Recovery so monster repositions cleanly!
+			if attack_phase == Phase.RECOVERY and current_target != null and is_instance_valid(current_target):
+				var away := global_position - current_target.global_position
+				away.y = 0.0
+				if away.length_squared() > 0.01:
+					var adir := away.normalized()
+					velocity.x = lerpf(velocity.x, adir.x * (base_speed * 0.45) + _knockback.x, clampf(delta * 6.0, 0.0, 1.0))
+					velocity.z = lerpf(velocity.z, adir.z * (base_speed * 0.45) + _knockback.z, clampf(delta * 6.0, 0.0, 1.0))
+			else:
+				velocity.x = lerpf(velocity.x, _knockback.x, clampf(delta * 8.0, 0.0, 1.0))
+				velocity.z = lerpf(velocity.z, _knockback.z, clampf(delta * 8.0, 0.0, 1.0))
+			if _phase_timer <= 0.0:
+				attack_phase = Phase.IDLE
+		elif attack_phase == Phase.WIND_UP:
+			velocity.x = _knockback.x * 0.35
+			velocity.z = _knockback.z * 0.35
+		elif is_boss:
+			var tgt := resolve_active_target()
+			if tgt != null:
+				var d := global_position.distance_to(tgt.global_position)
+				if d <= 9.5 and _attack_cd <= 0.0:
+					start_telegraphed_attack()
+				else:
+					do_tactical_circle_strafe()
+			else:
+				do_patrol()
+
+		move_and_slide()
+
+		# Drive Real Zero-Slide 2-Legged / 4-Legged Gait + Foot/Look-At IK!
+		var hspeed := Vector2(velocity.x, velocity.z).length()
+		var turn_rate := angle_difference(_prev_yaw, rotation.y) / maxf(0.001, delta)
+		_prev_yaw = rotation.y
+		if gait != null:
+			gait.set_combat_flags(attack_phase == Phase.WIND_UP, false)
+			gait.update_gait(delta, hspeed, turn_rate)
+		_update_ik_and_flinch(delta)
+
+	func _update_ik_and_flinch(delta: float) -> void:
+		if _body_pivot == null:
+			return
+		# Foot-Plant Slope Alignment via downward raycast
+		var slope_pitch := 0.0
+		var slope_roll := 0.0
+		var space := get_world_3d().direct_space_state
+		if space != null:
+			var q := PhysicsRayQueryParameters3D.create(global_position + Vector3(0.0, 0.8, 0.0), global_position + Vector3(0.0, -1.6, 0.0), 1)
+			var hit := space.intersect_ray(q)
+			if not hit.is_empty():
+				var n: Vector3 = hit["normal"]
+				var local_n := global_transform.basis.inverse() * n
+				slope_pitch = clampf(asin(clampf(local_n.z, -0.45, 0.45)), -0.35, 0.35)
+				slope_roll = clampf(-asin(clampf(local_n.x, -0.45, 0.45)), -0.35, 0.35)
+
+		var phase_pitch := -0.24 if attack_phase == Phase.WIND_UP else (0.18 if attack_phase == Phase.ACTIVE_STRIKE else (0.14 if attack_phase == Phase.STAGGERED else 0.0))
+		var flinch_pitch := 0.0
+		var flinch_roll := 0.0
+		if _hit_flinch_t > 0.0:
+			var lf := global_transform.basis.inverse() * _hit_flinch_dir
+			flinch_pitch = lf.z * 0.32 * (_hit_flinch_t / 0.22)
+			flinch_roll = -lf.x * 0.28 * (_hit_flinch_t / 0.22)
+
+		_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, slope_pitch + phase_pitch + flinch_pitch, clampf(delta * 12.0, 0.0, 1.0))
+		if gait == null or gait.mode != HollowGaitController.RigMode.ARTICULATED_QUADRUPED:
+			_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, slope_roll + flinch_roll, clampf(delta * 12.0, 0.0, 1.0))
+
+		# Look-At IK tracking current target while circling!
+		if _skeleton != null and _head_bone_idx >= 0 and current_target != null and is_instance_valid(current_target):
+			var to_p := current_target.global_position - global_position
+			to_p.y = 0.0
+			if to_p.length_squared() > 0.25:
+				var desired_yaw := atan2(-to_p.x, -to_p.z)
+				var head_err := clampf(angle_difference(rotation.y, desired_yaw), -0.65, 0.65)
+				var q_head := Quaternion.from_euler(Vector3(0.0, head_err, 0.0))
+				_skeleton.set_bone_pose_rotation(_head_bone_idx, _skeleton.get_bone_pose_rotation(_head_bone_idx).slerp(q_head, clampf(delta * 8.0, 0.0, 1.0)))
+
+	# --- HIT REACTIONS, HERO RESCUE AGGRO SWITCH & ACTIVE PHYSICS RAGDOLL ---
+	func apply_damage(amount: float, attacker: Node = null, heavy_stagger: bool = false) -> void:
+		if is_dead:
+			return
+		# Hero Rescue Aggro Switch: striking a monster attacking a villager immediately pulls aggro to the player!
+		if attacker is HollowPlayer:
+			var was_on_citizen := (current_target != null and current_target != attacker) or (_previously_attacked_citizen != null)
+			forced_target = attacker as Node3D
+			current_target = forced_target
+			if was_on_citizen and _previously_attacked_citizen != null:
+				citizen_aggro_switched.emit(self, _previously_attacked_citizen)
+
+		hp = maxf(0.0, hp - amount)
+		var push_dir := Vector3(0.0, 0.0, -1.0)
+		if attacker is Node3D:
+			var diff := global_position - (attacker as Node3D).global_position
+			diff.y = 0.0
+			if diff.length_squared() > 0.01:
+				push_dir = diff.normalized()
+
+		_hit_flinch_t = 0.22
+		_hit_flinch_dir = push_dir
+		if gait != null:
+			gait.trigger_hit_anim()
+		var is_crit := amount >= 85.0
+		if heavy_stagger or is_crit:
+			if attack_phase == Phase.WIND_UP:
+				if _active_tg_node != null and is_instance_valid(_active_tg_node):
+					_active_tg_node.queue_free()
+					_active_tg_node = null
+				CombatDirector.release_token(get_instance_id())
+			attack_phase = Phase.STAGGERED
+			_phase_timer = 0.42 if is_boss else 0.85
+			_knockback = push_dir * (4.5 if is_boss else 9.5)
+		else:
+			_knockback = push_dir * (1.8 if is_boss else 4.6)
+
+		HollowVFX.spawn_hit_impact(global_position, amount, is_crit or heavy_stagger, Color(0.55, 0.96, 1.0) if is_crit else Color(1.0, 0.88, 0.42))
+		HollowVFX.spawn_gpu_burst(global_position + Vector3(0.0, 1.1, 0.0), Color(0.65, 0.95, 1.0, 0.95) if is_crit else Color(1.0, 0.82, 0.35, 0.95), 14, 6.2, -9.0, 0.20)
+
+		if hp <= 0.0:
+			_die_with_active_ragdoll(push_dir, amount)
+
+	func _die_with_active_ragdoll(launch_dir: Vector3, final_dmg: float) -> void:
+		is_dead = true
+		CombatDirector.release_token(get_instance_id())
+		if _active_tg_node != null and is_instance_valid(_active_tg_node):
+			_active_tg_node.queue_free()
+			_active_tg_node = null
+		if attack_hitbox != null:
+			attack_hitbox.monitoring = false
+		if _collision != null:
+			_collision.disabled = true
+		if beehave_tree != null:
+			beehave_tree.enabled = false
+		if limbo_hsm != null:
+			limbo_hsm.set_active(false)
+
+		var parent := get_parent()
+		if parent != null and _visual_mesh != null:
+			var rag := RigidBody3D.new()
+			rag.name = name + "_ActiveRagdoll"
+			rag.collision_layer = 0
+			rag.collision_mask = 1
+			rag.mass = 3.5 if is_boss else 1.2
+			rag.global_transform = global_transform
+			var rcs := CollisionShape3D.new()
+			var rcap := CapsuleShape3D.new()
+			rcap.radius = 0.65 if is_boss else 0.36
+			rcap.height = 1.8 if is_boss else 1.15
+			rcs.shape = rcap
+			rcs.position = Vector3(0.0, rcap.height * 0.5, 0.0)
+			rag.add_child(rcs)
+			parent.add_child(rag)
+
+			remove_child(_visual_mesh)
+			rag.add_child(_visual_mesh)
+			_visual_mesh.position = Vector3.ZERO
+
+			var imp := clampf(final_dmg / 35.0, 1.0, 2.2) * (1.2 if is_boss else 1.0)
+			rag.apply_central_impulse(launch_dir * (6.5 * imp) + Vector3(0.0, 4.2 * imp, 0.0))
+			rag.apply_torque_impulse(Vector3(_rng.randf_range(-5.0, 5.0), _rng.randf_range(-4.0, 4.0), _rng.randf_range(-6.0, 6.0)))
+
+			var wref := world_ref
+			var tw := rag.create_tween()
+			tw.tween_interval(0.55)
+			tw.tween_callback(func():
+				if is_instance_valid(rag) and wref != null:
+					if bool(wref.get_water_info_at(rag.global_position).get("in_water", false)):
+						HollowVFX.spawn_river_splash(rag.global_position, 1.45)
+						HollowAudio.play("water_splash", -3.5, 0.92)
+			)
+			tw.tween_interval(2.05)
+			tw.tween_callback(func():
+				if is_instance_valid(rag):
+					rag.queue_free()
+			)
+		defeated.emit(self)

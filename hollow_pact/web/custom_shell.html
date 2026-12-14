@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
+		<title>$GODOT_PROJECT_NAME</title>
+		<style>
+*, *::before, *::after {
+	box-sizing: border-box;
+}
+
+html, body, #canvas {
+	margin: 0;
+	padding: 0;
+	border: 0;
+	width: 100%;
+	height: 100%;
+}
+
+body {
+	color: #f6ebd1;
+	background-color: #090b10;
+	overflow: hidden;
+	touch-action: none;
+	font-family: Georgia, "Times New Roman", serif;
+}
+
+#canvas {
+	display: block;
+}
+
+#canvas:focus {
+	outline: none;
+}
+
+#status {
+	position: fixed;
+	inset: 0;
+	z-index: 50;
+	display: flex;
+	flex-direction: column;
+	justify-content: space-between;
+	padding: 42px 58px 46px 58px;
+	background-color: #0a0c12;
+	overflow: hidden;
+	transition: opacity 0.65s ease-out;
+}
+
+#status.fade-out {
+	opacity: 0;
+	pointer-events: none;
+}
+
+.backdrop-layer {
+	position: absolute;
+	inset: -3%;
+	background-image: url("splash_bg.jpg");
+	background-size: cover;
+	background-position: center 42%;
+	filter: brightness(0.76) contrast(1.06) saturate(1.05);
+	animation: kenBurns 26s ease-in-out infinite alternate;
+	z-index: 0;
+}
+
+@keyframes kenBurns {
+	0%   { transform: scale(1.01) translate3d(0px, 0px, 0); }
+	100% { transform: scale(1.09) translate3d(-1.2%, -0.8%, 0); }
+}
+
+.scrim-layer {
+	position: absolute;
+	inset: 0;
+	background:
+		linear-gradient(95deg, rgba(8, 10, 14, 0.80) 0%, rgba(8, 10, 14, 0.42) 44%, rgba(8, 10, 14, 0.14) 100%),
+		linear-gradient(180deg, rgba(7, 9, 13, 0.25) 0%, rgba(7, 9, 13, 0.08) 55%, rgba(7, 9, 13, 0.88) 100%);
+	z-index: 1;
+}
+
+.ember-field {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	z-index: 2;
+	overflow: hidden;
+}
+
+.ember {
+	position: absolute;
+	width: 4px;
+	height: 4px;
+	border-radius: 50%;
+	background: radial-gradient(circle, #ffeaa8 0%, rgba(236, 178, 72, 0.0) 75%);
+	opacity: 0;
+	animation: driftUp linear infinite;
+}
+
+@keyframes driftUp {
+	0%   { transform: translateY(0) translateX(0) scale(0.7); opacity: 0; }
+	18%  { opacity: 0.75; }
+	80%  { opacity: 0.45; }
+	100% { transform: translateY(-220px) translateX(34px) scale(1.25); opacity: 0; }
+}
+
+.brand-header {
+	position: relative;
+	z-index: 3;
+	max-width: 450px;
+}
+
+.brand-logo {
+	display: block;
+	width: min(410px, 68vw);
+	height: auto;
+	filter: drop-shadow(0 8px 22px rgba(0, 0, 0, 0.72));
+}
+
+.brand-sub {
+	margin: 8px 0 0 10px;
+	font-size: 12px;
+	letter-spacing: 0.26em;
+	text-transform: uppercase;
+	color: rgba(242, 224, 176, 0.86);
+	text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
+}
+
+.loader-footer {
+	position: relative;
+	z-index: 3;
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	max-width: 640px;
+}
+
+.lore-tip {
+	font-size: 14px;
+	line-height: 1.5;
+	color: rgba(247, 238, 214, 0.92);
+	text-shadow: 0 2px 8px rgba(0, 0, 0, 0.88);
+	border-left: 3px solid #dfb95d;
+	padding-left: 14px;
+	min-height: 42px;
+	transition: opacity 0.4s ease;
+}
+
+.progress-meta {
+	display: flex;
+	justify-content: space-between;
+	align-items: baseline;
+	font-size: 11px;
+	letter-spacing: 0.20em;
+	text-transform: uppercase;
+	color: #efd48c;
+	text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+}
+
+.progress-frame {
+	position: relative;
+	width: 100%;
+	height: 14px;
+	border-radius: 999px;
+	background: linear-gradient(180deg, #13110e 0%, #241d16 100%);
+	border: 2px solid #b89448;
+	box-shadow: 0 4px 16px rgba(0, 0, 0, 0.65), inset 0 2px 5px rgba(0, 0, 0, 0.8);
+	padding: 2px;
+	overflow: hidden;
+}
+
+.progress-fill {
+	height: 100%;
+	width: 4%;
+	border-radius: 999px;
+	background: linear-gradient(90deg, #a77424 0%, #dfad44 48%, #ffea96 100%);
+	box-shadow: 0 0 14px rgba(246, 206, 98, 0.65);
+	transition: width 0.18s ease-out;
+}
+
+.version-corner {
+	position: fixed;
+	right: 34px;
+	bottom: 24px;
+	z-index: 4;
+	font-size: 12px;
+	letter-spacing: 0.12em;
+	color: rgba(244, 236, 218, 0.72);
+	text-shadow: 0 1px 5px rgba(0, 0, 0, 0.85);
+}
+
+#status-notice {
+	display: none;
+	position: relative;
+	z-index: 5;
+	background: rgba(83, 42, 68, 0.94);
+	border: 2px solid #dfb95d;
+	border-radius: 14px;
+	color: #fbf3df;
+	padding: 16px 22px;
+	max-width: 560px;
+	line-height: 1.45;
+	box-shadow: 0 12px 28px rgba(0, 0, 0, 0.6);
+}
+		</style>
+		$GODOT_HEAD_INCLUDE
+	</head>
+	<body>
+		<canvas id="canvas">
+			Your browser does not support the canvas tag.
+		</canvas>
+
+		<noscript>
+			Your browser does not support JavaScript.
+		</noscript>
+
+		<div id="status">
+			<div class="backdrop-layer"></div>
+			<div class="scrim-layer"></div>
+			<div class="ember-field" id="ember-field"></div>
+
+			<div class="brand-header">
+				<img class="brand-logo" src="title_logo.png" alt="The Hollow Pact">
+				<div class="brand-sub">Survive the Valley &bull; Break the Curse</div>
+			</div>
+
+			<div id="status-notice"></div>
+
+			<div class="loader-footer" id="loader-footer">
+				<div class="lore-tip" id="lore-tip">
+					When night falls over the valley, survivors bolt their shutters. Follow the silver moonlight and listen for cries for help.
+				</div>
+				<div class="progress-meta">
+					<span id="loader-stage">Awakening the Valley...</span>
+					<span id="loader-pct">0%</span>
+				</div>
+				<div class="progress-frame">
+					<div class="progress-fill" id="progress-fill"></div>
+				</div>
+			</div>
+
+			<div class="version-corner">Version 1.0</div>
+		</div>
+
+		<script src="$GODOT_URL"></script>
+		<script>
+const GODOT_CONFIG = $GODOT_CONFIG;
+const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
+const engine = new Engine(GODOT_CONFIG);
+
+(function () {
+	const statusOverlay = document.getElementById('status');
+	const loaderFooter = document.getElementById('loader-footer');
+	const progressFill = document.getElementById('progress-fill');
+	const loaderPct = document.getElementById('loader-pct');
+	const loaderStage = document.getElementById('loader-stage');
+	const loreTip = document.getElementById('lore-tip');
+	const statusNotice = document.getElementById('status-notice');
+	const emberField = document.getElementById('ember-field');
+
+	// Spawn subtle floating golden lantern embers
+	for (let i = 0; i < 18; i++) {
+		const dot = document.createElement('div');
+		dot.className = 'ember';
+		dot.style.left = (8 + Math.random() * 86) + '%';
+		dot.style.bottom = (-10 + Math.random() * 45) + '%';
+		dot.style.animationDuration = (6 + Math.random() * 8) + 's';
+		dot.style.animationDelay = (-Math.random() * 10) + 's';
+		emberField.appendChild(dot);
+	}
+
+	const TIPS = [
+		'When night falls over the valley, survivors bolt their shutters. Follow the silver moonlight and listen for cries for help.',
+		'Fish the misty swamp from your wooden boat, hunt wild game in the Deep Woods, and trade your catch for forged iron blades.',
+		'A roaring dragon circles Mt. Hollowcrest. Watch the crimson ground warnings before its ember breath strikes.',
+		'Every villager you rescue opens new alliances, discounts, and clues toward the three Relic Ornaments of The Tower.',
+		'Press [Tab] to inspect your Backpack, [G] to draw your broadsword, and [Ctrl / C] to dodge through monster lunges.'
+	];
+	let tipIdx = 0;
+	const tipTimer = setInterval(() => {
+		tipIdx = (tipIdx + 1) % TIPS.length;
+		loreTip.style.opacity = '0';
+		setTimeout(() => {
+			loreTip.textContent = TIPS[tipIdx];
+			loreTip.style.opacity = '1';
+		}, 350);
+	}, 4600);
+
+	let initializing = true;
+
+	function setStatusMode(mode) {
+		if (!initializing) return;
+		if (mode === 'hidden') {
+			clearInterval(tipTimer);
+			loaderStage.textContent = 'Entering Valley...';
+			loaderPct.textContent = '100%';
+			progressFill.style.width = '100%';
+			statusOverlay.classList.add('fade-out');
+			initializing = false;
+			setTimeout(() => statusOverlay.remove(), 700);
+			return;
+		}
+		if (mode === 'notice') {
+			loaderFooter.style.display = 'none';
+			statusNotice.style.display = 'block';
+		}
+	}
+
+	function setStatusNotice(text) {
+		while (statusNotice.lastChild) statusNotice.removeChild(statusNotice.lastChild);
+		text.split('\n').forEach((line) => {
+			statusNotice.appendChild(document.createTextNode(line));
+			statusNotice.appendChild(document.createElement('br'));
+		});
+	}
+
+	function displayFailureNotice(err) {
+		console.error(err);
+		if (err instanceof Error) setStatusNotice(err.message);
+		else if (typeof err === 'string') setStatusNotice(err);
+		else setStatusNotice('An unknown error occurred.');
+		setStatusMode('notice');
+		initializing = false;
+	}
+
+	const missing = Engine.getMissingFeatures({ threads: GODOT_THREADS_ENABLED });
+
+	if (missing.length !== 0) {
+		if (GODOT_CONFIG['serviceWorker'] && GODOT_CONFIG['ensureCrossOriginIsolationHeaders'] && 'serviceWorker' in navigator) {
+			let swPromise;
+			try {
+				swPromise = navigator.serviceWorker.getRegistration();
+			} catch (err) {
+				swPromise = Promise.reject(new Error('Service worker registration failed.'));
+			}
+			Promise.race([
+				swPromise.then((registration) => {
+					if (registration != null) return Promise.reject(new Error('Service worker already exists.'));
+					return registration;
+				}).then(() => engine.installServiceWorker()),
+				new Promise((resolve) => setTimeout(() => resolve(), 2000)),
+			]).then(() => window.location.reload()).catch((err) => console.error('Service worker error:', err));
+		} else {
+			displayFailureNotice('Error\nThe following features required to run The Hollow Pact on the Web are missing:\n' + missing.join('\n'));
+		}
+	} else {
+		engine.startGame({
+			'onProgress': function (current, total) {
+				if (current > 0 && total > 0) {
+					const pct = Math.min(99, Math.max(4, Math.round((current / total) * 100)));
+					progressFill.style.width = pct + '%';
+					loaderPct.textContent = pct + '%';
+					if (pct < 35) loaderStage.textContent = 'Awakening the Valley...';
+					else if (pct < 70) loaderStage.textContent = 'Summoning Survivors & Monsters...';
+					else if (pct < 92) loaderStage.textContent = 'Igniting Village Lanterns...';
+					else loaderStage.textContent = 'Forging the Hollow Pact...';
+				}
+			},
+		}).then(() => {
+			setStatusMode('hidden');
+		}, displayFailureNotice);
+	}
+}());
+		</script>
+	</body>
+</html>

@@ -1,0 +1,229 @@
+{
+  "quests": [
+    {
+      "quest_id": "MQ1_THE_MARK",
+      "type": "MAJOR",
+      "chapter": 1,
+      "title": "MQ1: The Mark & The First Whisper",
+      "summary": "Meet the Trader at the Trader's Post and inspect the empty Relic pedestals at The Tower.",
+      "prerequisites": {
+        "completed_quests": [],
+        "required_flags": []
+      },
+      "objectives": [
+        { "id": "talk_trader", "label": "Speak with The Trader west of the Village", "required_flag": "talked_to_trader" },
+        { "id": "inspect_tower", "label": "Ascend the northern ridge and inspect a Tower Relic Pedestal", "any_flags": ["inspected_tower_pedestal_1", "inspected_tower_pedestal_2", "inspected_tower_pedestal_3"] }
+      ],
+      "on_complete_flags": ["mq1_completed"]
+    },
+    {
+      "quest_id": "SQ1_EARN_LIVING",
+      "type": "SIDE",
+      "chapter": 1,
+      "title": "Earn a Living",
+      "summary": "Catch a Swamp Fish or finish a Village Delivery / Tavern Shift.",
+      "prerequisites": {
+        "completed_quests": ["MQ1_THE_MARK"],
+        "required_flags": []
+      },
+      "objectives": [
+        { "id": "work_job", "label": "Catch a fish in the Swamp OR complete a Delivery/Tavern shift", "any_flags": ["caught_fish", "completed_delivery_shift", "completed_tavern_shift"] }
+      ],
+      "on_complete_flags": ["sq1_earn_living_done"]
+    },
+    {
+      "quest_id": "SQ1_SURVIVE_DAY",
+      "type": "SIDE",
+      "chapter": 1,
+      "title": "Survive the Day",
+      "summary": "Buy or harvest food, eat to restore hunger, and sleep in a village bed.",
+      "prerequisites": {
+        "completed_quests": ["MQ1_THE_MARK"],
+        "required_flags": []
+      },
+      "objectives": [
+        { "id": "eat_meal", "label": "Eat food to restore hunger", "required_flag": "ate_food" },
+        { "id": "sleep_bed", "label": "Sleep in any house bed", "required_flag": "slept_in_bed" }
+      ],
+      "on_complete_flags": ["sq1_survive_day_done"]
+    },
+    {
+      "quest_id": "SQ1_MEET_CAST",
+      "type": "SIDE",
+      "chapter": 1,
+      "title": "Meet the Survivors",
+      "summary": "Introduce yourself to the Boat Fisherman, Swamp Island Merchant, and Tavern Keeper.",
+      "prerequisites": {
+        "completed_quests": ["MQ1_THE_MARK"],
+        "required_flags": []
+      },
+      "objectives": [
+        { "id": "meet_fish", "label": "Talk to the Boat Fisherman at the Swamp Docks", "required_flag": "met_fisherman" },
+        { "id": "meet_island", "label": "Talk to the Swamp Island Merchant", "required_flag": "met_island_merch" },
+        { "id": "meet_tavern", "label": "Talk to the Tavern Keeper in the Village Tavern", "required_flag": "met_tavern" }
+      ],
+      "on_complete_flags": ["sq1_meet_cast_done"]
+    },
+    {
+      "quest_id": "SQ1_FIRST_NIGHT_CRISIS",
+      "type": "SIDE",
+      "chapter": 1,
+      "title": "First Night Crisis",
+      "summary": "Rescue Mara (Village Resident) from a night zombie raid to uncover a clue about Relic 1.",
+      "prerequisites": {
+        "completed_quests": ["MQ1_THE_MARK"],
+        "required_flags": []
+      },
+      "objectives": [
+        { "id": "save_mara", "label": "Rescue Mara from zombies in the Village", "required_flag": "villager_01_saved" },
+        { "id": "get_relic1_clue", "label": "Obtain the torn journal clue about Relic 1", "required_flag": "relic_1_clue" }
+      ],
+      "on_complete_flags": ["sq1_night_crisis_done"]
+    },
+    {
+      "quest_id": "MQ2_BLOOD_IN_THE_WATER",
+      "type": "MAJOR",
+      "chapter": 2,
+      "title": "MQ2: Blood in the Water",
+      "summary": "Confront the Boat Fisherman, claim Relic 1, survive the Vampire ambush, and place Relic 1 at the Tower.",
+      "prerequisites": {
+        "completed_quests": ["MQ1_THE_MARK", "SQ1_EARN_LIVING", "SQ1_SURVIVE_DAY", "SQ1_MEET_CAST", "SQ1_FIRST_NIGHT_CRISIS"],
+        "required_flags": ["villager_01_saved", "relic_1_clue"]
+      },
+      "objectives": [
+        { "id": "confront_fisherman", "label": "Confront the Boat Fisherman about the hidden Relic", "required_flag": "confronted_fisherman" },
+        { "id": "claim_relic_1", "label": "Recover Relic Ornament 1", "required_flag": "relic_1_recovered" },
+        { "id": "survive_ambush", "label": "Survive the Swamp Vampire ambush", "required_flag": "vampire_ambush_survived" },
+        { "id": "place_relic_1", "label": "Place Relic 1 on Tower Pedestal 1", "required_flag": "relic_1_placed" }
+      ],
+      "on_complete_flags": ["mq2_completed", "curse_stage_2_active"]
+    },
+    {
+      "quest_id": "SQ2_CURSE_PREP",
+      "type": "SIDE",
+      "chapter": 2,
+      "title": "Curse Escalation Prep",
+      "summary": "Prices are rising and beasts are fiercer. Buy a weapon upgrade from the Trader.",
+      "prerequisites": {
+        "completed_quests": ["MQ2_BLOOD_IN_THE_WATER"],
+        "required_flags": []
+      },
+      "objectives": [
+        { "id": "buy_weapon", "label": "Buy a Hunting Knife or Iron Shortblade at Trader's Post", "required_flag": "upgraded_gear" }
+      ],
+      "on_complete_flags": ["sq2_prep_done"]
+    },
+    {
+      "quest_id": "SQ2_WOODS_WORK",
+      "type": "SIDE",
+      "chapter": 2,
+      "title": "Deep Woods Hunting",
+      "summary": "Hunt at least 2 Wild Beasts along the Deep Woods bush tracks.",
+      "prerequisites": {
+        "completed_quests": ["MQ2_BLOOD_IN_THE_WATER"],
+        "required_flags": []
+      },
+      "objectives": [
+        { "id": "hunt_two", "label": "Defeat 2 Wild Beasts in the Deep Woods", "counter": "beasts_hunted_count", "min": 2 }
+      ],
+      "on_complete_flags": ["sq2_woods_done"]
+    },
+    {
+      "quest_id": "SQ2_WEREWOLF_RESCUE",
+      "type": "SIDE",
+      "chapter": 2,
+      "title": "The Hunter's Blood Pact",
+      "summary": "Rescue the Veteran Woods Hunter from werewolves and hear his secret truce.",
+      "prerequisites": {
+        "completed_quests": ["MQ2_BLOOD_IN_THE_WATER"],
+        "required_flags": []
+      },
+      "objectives": [
+        { "id": "rescue_hunter", "label": "Rescue the Veteran Woods Hunter in the Deep Woods", "required_flag": "hunter_rescued" }
+      ],
+      "on_complete_flags": ["sq2_hunter_done"]
+    },
+    {
+      "quest_id": "SQ2_HOUSE_INVESTIGATION",
+      "type": "SIDE",
+      "chapter": 2,
+      "title": "House Ledger Investigation",
+      "summary": "Inspect village ledgers and journals to uncover the Swamp Island smuggling ring.",
+      "prerequisites": {
+        "completed_quests": ["MQ2_BLOOD_IN_THE_WATER"],
+        "required_flags": []
+      },
+      "objectives": [
+        { "id": "read_tavern_ledger", "label": "Inspect the Tavern Debt Ledger", "required_flag": "inspected_tavern_ledger" },
+        { "id": "read_journal", "label": "Read the Torn Villager Journal in House A", "required_flag": "read_villager_a_journal" }
+      ],
+      "on_complete_flags": ["sq2_investigation_done", "island_backroom_unlocked"]
+    },
+    {
+      "quest_id": "MQ3_TRAITORS_FEAST",
+      "type": "MAJOR",
+      "chapter": 3,
+      "title": "MQ3: The Traitor's Feast",
+      "summary": "Infiltrate the Swamp Island House back room, expose the smuggling ring, and place Relic 2 at the Tower.",
+      "prerequisites": {
+        "completed_quests": ["MQ2_BLOOD_IN_THE_WATER", "SQ2_CURSE_PREP", "SQ2_WOODS_WORK", "SQ2_WEREWOLF_RESCUE", "SQ2_HOUSE_INVESTIGATION"],
+        "required_flags": ["island_backroom_unlocked"]
+      },
+      "objectives": [
+        { "id": "expose_ring", "label": "Read the Hidden Smuggler's Ledger in Island Back Room", "required_flag": "smuggling_exposed" },
+        { "id": "claim_relic_2", "label": "Recover Relic Ornament 2 from the Back Room", "required_flag": "relic_2_recovered" },
+        { "id": "place_relic_2", "label": "Place Relic 2 on Tower Pedestal 2", "required_flag": "relic_2_placed" }
+      ],
+      "on_complete_flags": ["mq3_completed", "town_fallout"]
+    },
+    {
+      "quest_id": "SQ3_TOWN_FALLOUT",
+      "type": "SIDE",
+      "chapter": 3,
+      "title": "Rebuild Village Alliances",
+      "summary": "After the smuggling scandal splits the village, complete at least 2 shifts to earn local trust.",
+      "prerequisites": {
+        "completed_quests": ["MQ3_TRAITORS_FEAST"],
+        "required_flags": []
+      },
+      "objectives": [
+        { "id": "two_shifts", "label": "Complete at least 2 Village Delivery or Tavern Shifts", "counter": "shifts_completed_count", "min": 2 }
+      ],
+      "on_complete_flags": ["sq3_alliances_done"]
+    },
+    {
+      "quest_id": "SQ3_TRADERS_SECRET",
+      "type": "SIDE",
+      "chapter": 3,
+      "title": "The Trader's Hidden Agenda",
+      "summary": "Speak with the Overlooked Elderly Villager to unlock her secret room and uncover the Trader's past.",
+      "prerequisites": {
+        "completed_quests": ["MQ3_TRAITORS_FEAST"],
+        "required_flags": []
+      },
+      "objectives": [
+        { "id": "get_elder_key", "label": "Receive the Back Room Key from the Elderly Villager", "required_flag": "trader_house_key" },
+        { "id": "find_secret", "label": "Inspect the Old Lockbox inside the Elder's Back Room", "required_flag": "trader_secret_found" }
+      ],
+      "on_complete_flags": ["sq3_secret_done"]
+    },
+    {
+      "quest_id": "MQ4_ASHES_TO_BLOOM",
+      "type": "MAJOR",
+      "chapter": 4,
+      "title": "MQ4: Ashes to Bloom",
+      "summary": "Confront the Trader, claim Relic 3 from the Dragon's ridge, survive the Tower Siege, and shatter the curse.",
+      "prerequisites": {
+        "completed_quests": ["MQ3_TRAITORS_FEAST", "SQ3_TOWN_FALLOUT", "SQ3_TRADERS_SECRET"],
+        "required_flags": ["trader_secret_found"]
+      },
+      "objectives": [
+        { "id": "confront_trader", "label": "Confront The Trader about his hidden agenda", "required_flag": "trader_confronted" },
+        { "id": "claim_relic_3", "label": "Recover Relic Ornament 3 near the Dragon's Roost", "required_flag": "relic_3_recovered" },
+        { "id": "survive_siege", "label": "Survive the Tower Finale Siege", "required_flag": "tower_siege_cleared" },
+        { "id": "place_relic_3", "label": "Place Relic 3 on Tower Pedestal 3 to transform the valley", "required_flag": "relic_3_placed" }
+      ],
+      "on_complete_flags": ["mq4_completed", "world_transformed_ready"]
+    }
+  ]
+}
