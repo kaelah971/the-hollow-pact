@@ -1001,7 +1001,7 @@ class TacticalMonster extends CharacterBody3D:
 					HollowVFX.spawn_ember_dust(global_position + flat_dir * 1.1, flat_dir, primary)
 					HollowVFX.spawn_ribbon_arc(global_position, rotation.y, rad * 0.92, 46.0, primary, 0.55, 0.30, 0.85)
 				elif current_move == "hoof_stomp":
-					HollowVFX.spawn_ground_slam_fx(orig, rad, primary)
+					HollowVFX.spawn_ground_slam_fx(orig, minf(rad, 3.3), primary)
 					HollowVFX.spawn_ember_dust(global_position, flat_dir, primary)
 				else:
 					HollowVFX.spawn_ribbon_arc(global_position, rotation.y, rad, 84.0, primary, 0.5, 0.30, 0.95)
@@ -1077,17 +1077,16 @@ class TacticalMonster extends CharacterBody3D:
 			HollowVFX.spawn_textured_rune(global_position, 2.2, "arcane", 0.8, tint)
 			return
 		if (fx == "slam" and current_move in ["slam", "hoof_stomp", "void_nova"]) or (fx == "boss" and current_move in ["slam", "shockwave"]):
-			HollowVFX.spawn_textured_rune(orig, rad * 1.15, rune_key, 0.75, tint)
-			HollowVFX.spawn_ground_slam_fx(orig, rad, primary)
-			HollowVFX.spawn_textured_starburst(orig + Vector3(0.0, 0.9, 0.0), rad * 1.3, tint)
+			HollowVFX.spawn_textured_rune(orig, rad * 0.85, rune_key, 0.75, Color(tint.r * 0.9, tint.g * 0.86, tint.b * 0.82, 1.0))
+			HollowVFX.spawn_ground_slam_fx(orig, minf(rad, 3.3), primary)
 			if is_boss:
-				HollowVFX.spawn_screen_flash(primary, 0.18, 0.28)
+				HollowVFX.spawn_screen_flash(primary, 0.10, 0.22)
 			return
-		HollowVFX.spawn_textured_slash(global_position, rotation.y, slash_key, rad * 1.85, -52.0, 0.32, tint, 1.25)
+		HollowVFX.spawn_textured_slash(global_position, rotation.y, slash_key, rad * 1.4, -52.0, 0.32, Color(tint.r * 0.85, tint.g * 0.85, tint.b * 0.85, 1.0), 1.15)
 		if current_move in ["charge_gore", "dash_slash", "blink_strike", "saw_leap", "leaping_kick", "leap_bite"]:
 			HollowVFX.spawn_afterimage(global_position - flat_dir * 1.5, rotation.y, primary, 0.32)
 		if is_boss:
-			HollowVFX.spawn_textured_rune(orig, maxf(3.0, rad * 0.8), rune_key, 0.8, tint)
+			HollowVFX.spawn_textured_rune(orig, maxf(2.4, rad * 0.6), rune_key, 0.8, Color(tint.r * 0.85, tint.g * 0.85, tint.b * 0.85, 1.0))
 
 	## Called when Player lands a Timed Parry (`RMB` / `F`)!
 	func apply_parry_stagger(parrier: Node3D) -> void:

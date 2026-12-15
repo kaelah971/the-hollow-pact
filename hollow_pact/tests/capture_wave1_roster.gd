@@ -51,7 +51,10 @@ func _run() -> void:
 	game.player.first_person = false
 	await _wait(6)
 
+	var only: Array = OS.get_cmdline_user_args()
 	for k in KINDS.keys():
+		if not only.is_empty() and not (String(k) in only):
+			continue
 		var info: Dictionary = KINDS[k]
 		var h: float = float(HollowTacticalAI.TacticalMonster.PRESETS[k].get("h", 2.0))
 		var tm := HollowTacticalAI.TacticalMonster.new()

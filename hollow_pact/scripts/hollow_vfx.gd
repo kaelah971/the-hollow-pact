@@ -113,7 +113,7 @@ static func spawn_textured_slash(origin: Vector3, facing_yaw: float, key: String
 	spawn_gpu_burst(origin + Vector3(0.0, height, 0.0), Color(tint.r, tint.g, tint.b, 0.85), 8, 4.2, -3.0, 0.18)
 
 ## Textured ground rune circle (arcane / blade / crimson sigils), light spin + expand + fade.
-static func spawn_textured_rune(origin: Vector3, radius: float, key: String, life: float = 0.9, tint: Color = Color(1.15, 1.15, 1.15, 1.0)) -> void:
+static func spawn_textured_rune(origin: Vector3, radius: float, key: String, life: float = 0.9, tint: Color = Color(1.0, 1.0, 1.0, 1.0)) -> void:
 	if instance == null:
 		return
 	var parent := instance.get_parent() as Node3D
@@ -145,7 +145,7 @@ static func spawn_textured_rune(origin: Vector3, radius: float, key: String, lif
 	tw.chain().tween_callback(root_n.queue_free)
 
 ## Textured gold starburst sprite (impact flashes / boss slams / telegraph pops).
-static func spawn_textured_starburst(world_pos: Vector3, size: float = 2.2, tint: Color = Color(1.25, 1.15, 1.0, 1.0), life: float = 0.26) -> void:
+static func spawn_textured_starburst(world_pos: Vector3, size: float = 2.2, tint: Color = Color(1.12, 1.05, 0.95, 1.0), life: float = 0.24) -> void:
 	if instance == null:
 		return
 	var parent := instance.get_parent() as Node3D
@@ -165,7 +165,7 @@ static func spawn_textured_starburst(world_pos: Vector3, size: float = 2.2, tint
 		mat.albedo_texture = tex
 	flash.material_override = mat
 	parent.add_child(flash)
-	flash.scale = Vector3.ONE * 0.45
+	flash.scale = Vector3.ONE * 0.4
 	var tw := flash.create_tween()
 	tw.set_parallel(true)
 	tw.tween_property(flash, "scale", Vector3.ONE * 1.0, life).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
@@ -301,7 +301,7 @@ func _spawn_hit_impact_impl(world_pos: Vector3, damage: float, is_heavy: bool, s
 		return
 	var tex: Texture2D = _tex_cache.get(TEX_SPARK, null)
 	# Wave 2 AAA: gold starburst sprite layered over the impact for a punchier hit read.
-	spawn_textured_starburst(world_pos + Vector3(0.0, 1.1, 0.0), 2.6 if is_heavy else 1.8, Color(1.3, 1.2, 1.0, 1.0), 0.22)
+	spawn_textured_starburst(world_pos + Vector3(0.0, 1.1, 0.0), 1.5 if is_heavy else 1.0, Color(1.08, 1.02, 0.92, 1.0), 0.2)
 
 	# 1. Billboarded razor-sharp impact star burst
 	var flash := MeshInstance3D.new()
@@ -802,12 +802,12 @@ static func spawn_ground_slam_fx(origin: Vector3, radius: float = 5.0, crystal_c
 	var ring_tex: Texture2D = _w2_tex(TEX_W2_SLAM_RING)
 	var ring_spr := MeshInstance3D.new()
 	var rq := QuadMesh.new()
-	rq.size = Vector2(radius * 2.9, radius * 2.9)
+	rq.size = Vector2(radius * 2.35, radius * 2.35)
 	ring_spr.mesh = rq
 	ring_spr.position = Vector3(origin.x, origin.y + 0.14, origin.z)
 	ring_spr.rotation.x = -PI * 0.5
 	ring_spr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var rmat := _additive_mat(Color(1.25, 1.15, 1.05, 1.0))
+	var rmat := _additive_mat(Color(0.95, 0.86, 0.78, 1.0))
 	if ring_tex != null:
 		rmat.albedo_texture = ring_tex
 	ring_spr.material_override = rmat
@@ -818,7 +818,7 @@ static func spawn_ground_slam_fx(origin: Vector3, radius: float = 5.0, crystal_c
 	rtw.tween_property(ring_spr, "scale", Vector3(1.12, 1.12, 1.12), 0.5).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 	rtw.tween_property(rmat, "albedo_color:a", 0.0, 0.55).set_delay(0.12)
 	rtw.chain().tween_callback(ring_spr.queue_free)
-	spawn_textured_starburst(origin + Vector3(0.0, 1.0, 0.0), radius * 1.5, Color(1.3, 1.2, 1.05, 1.0), 0.28)
+	spawn_textured_starburst(origin + Vector3(0.0, 1.0, 0.0), radius * 0.8, Color(0.92, 0.85, 0.78, 1.0), 0.22)
 	spawn_gpu_burst(origin + Vector3(0.0, 0.35, 0.0), Color(0.78, 0.66, 0.48, 0.9), 22, radius * 1.15, -6.5, 0.3)
 	spawn_gpu_burst(origin + Vector3(0.0, 0.6, 0.0), Color(crystal_col.r, crystal_col.g, crystal_col.b, 0.95), 16, radius * 0.8, -9.0, 0.22)
 	if radius >= 4.8:
@@ -927,7 +927,7 @@ static func spawn_crimson_telegraph_flash(world_pos: Vector3) -> void:
 	var parent := instance.get_parent() as Node3D
 	if parent == null:
 		return
-	spawn_textured_starburst(world_pos + Vector3(0.0, 1.25, 0.0), 1.6, Color(1.5, 0.3, 0.25, 1.0), 0.18)
+	spawn_textured_starburst(world_pos + Vector3(0.0, 1.25, 0.0), 1.1, Color(1.15, 0.25, 0.2, 1.0), 0.16)
 	var flare := MeshInstance3D.new()
 	var sm := SphereMesh.new()
 	sm.radius = 0.42
@@ -1055,7 +1055,7 @@ static func spawn_ground_rune(origin: Vector3, radius: float, color: Color, life
 	elif style == "crimson":
 		key = "crimson"
 	var lift := 0.6 + 0.4 * color.r
-	spawn_textured_rune(origin, radius, key, life, Color(1.28 * lift, 1.28, 1.28 * lift, 1.0))
+	spawn_textured_rune(origin, radius, key, life, Color(1.02 * lift, 1.02, 1.02 * lift, 1.0))
 	if instance == null:
 		return
 	var parent := instance.get_parent() as Node3D
@@ -1099,7 +1099,7 @@ static func spawn_void_flames(world_pos: Vector3, color: Color = Color(0.55, 0.3
 		flame.mesh = qm
 		flame.position = world_pos + off + Vector3(0.0, fh * 0.5, 0.0)
 		flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var mat := _additive_mat(Color(1.35, 1.2, 1.45, 1.0))
+		var mat := _additive_mat(Color(1.05, 0.95, 1.15, 1.0))
 		mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 		mat.billboard_keep_scale = true
 		if tex != null:
@@ -1315,4 +1315,4 @@ static func spawn_blade_fan(origin: Vector3, yaw: float, count: int = 6, color: 
 	twr.tween_property(mat, "albedo_color:a", 0.0, 0.4).set_delay(0.12)
 	twr.tween_callback(root_n.queue_free)
 	spawn_gpu_burst(origin + Vector3(0.0, 1.25, 0.0), Color(color.r, color.g, color.b, 0.95), 12, 5.5, -2.0, 0.18)
-	spawn_textured_slash(origin, yaw, "cyan", radius * 1.45, -46.0, 0.30, Color(1.15, 1.35, 1.5, 1.0), 1.0)
+	spawn_textured_slash(origin, yaw, "cyan", radius * 0.95, -46.0, 0.30, Color(0.88, 1.02, 1.12, 1.0), 0.9)
