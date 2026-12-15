@@ -1,9 +1,20 @@
 # Wave 1 Monster Roster — Ability & Asset Contract
 
-Status: IMPLEMENTED — all six generated (Nano Banana turnarounds → Meshy via Blender MCP → baked)
-and wired into PRESETS / biome rosters / default-world pack, with VFX kits and tests green.
-Note: the Meshy MCP outputs are static single-mesh sculpts (no skeleton), so all six ship on the
-SCULPT_MOTION controller (hover/bob/lean/lunge) for now; rigging the two humanoid bipeds is a follow-up.
+Status: WAVE 1 + WAVE 2 IMPLEMENTED — EVERY legacy monster kind has been removed and replaced by the new
+Nano Banana → Meshy sculpt roster (18 kinds + the L5 dragon boss `apex_behemoth`):
+  Wave 1: skullhorn_satyr, abyssal_lurker, dusksaw_assassin, void_reaper, blade_summoner, void_sorceress.
+  Wave 2 (replaces all remaining legacy kinds):
+    L1: jaw_stalker (← stray_zombie), forest_colossus (← forest_boar), infernal_ravager BOSS (← alpha_pack_beast)
+    L2: tusked_behemoth (← drowned_brute), smoke_wraith (← swamp_zombie), gorgon BOSS (← drowned_warden)
+    L3: blue_tail_ninja (← dire_wolf), storm_ape (← werewolf), dark_ring_angel BOSS (← bloodfang_lycan)
+    L4: lantern_moth_fae (← vampire), obsidian_brute (← blood_brute)   [void_reaper, void_sorceress boss kept]
+    L5: frost_yeti (← armored_brute)   [blade_summoner, apex_behemoth dragon boss kept]
+  Spare concept (not in game yet): emerald_moth_fae.
+Legacy `HollowMonster` world spawns (zombies/werewolves/vampires/smugglers) are re-skinned to the new sculpts
+(Jaw Stalker / Storm Ape / Lantern Moth Fae / Obsidian Brute) and the legacy L1 ExpeditionEnemy boss now wears
+the Infernal Ravager sculpt. All sculpts use SCULPT_MOTION (hover/bob/lean/lunge) since Meshy MCP outputs are
+single-mesh static sculpts (no skeleton). Wave 2 VFX use the textured painterly sprite set vfx2_*.png generated
+with Nano Banana text-to-image (rune circles, slash crescents, saw arc, starburst, void flame, slam ring).
 Style: dark painterly high-fantasy (faithful to the reference concepts). VFX borrows the *language* of
 LoL / MLBB (iconic read, saturated rim, bold telegraph rune, big impact frame) — never their assets.
 

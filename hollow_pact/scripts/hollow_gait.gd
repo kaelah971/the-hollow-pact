@@ -23,6 +23,19 @@ const SCULPT_PROFILES := {
 	"void_reaper":      {"hover": 0.40, "bob": 0.08, "rock": 0.06, "lean": 0.10, "lunge": 0.38},
 	"blade_summoner":   {"hover": 0.04, "bob": 0.05, "rock": 0.04, "lean": 0.14, "lunge": 0.44},
 	"void_sorceress":   {"hover": 0.35, "bob": 0.09, "rock": 0.06, "lean": 0.08, "lunge": 0.34},
+	# Wave 2 roster (replaces every remaining legacy kind; see wave1_roster.md)
+	"jaw_stalker":      {"hover": 0.0,  "bob": 0.08, "rock": 0.12, "lean": 0.16, "lunge": 0.46},
+	"forest_colossus":  {"hover": 0.0,  "bob": 0.10, "rock": 0.08, "lean": 0.10, "lunge": 0.36},
+	"infernal_ravager": {"hover": 0.0,  "bob": 0.11, "rock": 0.14, "lean": 0.14, "lunge": 0.50},
+	"tusked_behemoth":  {"hover": 0.0,  "bob": 0.12, "rock": 0.14, "lean": 0.14, "lunge": 0.46},
+	"smoke_wraith":     {"hover": 0.42, "bob": 0.10, "rock": 0.10, "lean": 0.12, "lunge": 0.40},
+	"gorgon":           {"hover": 0.22, "bob": 0.10, "rock": 0.14, "lean": 0.10, "lunge": 0.36},
+	"blue_tail_ninja":  {"hover": 0.05, "bob": 0.06, "rock": 0.05, "lean": 0.18, "lunge": 0.44},
+	"storm_ape":        {"hover": 0.0,  "bob": 0.10, "rock": 0.12, "lean": 0.14, "lunge": 0.46},
+	"dark_ring_angel":  {"hover": 0.55, "bob": 0.09, "rock": 0.06, "lean": 0.10, "lunge": 0.36},
+	"lantern_moth_fae": {"hover": 0.58, "bob": 0.08, "rock": 0.08, "lean": 0.10, "lunge": 0.34},
+	"obsidian_brute":   {"hover": 0.0,  "bob": 0.10, "rock": 0.08, "lean": 0.12, "lunge": 0.42},
+	"frost_yeti":       {"hover": 0.0,  "bob": 0.11, "rock": 0.12, "lean": 0.13, "lunge": 0.46},
 }
 
 ## Per-species quadruped gait profiles, reverse-engineered from reference animal locomotion:

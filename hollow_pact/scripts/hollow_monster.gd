@@ -9,10 +9,10 @@ signal defeated(monster: HollowMonster)
 
 const GRAVITY := 18.0
 const VISUAL_PRESETS := {
-	"zombie":        {"color": Color(0.212, 0.325, 0.078), "label": "ZOMBIE",   "hp": 45.0, "patrol": 1.6, "chase": 3.1, "dmg": 14.0, "aggro": 11.0, "reward": 12}, # #365314
-	"werewolf":      {"color": Color(0.471, 0.208, 0.059), "label": "WEREWOLF", "hp": 75.0, "patrol": 2.8, "chase": 5.8, "dmg": 22.0, "aggro": 15.0, "reward": 26}, # #78350F
-	"vampire":       {"color": Color(0.494, 0.133, 0.808), "label": "VAMPIRE",  "hp": 65.0, "patrol": 3.0, "chase": 6.4, "dmg": 18.0, "aggro": 16.0, "reward": 28}, # #7E22CE
-	"hostile_human": {"color": Color(0.600, 0.106, 0.106), "label": "SMUGGLER", "hp": 55.0, "patrol": 2.4, "chase": 4.6, "dmg": 15.0, "aggro": 12.0, "reward": 20}, # #991B1B
+	"zombie":        {"color": Color(0.212, 0.325, 0.078), "label": "JAW STALKER",       "hp": 45.0, "patrol": 1.6, "chase": 3.1, "dmg": 14.0, "aggro": 11.0, "reward": 12}, # #365314
+	"werewolf":      {"color": Color(0.471, 0.208, 0.059), "label": "STORM APE",         "hp": 75.0, "patrol": 2.8, "chase": 5.8, "dmg": 22.0, "aggro": 15.0, "reward": 26}, # #78350F
+	"vampire":       {"color": Color(0.494, 0.133, 0.808), "label": "LANTERN MOTH FAE",  "hp": 65.0, "patrol": 3.0, "chase": 6.4, "dmg": 18.0, "aggro": 16.0, "reward": 28}, # #7E22CE
+	"hostile_human": {"color": Color(0.600, 0.106, 0.106), "label": "OBSIDIAN BRUTE",    "hp": 55.0, "patrol": 2.4, "chase": 4.6, "dmg": 15.0, "aggro": 12.0, "reward": 20}, # #991B1B
 }
 
 @export var kind: String = "zombie"
@@ -37,11 +37,12 @@ var _coin_reward: int = 12
 var _base_color: Color = Color(0.212, 0.325, 0.078)
 var _label_base: String = "ZOMBIE"
 
+## Wave 2 reskin: legacy monster kinds now wear the new baked sculpt roster (no old GLBs/SCNs).
 const MONSTER_MODELS := {
-	"zombie":        {"path": "res://assets/zombie/zombie.glb", "height": 1.82, "yaw": 180.0},
-	"werewolf":      {"path": "res://assets/werewolf/werewolf.scn", "height": 2.30, "yaw": 180.0},
-	"vampire":       {"path": "res://assets/hollow_pact/characters/vampire.glb", "height": 1.92, "yaw": 180.0},
-	"hostile_human": {"path": "res://assets/hollow_pact/characters/smuggler_guard.glb", "height": 1.78, "yaw": 180.0},
+	"zombie":        {"path": "res://assets/hollow_pact/monsters/jaw_stalker/jaw_stalker_mesh.res", "height": 2.30, "yaw": 180.0, "sculpt": "jaw_stalker"},
+	"werewolf":      {"path": "res://assets/hollow_pact/monsters/storm_ape/storm_ape_mesh.res", "height": 2.70, "yaw": 180.0, "sculpt": "storm_ape"},
+	"vampire":       {"path": "res://assets/hollow_pact/monsters/lantern_moth_fae/lantern_moth_fae_mesh.res", "height": 2.10, "yaw": 180.0, "sculpt": "lantern_moth_fae"},
+	"hostile_human": {"path": "res://assets/hollow_pact/monsters/obsidian_brute/obsidian_brute_mesh.res", "height": 2.60, "yaw": 180.0, "sculpt": "obsidian_brute"},
 }
 
 var _visual_mesh: Node3D
@@ -124,15 +125,20 @@ func _build_structure() -> void:
 	_visual_mesh.name = "VisualMesh"
 	add_child(_visual_mesh)
 
-	var label_h := 2.85 if kind == "werewolf" else 2.35
+	var label_h := 2.95 if kind == "werewolf" else 2.45
 	var mcfg: Dictionary = MONSTER_MODELS.get(kind, {})
-	var mounted := HollowVisuals.mount_scene(_visual_mesh, String(mcfg.get("path", "")), float(mcfg.get("height", 1.82)), 1, float(mcfg.get("yaw", 180.0)))
+	var mpath := String(mcfg.get("path", ""))
+	var mounted: Node3D = null
+	if mpath.ends_with(".res"):
+		mounted = HollowVisuals.mount_mesh_res(_visual_mesh, mpath, mpath.replace("_mesh.res", "_albedo.png"), float(mcfg.get("height", 2.2)), -1, float(mcfg.get("yaw", 180.0)))
+	else:
+		mounted = HollowVisuals.mount_scene(_visual_mesh, mpath, float(mcfg.get("height", 1.82)), 1, float(mcfg.get("yaw", 180.0)))
 	if mounted != null:
 		_gait = HollowGaitController.new()
 		_gait.name = "GaitController"
 		add_child(_gait)
-		_gait.setup_biped(mounted, _visual_mesh)
-		_anim_player = _gait.anim_player
+		_gait.setup_sculpt_motion(_visual_mesh, String(mcfg.get("sculpt", "jaw_stalker")))
+		_anim_player = null
 		_label = Interactable.create_floating_label(_visual_mesh, _label_base, Vector3(0.0, label_h, 0.0), Color(1.0, 0.72, 0.62), 0.0075)
 		return
 

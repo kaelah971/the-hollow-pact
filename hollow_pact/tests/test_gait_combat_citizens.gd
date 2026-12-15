@@ -41,23 +41,23 @@ func _run_all() -> void:
 	# -------------------------------------------------------------------------
 	_assert(game.expedition.city_raiders.size() >= 3, "City Gate Raid monsters spawned (%d)" % game.expedition.city_raiders.size())
 	var quad_raider: HollowTacticalAI.TacticalMonster = game.expedition.city_raiders[0] # Wave 1 Skullhorn Satyr
-	var biped_raider: HollowTacticalAI.TacticalMonster = game.expedition.city_raiders[1] # Stray Zombie (2-legged Humanoid)
+	var biped_raider: HollowTacticalAI.TacticalMonster = game.expedition.city_raiders[1] # Jaw Stalker (Wave 2 sculpt)
 
-	_assert(quad_raider.monster_kind == "skullhorn_satyr", "City raider 0 is the Wave 1 SKULLHORN SATYR")
+	_assert(quad_raider.monster_kind == "skullhorn_satyr", "City raider 0 is the SKULLHORN SATYR")
 	_assert(quad_raider.gait != null and quad_raider.gait.mode == HollowGaitController.RigMode.SCULPT_MOTION, "Skullhorn Satyr uses SCULPT_MOTION sculpt controller (hover/bob/lean/lunge)")
-	_assert(biped_raider.gait != null and biped_raider.gait.mode == HollowGaitController.RigMode.ANIM_TREE_BIPED, "Stray Zombie uses ANIM_TREE_BIPED AnimationTree (BlendSpace1D)")
-	_assert(biped_raider.gait.anim_tree != null and biped_raider.gait.anim_tree.active, "Stray Zombie AnimationTree is active")
+	_assert(biped_raider.monster_kind == "jaw_stalker", "City raider 1 is the JAW STALKER (Wave 2 sculpt, replaces stray zombie)")
+	_assert(biped_raider.gait != null and biped_raider.gait.mode == HollowGaitController.RigMode.SCULPT_MOTION, "Jaw Stalker uses SCULPT_MOTION controller")
 
-	# Drive both creatures for 18 frames and verify the sculpt bobs/leans and the biped blends!
+	# Drive both creatures for 18 frames and verify both sculpts bob/lean with velocity!
 	var start_quad_phase := quad_raider.gait.stride_phase
 	var start_pivot_y := quad_raider._body_pivot.position.y
+	var start_stalker_phase := biped_raider.gait.stride_phase
 	for _f in 18:
 		quad_raider.gait.update_gait(0.033, 4.5, 0.2)
 		biped_raider.gait.update_gait(0.033, 3.4, 0.0)
 	_assert(quad_raider.gait.stride_phase > start_quad_phase + 1.0, "Skullhorn Satyr stride_phase advances strictly with velocity (%.2f)" % quad_raider.gait.stride_phase)
 	_assert(absf(quad_raider.gait.sculpt_leaning) > 0.02 or absf(quad_raider._body_pivot.position.y - start_pivot_y) > 0.008, "Satyr sculpt leans/bobs with real motion (sculpt_lean=%.2f)" % quad_raider.gait.sculpt_leaning)
-	var blend_val := float(biped_raider.gait.anim_tree.get("parameters/Locomotion/blend_position"))
-	_assert(blend_val > 2.5, "2-legged Zombie AnimationTree BlendSpace1D driven by speed (blend=%.2f)" % blend_val)
+	_assert(biped_raider.gait.stride_phase > start_stalker_phase + 1.0, "Jaw Stalker stride_phase advances with velocity (%.2f)" % biped_raider.gait.stride_phase)
 
 	# -------------------------------------------------------------------------
 	# 2. VERIFY MONSTERS ACTIVELY FIGHT BACK & DAMAGE UNDEFENDED PLAYER!

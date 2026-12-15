@@ -9,8 +9,13 @@ extends SceneTree
 var _pass := 0
 var _fail := 0
 
-const NEW_KINDS := ["skullhorn_satyr", "abyssal_lurker", "dusksaw_assassin", "void_reaper", "blade_summoner", "void_sorceress"]
-const OLD_KINDS := ["barkhound", "drowned_ferryman", "night_stalker", "marsh_zombie", "elite_guard", "swamp_sovereign"]
+const NEW_KINDS := ["skullhorn_satyr", "abyssal_lurker", "dusksaw_assassin", "void_reaper", "blade_summoner", "void_sorceress",
+	"jaw_stalker", "forest_colossus", "infernal_ravager", "tusked_behemoth", "smoke_wraith", "gorgon", "blue_tail_ninja", "storm_ape",
+	"dark_ring_angel", "lantern_moth_fae", "obsidian_brute", "frost_yeti"]
+const BOSS_KINDS := ["infernal_ravager", "gorgon", "dark_ring_angel", "void_sorceress", "apex_behemoth"]
+const OLD_KINDS := ["barkhound", "drowned_ferryman", "night_stalker", "marsh_zombie", "elite_guard", "swamp_sovereign",
+	"stray_zombie", "forest_boar", "alpha_pack_beast", "drowned_brute", "swamp_zombie", "drowned_warden", "dire_wolf",
+	"werewolf", "bloodfang_lycan", "vampire", "blood_brute", "armored_brute"]
 const EXPECTED_MOVES := {
 	"skullhorn_satyr": ["charge_gore", "horn_rend", "hoof_stomp"],
 	"abyssal_lurker": ["tail_whirl", "lunge_snap", "abyssal_spit"],
@@ -18,6 +23,18 @@ const EXPECTED_MOVES := {
 	"void_reaper": ["void_crescent", "soul_drain", "void_nova"],
 	"blade_summoner": ["blade_ring", "dash_slash", "dagger_volley"],
 	"void_sorceress": ["orb_barrage", "rune_explosion", "soul_nova"],
+	"jaw_stalker": ["leap_bite", "bite_grab", "lunge_snap"],
+	"forest_colossus": ["slam", "punch_combo", "hoof_stomp"],
+	"infernal_ravager": ["slam", "punch_combo", "hoof_stomp"],
+	"tusked_behemoth": ["charge_gore", "hoof_stomp", "headbutt_shake"],
+	"smoke_wraith": ["shadow_slash", "void_nova", "shadow_slash"],
+	"gorgon": ["shadow_slash", "void_nova", "lunge_snap"],
+	"blue_tail_ninja": ["blink_strike", "saw_crescent", "dash_slash"],
+	"storm_ape": ["slam", "leaping_kick", "punch_combo"],
+	"dark_ring_angel": ["shadow_slash", "void_nova", "leaping_kick"],
+	"lantern_moth_fae": ["shadow_slash", "void_crescent", "shove"],
+	"obsidian_brute": ["punch_combo", "slam", "leg_kick"],
+	"frost_yeti": ["slam", "charge_gore", "punch_combo"],
 }
 
 func _assert(cond: bool, label: String) -> void:
@@ -54,7 +71,7 @@ func _run() -> void:
 	for k in NEW_KINDS:
 		_assert(HollowTacticalAI.TacticalMonster.PRESETS.has(k), "PRESETS has %s" % k)
 		var cfg: Dictionary = HollowTacticalAI.TacticalMonster.PRESETS.get(k, {})
-		_assert(bool(cfg.get("boss", false)) == (k == "void_sorceress"), "%s boss flag correct" % k)
+		_assert(bool(cfg.get("boss", false)) == (k in BOSS_KINDS), "%s boss flag correct" % k)
 		_assert(ResourceLoader.exists("res://assets/hollow_pact/monsters/%s/%s_mesh.res" % [k, k]), "%s baked mesh exists" % k)
 		_assert(ResourceLoader.exists("res://assets/hollow_pact/monsters/%s/%s_albedo.png" % [k, k]), "%s albedo texture exists" % k)
 	for k in OLD_KINDS:
@@ -94,8 +111,8 @@ func _run() -> void:
 	for k in NEW_KINDS:
 		probe_i += 1
 		var tm := HollowTacticalAI.TacticalMonster.new()
-		var arch := "boss" if k == "void_sorceress" else "flanker"
-		var lvl := 4 if k == "void_sorceress" else 1
+		var arch := "boss" if (k in BOSS_KINDS) else "flanker"
+		var lvl := 1
 		tm.configure(k, arch, lvl, Vector3(300.0 + float(probe_i) * 4.0, 0.25, 300.0), false, game.player, game.survival, game.world)
 		game.expedition.add_child(tm)
 		await _wait_frames(3)

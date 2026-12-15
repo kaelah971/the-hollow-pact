@@ -10,6 +10,18 @@ const KINDS := {
 	"void_reaper": {"arch": "bruiser", "lvl": 4, "move": "void_crescent"},
 	"blade_summoner": {"arch": "pack_hunter", "lvl": 5, "move": "blade_ring"},
 	"void_sorceress": {"arch": "boss", "lvl": 4, "move": "rune_explosion"},
+	"jaw_stalker": {"arch": "flanker", "lvl": 1, "move": "leap_bite"},
+	"forest_colossus": {"arch": "bruiser", "lvl": 1, "move": "slam"},
+	"infernal_ravager": {"arch": "boss", "lvl": 1, "move": "slam"},
+	"tusked_behemoth": {"arch": "bruiser", "lvl": 2, "move": "charge_gore"},
+	"smoke_wraith": {"arch": "bruiser", "lvl": 2, "move": "shadow_slash"},
+	"gorgon": {"arch": "boss", "lvl": 2, "move": "slam"},
+	"blue_tail_ninja": {"arch": "flanker", "lvl": 3, "move": "saw_crescent"},
+	"storm_ape": {"arch": "bruiser", "lvl": 3, "move": "slam"},
+	"dark_ring_angel": {"arch": "boss", "lvl": 3, "move": "slam"},
+	"lantern_moth_fae": {"arch": "flanker", "lvl": 4, "move": "shadow_slash"},
+	"obsidian_brute": {"arch": "bruiser", "lvl": 4, "move": "punch_combo"},
+	"frost_yeti": {"arch": "bruiser", "lvl": 5, "move": "slam"},
 }
 
 func _initialize() -> void:

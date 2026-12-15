@@ -19,8 +19,22 @@ const TEX_BLOOM := VFX_DIR + "vfx_transform_bloom.png"
 const TEX_LIGHTNING := VFX_DIR + "vfx_lightning_breath_arc.png"
 const TEX_TAIL_SWIPE := VFX_DIR + "vfx_tail_swipe_trail.png"
 const TEX_BOSS_SHOCKWAVE := VFX_DIR + "vfx_boss_purple_shockwave.png"
+## Wave 2 AAA sprite set (Nano Banana text-to-image via fal, additive on pure black):
+const TEX_W2_RUNE_ARCANE := VFX_DIR + "vfx2_rune_arcane.png"
+const TEX_W2_RUNE_BLADE := VFX_DIR + "vfx2_rune_blade.png"
+const TEX_W2_RUNE_CRIMSON := VFX_DIR + "vfx2_rune_crimson.png"
+const TEX_W2_SLASH_CRIMSON := VFX_DIR + "vfx2_slash_crimson.png"
+const TEX_W2_SLASH_VIOLET := VFX_DIR + "vfx2_slash_violet.png"
+const TEX_W2_SLASH_CYAN := VFX_DIR + "vfx2_slash_cyan.png"
+const TEX_W2_SLASH_SAW := VFX_DIR + "vfx2_slash_saw.png"
+const TEX_W2_IMPACT_STAR := VFX_DIR + "vfx2_impact_star.png"
+const TEX_W2_VOID_FLAME := VFX_DIR + "vfx2_void_flame.png"
+const TEX_W2_SLAM_RING := VFX_DIR + "vfx2_slam_ring.png"
+const W2_TEX_PATHS := [TEX_W2_RUNE_ARCANE, TEX_W2_RUNE_BLADE, TEX_W2_RUNE_CRIMSON, TEX_W2_SLASH_CRIMSON, TEX_W2_SLASH_VIOLET, TEX_W2_SLASH_CYAN, TEX_W2_SLASH_SAW, TEX_W2_IMPACT_STAR, TEX_W2_VOID_FLAME, TEX_W2_SLAM_RING]
+const SLASH_TEX_BY_KEY := {"crimson": TEX_W2_SLASH_CRIMSON, "violet": TEX_W2_SLASH_VIOLET, "cyan": TEX_W2_SLASH_CYAN, "saw": TEX_W2_SLASH_SAW}
+const RUNE_TEX_BY_KEY := {"arcane": TEX_W2_RUNE_ARCANE, "blade": TEX_W2_RUNE_BLADE, "crimson": TEX_W2_RUNE_CRIMSON}
 
-## Wave 1 monster palettes (see hollow_pact/data/wave1_roster.md):
+## Monster palettes (Wave 1 + Wave 2 roster; see hollow_pact/data/wave1_roster.md):
 ## primary = signature glow, secondary = accent trail, core = hot highlight, dark = body/void tone.
 const MONSTER_PALETTES := {
 	"skullhorn_satyr": {"primary": Color(1.0, 0.27, 0.19), "secondary": Color(1.0, 0.54, 0.24), "core": Color(0.98, 0.92, 0.82), "dark": Color(0.11, 0.09, 0.08)},
@@ -29,6 +43,18 @@ const MONSTER_PALETTES := {
 	"void_reaper": {"primary": Color(0.55, 0.36, 0.96), "secondary": Color(0.91, 0.47, 0.98), "core": Color(0.96, 0.93, 1.0), "dark": Color(0.06, 0.05, 0.09)},
 	"blade_summoner": {"primary": Color(0.49, 0.97, 1.0), "secondary": Color(0.70, 0.22, 0.18), "core": Color(0.95, 0.98, 1.0), "dark": Color(0.16, 0.07, 0.10)},
 	"void_sorceress": {"primary": Color(0.43, 0.16, 0.85), "secondary": Color(0.94, 0.67, 0.99), "core": Color(0.96, 0.95, 1.0), "dark": Color(0.12, 0.11, 0.29)},
+	"jaw_stalker": {"primary": Color(0.72, 0.82, 0.32), "secondary": Color(0.90, 0.95, 0.55), "core": Color(0.97, 0.98, 0.86), "dark": Color(0.15, 0.16, 0.11)},
+	"forest_colossus": {"primary": Color(0.48, 0.78, 0.24), "secondary": Color(0.96, 0.78, 0.32), "core": Color(0.94, 0.98, 0.80), "dark": Color(0.12, 0.17, 0.10)},
+	"infernal_ravager": {"primary": Color(0.95, 0.20, 0.12), "secondary": Color(1.0, 0.52, 0.16), "core": Color(1.0, 0.90, 0.76), "dark": Color(0.10, 0.05, 0.05)},
+	"tusked_behemoth": {"primary": Color(0.96, 0.50, 0.20), "secondary": Color(0.97, 0.84, 0.64), "core": Color(1.0, 0.96, 0.86), "dark": Color(0.16, 0.11, 0.08)},
+	"smoke_wraith": {"primary": Color(0.42, 0.40, 0.55), "secondary": Color(0.75, 0.74, 0.92), "core": Color(0.93, 0.93, 1.0), "dark": Color(0.05, 0.05, 0.07)},
+	"gorgon": {"primary": Color(0.38, 0.74, 0.40), "secondary": Color(0.92, 0.82, 0.38), "core": Color(0.95, 0.98, 0.82), "dark": Color(0.08, 0.13, 0.09)},
+	"blue_tail_ninja": {"primary": Color(0.22, 0.42, 0.95), "secondary": Color(1.0, 0.24, 0.20), "core": Color(0.84, 0.94, 1.0), "dark": Color(0.06, 0.09, 0.20)},
+	"storm_ape": {"primary": Color(0.45, 0.75, 1.0), "secondary": Color(0.86, 0.95, 1.0), "core": Color(1.0, 1.0, 1.0), "dark": Color(0.14, 0.17, 0.22)},
+	"dark_ring_angel": {"primary": Color(0.90, 0.16, 0.22), "secondary": Color(0.62, 0.40, 0.95), "core": Color(1.0, 0.88, 0.86), "dark": Color(0.05, 0.05, 0.07)},
+	"lantern_moth_fae": {"primary": Color(1.0, 0.88, 0.58), "secondary": Color(0.88, 0.90, 1.0), "core": Color(1.0, 0.98, 0.92), "dark": Color(0.12, 0.12, 0.14)},
+	"obsidian_brute": {"primary": Color(0.58, 0.50, 0.80), "secondary": Color(0.86, 0.82, 1.0), "core": Color(0.95, 0.94, 1.0), "dark": Color(0.07, 0.07, 0.09)},
+	"frost_yeti": {"primary": Color(0.55, 0.85, 1.0), "secondary": Color(0.92, 0.98, 1.0), "core": Color(1.0, 1.0, 1.0), "dark": Color(0.14, 0.20, 0.26)},
 }
 
 static func monster_palette(kind: String) -> Dictionary:
@@ -47,6 +73,105 @@ static func _additive_mat(col: Color, use_vertex_color: bool = false) -> Standar
 		mat.albedo_color = col
 	return mat
 
+static func _w2_tex(path: String) -> Texture2D:
+	if instance == null:
+		return null
+	return instance._tex_cache.get(path, null) as Texture2D
+
+## Textured painterly slash crescent (additive sprite on pure-black baked texture).
+## key: "crimson" | "violet" | "cyan" | "saw"
+static func spawn_textured_slash(origin: Vector3, facing_yaw: float, key: String, size: float = 4.6, tilt_deg: float = -52.0, life: float = 0.32, tint: Color = Color(1.2, 1.15, 1.15, 1.0), sweep: float = 1.15, height: float = 1.15) -> void:
+	if instance == null:
+		return
+	var parent := instance.get_parent() as Node3D
+	if parent == null:
+		return
+	var tex: Texture2D = _w2_tex(String(SLASH_TEX_BY_KEY.get(key, TEX_W2_SLASH_CRIMSON)))
+	var pivot := Node3D.new()
+	pivot.name = "TexturedSlashVFX"
+	pivot.position = origin + Vector3(0.0, height, 0.0)
+	pivot.rotation.y = facing_yaw - sweep * 0.5
+	parent.add_child(pivot)
+	var mi := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(size, size)
+	mi.mesh = qm
+	mi.rotation_degrees = Vector3(tilt_deg, 0.0, 0.0)
+	mi.position = Vector3(0.0, 0.1, -size * 0.18)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mat := _additive_mat(Color(tint.r, tint.g, tint.b, 1.0))
+	if tex != null:
+		mat.albedo_texture = tex
+	mi.material_override = mat
+	pivot.add_child(mi)
+	var tw := pivot.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(pivot, "rotation:y", facing_yaw + sweep * 0.5, life).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tw.tween_property(mi, "scale", Vector3(1.22, 1.22, 1.0), life * 0.72).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(mat, "albedo_color:a", 0.0, life * 0.85).set_delay(life * 0.25)
+	tw.chain().tween_callback(pivot.queue_free)
+	spawn_gpu_burst(origin + Vector3(0.0, height, 0.0), Color(tint.r, tint.g, tint.b, 0.85), 8, 4.2, -3.0, 0.18)
+
+## Textured ground rune circle (arcane / blade / crimson sigils), light spin + expand + fade.
+static func spawn_textured_rune(origin: Vector3, radius: float, key: String, life: float = 0.9, tint: Color = Color(1.15, 1.15, 1.15, 1.0)) -> void:
+	if instance == null:
+		return
+	var parent := instance.get_parent() as Node3D
+	if parent == null:
+		return
+	var tex: Texture2D = _w2_tex(String(RUNE_TEX_BY_KEY.get(key, TEX_W2_RUNE_ARCANE)))
+	var root_n := Node3D.new()
+	root_n.name = "TexturedRuneVFX"
+	root_n.position = Vector3(origin.x, origin.y + 0.07, origin.z)
+	parent.add_child(root_n)
+	var mi := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	var sz := radius * 2.55
+	qm.size = Vector2(sz, sz)
+	mi.mesh = qm
+	mi.rotation.x = -PI * 0.5
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mat := _additive_mat(Color(tint.r, tint.g, tint.b, 1.0))
+	if tex != null:
+		mat.albedo_texture = tex
+	mi.material_override = mat
+	root_n.add_child(mi)
+	root_n.scale = Vector3(0.72, 1.0, 0.72)
+	var tw := root_n.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(root_n, "scale", Vector3(1.04, 1.0, 1.04), 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(mi, "rotation:y", 1.6, life * 0.65).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(mat, "albedo_color:a", 0.0, life * 0.38).set_delay(life * 0.62)
+	tw.chain().tween_callback(root_n.queue_free)
+
+## Textured gold starburst sprite (impact flashes / boss slams / telegraph pops).
+static func spawn_textured_starburst(world_pos: Vector3, size: float = 2.2, tint: Color = Color(1.25, 1.15, 1.0, 1.0), life: float = 0.26) -> void:
+	if instance == null:
+		return
+	var parent := instance.get_parent() as Node3D
+	if parent == null:
+		return
+	var tex: Texture2D = _w2_tex(TEX_W2_IMPACT_STAR)
+	var flash := MeshInstance3D.new()
+	flash.name = "TexturedStarburstVFX"
+	var qm := QuadMesh.new()
+	qm.size = Vector2(size, size)
+	flash.mesh = qm
+	flash.position = world_pos
+	flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mat := _additive_mat(Color(tint.r, tint.g, tint.b, 1.0))
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	if tex != null:
+		mat.albedo_texture = tex
+	flash.material_override = mat
+	parent.add_child(flash)
+	flash.scale = Vector3.ONE * 0.45
+	var tw := flash.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(flash, "scale", Vector3.ONE * 1.0, life).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tw.tween_property(mat, "albedo_color:a", 0.0, life).set_delay(life * 0.35)
+	tw.chain().tween_callback(flash.queue_free)
+
 var _tex_cache: Dictionary = {}
 var _trauma: float = 0.0
 var _shake_t: float = 0.0
@@ -59,6 +184,11 @@ func _ready() -> void:
 			var t := load(path) as Texture2D
 			if t != null:
 				_tex_cache[path] = t
+	for path in W2_TEX_PATHS:
+		if ResourceLoader.exists(path):
+			var t2 := load(path) as Texture2D
+			if t2 != null:
+				_tex_cache[path] = t2
 
 func _exit_tree() -> void:
 	if instance == self:
@@ -170,6 +300,8 @@ func _spawn_hit_impact_impl(world_pos: Vector3, damage: float, is_heavy: bool, s
 	if parent == null:
 		return
 	var tex: Texture2D = _tex_cache.get(TEX_SPARK, null)
+	# Wave 2 AAA: gold starburst sprite layered over the impact for a punchier hit read.
+	spawn_textured_starburst(world_pos + Vector3(0.0, 1.1, 0.0), 2.6 if is_heavy else 1.8, Color(1.3, 1.2, 1.0, 1.0), 0.22)
 
 	# 1. Billboarded razor-sharp impact star burst
 	var flash := MeshInstance3D.new()
@@ -666,6 +798,27 @@ static func spawn_ground_slam_fx(origin: Vector3, radius: float = 5.0, crystal_c
 		pivot.scale = Vector3(1.0, 0.05, 1.0)
 		shards.append(pivot)
 
+	# Wave 2 AAA: shockwave ring sprite expanding along the ground + starburst flash at the impact centre.
+	var ring_tex: Texture2D = _w2_tex(TEX_W2_SLAM_RING)
+	var ring_spr := MeshInstance3D.new()
+	var rq := QuadMesh.new()
+	rq.size = Vector2(radius * 2.9, radius * 2.9)
+	ring_spr.mesh = rq
+	ring_spr.position = Vector3(origin.x, origin.y + 0.14, origin.z)
+	ring_spr.rotation.x = -PI * 0.5
+	ring_spr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var rmat := _additive_mat(Color(1.25, 1.15, 1.05, 1.0))
+	if ring_tex != null:
+		rmat.albedo_texture = ring_tex
+	ring_spr.material_override = rmat
+	parent.add_child(ring_spr)
+	ring_spr.scale = Vector3(0.35, 0.35, 0.35)
+	var rtw := ring_spr.create_tween()
+	rtw.set_parallel(true)
+	rtw.tween_property(ring_spr, "scale", Vector3(1.12, 1.12, 1.12), 0.5).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	rtw.tween_property(rmat, "albedo_color:a", 0.0, 0.55).set_delay(0.12)
+	rtw.chain().tween_callback(ring_spr.queue_free)
+	spawn_textured_starburst(origin + Vector3(0.0, 1.0, 0.0), radius * 1.5, Color(1.3, 1.2, 1.05, 1.0), 0.28)
 	spawn_gpu_burst(origin + Vector3(0.0, 0.35, 0.0), Color(0.78, 0.66, 0.48, 0.9), 22, radius * 1.15, -6.5, 0.3)
 	spawn_gpu_burst(origin + Vector3(0.0, 0.6, 0.0), Color(crystal_col.r, crystal_col.g, crystal_col.b, 0.95), 16, radius * 0.8, -9.0, 0.22)
 	if radius >= 4.8:
@@ -774,6 +927,7 @@ static func spawn_crimson_telegraph_flash(world_pos: Vector3) -> void:
 	var parent := instance.get_parent() as Node3D
 	if parent == null:
 		return
+	spawn_textured_starburst(world_pos + Vector3(0.0, 1.25, 0.0), 1.6, Color(1.5, 0.3, 0.25, 1.0), 0.18)
 	var flare := MeshInstance3D.new()
 	var sm := SphereMesh.new()
 	sm.radius = 0.42
@@ -894,81 +1048,73 @@ static func spawn_ribbon_arc(origin: Vector3, facing_yaw: float, radius: float, 
 
 ## Rotating procedural ground rune ring (arcane circles for the sorceress / blade summoner).
 static func spawn_ground_rune(origin: Vector3, radius: float, color: Color, life: float = 0.9, style: String = "arcane") -> void:
+	# Wave 2 AAA look: ornate textured sigil sprite (vfx2_rune_*.png) instead of vector rings.
+	var key := "arcane"
+	if style == "blade":
+		key = "blade"
+	elif style == "crimson":
+		key = "crimson"
+	var lift := 0.6 + 0.4 * color.r
+	spawn_textured_rune(origin, radius, key, life, Color(1.28 * lift, 1.28, 1.28 * lift, 1.0))
 	if instance == null:
 		return
 	var parent := instance.get_parent() as Node3D
-	if parent == null:
-		return
-	var root_n := Node3D.new()
-	root_n.name = "GroundRuneVFX"
-	root_n.position = Vector3(origin.x, origin.y + 0.08, origin.z)
-	parent.add_child(root_n)
-	var mat := _additive_mat(Color(color.r * 1.4, color.g * 1.4, color.b * 1.4, 0.95))
-	var ring_count := 2 if style == "arcane" else 1
-	for k in ring_count:
-		var ring := MeshInstance3D.new()
+	if parent != null:
+		# faint ring echo under the sigil for 3D grounding
+		var echo := MeshInstance3D.new()
 		var tm := TorusMesh.new()
-		var rr := radius * (0.86 if k == 0 else 0.55)
-		tm.inner_radius = maxf(0.05, rr - 0.07)
-		tm.outer_radius = rr + 0.04
+		tm.inner_radius = maxf(0.05, radius * 0.9 - 0.05)
+		tm.outer_radius = radius * 0.9 + 0.03
 		tm.rings = 32
-		tm.ring_segments = 6
-		ring.mesh = tm
-		ring.material_override = mat
-		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		root_n.add_child(ring)
-	var ticks := 8 if style == "arcane" else 6
-	for i in ticks:
-		var ang := (float(i) / float(ticks)) * TAU
-		var tick := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(0.07, 0.04, radius * 0.22)
-		tick.mesh = bm
-		tick.position = Vector3(cos(ang) * radius * 0.72, 0.02, sin(ang) * radius * 0.72)
-		tick.rotation.y = PI * 0.5 - ang
-		tick.material_override = mat
-		tick.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		root_n.add_child(tick)
-	root_n.scale = Vector3(0.65, 1.0, 0.65)
-	var tw := root_n.create_tween()
-	tw.set_parallel(true)
-	tw.tween_property(root_n, "scale", Vector3(1.0, 1.0, 1.0), 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(root_n, "rotation:y", TAU * 0.8, life).set_trans(Tween.TRANS_LINEAR)
-	tw.tween_property(mat, "albedo_color:a", 0.0, life * 0.35).set_delay(life * 0.65)
-	tw.chain().tween_callback(root_n.queue_free)
+		tm.ring_segments = 5
+		echo.mesh = tm
+		echo.position = Vector3(origin.x, origin.y + 0.05, origin.z)
+		echo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var emat := _additive_mat(Color(color.r * 1.4, color.g * 1.4, color.b * 1.4, 0.55))
+		echo.material_override = emat
+		parent.add_child(echo)
+		echo.scale = Vector3(0.75, 1.0, 0.75)
+		var tw := echo.create_tween()
+		tw.set_parallel(true)
+		tw.tween_property(echo, "scale", Vector3(1.08, 1.0, 1.08), 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(emat, "albedo_color:a", 0.0, life * 0.35).set_delay(life * 0.65)
+		tw.chain().tween_callback(echo.queue_free)
 
-## Rising void-flame columns + embers (reaper hem / sorceress aura / energy drain).
+## Rising void-flame sprites (reaper hem / sorceress aura / energy drain).
 static func spawn_void_flames(world_pos: Vector3, color: Color = Color(0.55, 0.36, 0.96), height: float = 2.2, life: float = 0.8) -> void:
 	if instance == null:
 		return
 	var parent := instance.get_parent() as Node3D
 	if parent == null:
 		return
-	var root_n := Node3D.new()
-	root_n.name = "VoidFlamesVFX"
-	root_n.position = world_pos
-	parent.add_child(root_n)
-	var mat := _additive_mat(Color(color.r * 1.5, color.g * 1.3, color.b * 1.6, 0.9))
-	for i in 5:
-		var ang := (float(i) / 5.0) * TAU
-		var rr := 0.35 + float(i % 2) * 0.28
+	var tex: Texture2D = _w2_tex(TEX_W2_VOID_FLAME)
+	for i in 3:
+		var ang := (float(i) / 3.0) * TAU + 0.7
+		var off := Vector3(cos(ang) * 0.55, 0.0, sin(ang) * 0.55) if i > 0 else Vector3.ZERO
 		var flame := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = 0.02
-		cm.bottom_radius = 0.16 + 0.06 * float(i % 2)
-		cm.height = height * (0.7 + 0.12 * float(i % 3))
-		cm.radial_segments = 5
-		flame.mesh = cm
-		flame.position = Vector3(cos(ang) * rr, cm.height * 0.5, sin(ang) * rr)
-		flame.material_override = mat
+		flame.name = "VoidFlameSprite"
+		var qm := QuadMesh.new()
+		var fh := height * (1.0 if i == 0 else 0.78)
+		qm.size = Vector2(fh * 0.62, fh)
+		flame.mesh = qm
+		flame.position = world_pos + off + Vector3(0.0, fh * 0.5, 0.0)
 		flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		root_n.add_child(flame)
-	spawn_gpu_burst(world_pos + Vector3(0.0, 0.4, 0.0), Color(color.r, color.g, color.b, 0.95), 18, 3.0, 1.8, 0.22)
-	var tw := root_n.create_tween()
-	tw.set_parallel(true)
-	tw.tween_property(root_n, "scale", Vector3(1.15, 1.35, 1.15), life * 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(mat, "albedo_color:a", 0.0, life * 0.6).set_delay(life * 0.4)
-	tw.chain().tween_callback(root_n.queue_free)
+		var mat := _additive_mat(Color(1.35, 1.2, 1.45, 1.0))
+		mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		mat.billboard_keep_scale = true
+		if tex != null:
+			mat.albedo_texture = tex
+		flame.material_override = mat
+		parent.add_child(flame)
+		flame.scale = Vector3(0.7, 0.5, 0.7)
+		var tw := flame.create_tween()
+		tw.set_parallel(true)
+		tw.tween_property(flame, "scale", Vector3(1.05, 1.25, 1.0), life * 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(flame, "position:y", flame.position.y + 0.35, life * 0.6)
+		tw.tween_property(mat, "albedo_color:a", 0.0, life * 0.55).set_delay(life * 0.35)
+		tw.chain().tween_callback(flame.queue_free)
+	spawn_gpu_burst(world_pos + Vector3(0.0, 0.4, 0.0), Color(color.r, color.g, color.b, 0.95), 16, 3.0, 1.8, 0.2)
+
 
 ## Dash ghost silhouette (orange cloak blink / blade dash / dodge).
 static func spawn_afterimage(world_pos: Vector3, yaw: float, color: Color = Color(0.96, 0.65, 0.14), life: float = 0.32) -> void:
@@ -1104,6 +1250,20 @@ static func spawn_orb_trail(origin: Vector3, dir: Vector3, color: Color = Color(
 	orb.material_override = _additive_mat(Color(color.r * 1.8, color.g * 1.6, color.b * 1.8, 0.95))
 	orb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(orb)
+	# glowing starburst halo for a bright, painterly projectile head
+	var halo := MeshInstance3D.new()
+	halo.name = "OrbHalo"
+	var hq := QuadMesh.new()
+	hq.size = Vector2(1.5, 1.5)
+	halo.mesh = hq
+	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var hmat := _additive_mat(Color(1.5, 1.35, 1.25, 0.9))
+	hmat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	var star_tex: Texture2D = _w2_tex(TEX_W2_IMPACT_STAR)
+	if star_tex != null:
+		hmat.albedo_texture = star_tex
+	halo.material_override = hmat
+	orb.add_child(halo)
 	var trail := MeshInstance3D.new()
 	var qm := QuadMesh.new()
 	qm.size = Vector2(0.5, 2.2)
@@ -1155,3 +1315,4 @@ static func spawn_blade_fan(origin: Vector3, yaw: float, count: int = 6, color: 
 	twr.tween_property(mat, "albedo_color:a", 0.0, 0.4).set_delay(0.12)
 	twr.tween_callback(root_n.queue_free)
 	spawn_gpu_burst(origin + Vector3(0.0, 1.25, 0.0), Color(color.r, color.g, color.b, 0.95), 12, 5.5, -2.0, 0.18)
+	spawn_textured_slash(origin, yaw, "cyan", radius * 1.45, -46.0, 0.30, Color(1.15, 1.35, 1.5, 1.0), 1.0)

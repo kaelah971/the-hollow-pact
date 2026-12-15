@@ -143,7 +143,7 @@ func _run_all() -> void:
 		print("[SHOT] Saved biome_2_flooded_river_fields.png")
 
 	await _wipe_regulars(game)
-	_assert(game.expedition.biome_boss != null and game.expedition.biome_boss.monster_kind == "drowned_warden", "Level 2 Drowned Warden Boss spawned after pack clear")
+	_assert(game.expedition.biome_boss != null and game.expedition.biome_boss.monster_kind == "gorgon", "Level 2 GORGON Boss spawned after pack clear (replaces Drowned Warden)")
 	await _kill_boss(game)
 	_assert(HollowWorldState.is_level_unlocked(3), "Level 2 completion unlocked Level 3")
 
@@ -152,7 +152,7 @@ func _run_all() -> void:
 	await _wait_frames(4)
 	_assert(bool(r3.get("ok", false)) and game.world.biomes.active_level == 3, "Deployed cleanly to Level 3: Moonlit Timberline")
 	await _wipe_regulars(game)
-	_assert(game.expedition.biome_boss != null and game.expedition.biome_boss.monster_kind == "bloodfang_lycan", "Level 3 Bloodfang Lycan Boss spawned after pack clear")
+	_assert(game.expedition.biome_boss != null and game.expedition.biome_boss.monster_kind == "dark_ring_angel", "Level 3 DARK RING ANGEL Boss spawned after pack clear (replaces Bloodfang Lycan)")
 	await _kill_boss(game)
 	_assert(HollowWorldState.is_level_unlocked(4), "Level 3 completion unlocked Level 4")
 

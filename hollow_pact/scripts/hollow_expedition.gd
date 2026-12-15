@@ -406,24 +406,14 @@ class ExpeditionEnemy extends CharacterBody3D:
 		_visual_mesh.name = "VisualMesh"
 		add_child(_visual_mesh)
 
-		var lbl_txt := "ALPHA PACK BEAST (BOSS)" if is_boss else ("EXPEDITION ZOMBIE" if enemy_kind == "zombie" else ("AMBUSH BEAST" if is_ambush else "PACK BEAST"))
+		var lbl_txt := "INFERNAL RAVAGER (BOSS)" if is_boss else ("JAW STALKER" if enemy_kind == "zombie" else ("AMBUSH BEAST" if is_ambush else "PACK BEAST"))
 		var lbl_col := Color(1.0, 0.36, 0.28) if is_boss else Color(1.0, 0.80, 0.45)
 		var lbl_h := 3.65 if is_boss else 2.25
 
 		var mounted: Node3D = null
 		if is_boss:
-			mounted = HollowVisuals.mount_scene(_visual_mesh, "res://assets/werewolf/werewolf.scn", 3.15, 1, 180.0, Vector3.ZERO)
-			if mounted != null:
-				var boss_fur := StandardMaterial3D.new()
-				boss_fur.albedo_color = Color(0.24, 0.10, 0.09)
-				boss_fur.roughness = 0.86
-				boss_fur.metallic = 0.08
-				boss_fur.rim_enabled = true
-				boss_fur.rim = 0.45
-				boss_fur.rim_tint = 0.35
-				for mnode in mounted.find_children("*", "MeshInstance3D", true, false):
-					(mnode as MeshInstance3D).material_override = boss_fur
-				_anim_player = HollowVisuals.setup_looping_anim(mounted)
+			# Wave 2: the Level 1 boss is the INFERNAL RAVAGER sculpt (no old werewolf model).
+			mounted = HollowVisuals.mount_mesh_res(_visual_mesh, "res://assets/hollow_pact/monsters/infernal_ravager/infernal_ravager_mesh.res", "res://assets/hollow_pact/monsters/infernal_ravager/infernal_ravager_albedo.png", 3.3, -1, 180.0, Vector3.ZERO)
 			# Glowing crimson boss aura ground ring
 			var aura := MeshInstance3D.new()
 			var atm := TorusMesh.new()
@@ -440,9 +430,8 @@ class ExpeditionEnemy extends CharacterBody3D:
 			aura.material_override = amat
 			_visual_mesh.add_child(aura)
 		elif enemy_kind == "zombie":
-			mounted = HollowVisuals.mount_scene(_visual_mesh, "res://assets/zombie/zombie.glb", 1.85, 1, 180.0, Vector3.ZERO)
-			if mounted != null:
-				_anim_player = HollowVisuals.setup_looping_anim(mounted)
+			# Wave 2: legacy zombie spawns use the Jaw Stalker sculpt (no old zombie model).
+			mounted = HollowVisuals.mount_mesh_res(_visual_mesh, "res://assets/hollow_pact/monsters/jaw_stalker/jaw_stalker_mesh.res", "res://assets/hollow_pact/monsters/jaw_stalker/jaw_stalker_albedo.png", 2.2, -1, 180.0, Vector3.ZERO)
 		else:
 			# Wave 1: pack/ambush beasts are Skullhorn Satyrs (replaces hyena).
 			mounted = HollowVisuals.mount_mesh_res(_visual_mesh, "res://assets/hollow_pact/monsters/skullhorn_satyr/skullhorn_satyr_mesh.res", "res://assets/hollow_pact/monsters/skullhorn_satyr/skullhorn_satyr_albedo.png", 2.25, -1, 180.0, Vector3.ZERO)
@@ -478,8 +467,7 @@ class ExpeditionEnemy extends CharacterBody3D:
 			emi.position = Vector3(ex, eye_y, eye_z)
 			emi.material_override = eye_mat
 			_eyes_node.add_child(emi)
-		_eyes_node.visible = is_boss or HollowWorldState.is_night
-		_visual_mesh.add_child(_eyes_node)
+		_eyes_node.visible = false # Wave 2: sculpts carry their own painted eyes; no primitive eye spheres attached
 
 		_label = Interactable.create_floating_label(_visual_mesh, lbl_txt, Vector3(0.0, lbl_h, 0.0), lbl_col, 0.0085 if is_boss else 0.007, 28.0)
 
@@ -617,7 +605,7 @@ class ExpeditionEnemy extends CharacterBody3D:
 					else:
 						hit_ok = flat.length() <= rad and (flat.length() < 0.5 or flat.normalized().dot(dir) >= cos_half)
 					if hit_ok:
-						survival_ref.apply_damage(dmg, "Alpha Pack Beast" if is_boss else "Expedition Monster")
+						survival_ref.apply_damage(dmg, "Infernal Ravager" if is_boss else "Expedition Monster")
 		)
 
 	func apply_damage(amount: float, attacker: Node = null, stagger: bool = false) -> void:
@@ -892,7 +880,7 @@ func setup(w: HollowWorldBuilder, p: HollowPlayer, s: HollowSurvival) -> void:
 func spawn_city_gate_raid() -> void:
 	var raid_specs := [
 		{"kind": "skullhorn_satyr", "arch": "flanker",     "pos": Vector3(-3.2, 0.25, -19.5)},
-		{"kind": "stray_zombie",    "arch": "bruiser",     "pos": Vector3(3.4, 0.25, -21.0)},
+		{"kind": "jaw_stalker",    "arch": "bruiser",     "pos": Vector3(3.4, 0.25, -21.0)},
 		{"kind": "skullhorn_satyr", "arch": "pack_hunter", "pos": Vector3(-1.2, 0.25, -24.0)},
 	]
 	for i in raid_specs.size():
@@ -997,7 +985,7 @@ func _spawn_expedition_pack() -> void:
 		if _count_alive_enemies() >= max_active_enemies - 1:
 			break
 		var sp: Dictionary = EXPEDITION_SPAWNS[i]
-		var kind := "skullhorn_satyr" if String(sp["kind"]) == "beast" else "stray_zombie"
+		var kind := "skullhorn_satyr" if String(sp["kind"]) == "beast" else "jaw_stalker"
 		var arch := "flanker" if i % 2 == 0 else "bruiser"
 		var tm := HollowTacticalAI.TacticalMonster.new()
 		tm.name = "OverworldExp_%d" % (i + 1)
@@ -1028,7 +1016,7 @@ func _count_alive_enemies() -> int:
 func _process(delta: float) -> void:
 	# Update Top-Center Boss Health Bar strictly while fighting / near Active Biome Boss OR Overworld Alpha Pack Beast!
 	var tracked_boss_node: Node3D = null
-	var tracked_name := "ALPHA PACK BEAST"
+	var tracked_name := "INFERNAL RAVAGER"
 	var tracked_hp := 0.0
 	var tracked_max_hp := 1.0
 	if active_biome_level >= 1 and biome_boss != null and is_instance_valid(biome_boss) and not biome_boss.is_dead:
@@ -1038,7 +1026,7 @@ func _process(delta: float) -> void:
 		tracked_max_hp = biome_boss.max_hp
 	elif active_biome_level == 0 and alpha_boss != null and is_instance_valid(alpha_boss) and not alpha_boss.is_dead and not _l1_alpha_gated:
 		tracked_boss_node = alpha_boss
-		tracked_name = "ALPHA PACK BEAST"
+		tracked_name = "INFERNAL RAVAGER"
 		tracked_hp = alpha_boss.hp
 		tracked_max_hp = alpha_boss.max_hp
 
@@ -1061,7 +1049,7 @@ func _process(delta: float) -> void:
 		alpha_boss.visible = true
 		alpha_boss.process_mode = Node.PROCESS_MODE_INHERIT
 		HollowAudio.play("werewolf_roar", -1.5)
-		biome_boss_spawned.emit(1, "Alpha Pack Beast")
+		biome_boss_spawned.emit(1, "Infernal Ravager")
 		_emit_quest_state()
 
 	# Zero soft-lock safeguard: replenish roaming expedition enemies if kills < 12 and active count drops low!
@@ -1073,7 +1061,7 @@ func _process(delta: float) -> void:
 			if alive < mini(5, max_active_enemies):
 				var sp: Dictionary = EXPEDITION_SPAWNS[kills_count % EXPEDITION_SPAWNS.size()]
 				# Reinforcements are the same Wave 1 tactical sculpts as the initial pack (not legacy primitives).
-				var rkind := "skullhorn_satyr" if String(sp["kind"]) == "beast" else "stray_zombie"
+				var rkind := "skullhorn_satyr" if String(sp["kind"]) == "beast" else "jaw_stalker"
 				var rtm := HollowTacticalAI.TacticalMonster.new()
 				rtm.name = "OverworldReinforce_%d" % Time.get_ticks_msec()
 				rtm.configure(rkind, "flanker" if rkind == "skullhorn_satyr" else "bruiser", 1, sp["pos"], false, player_ref, survival_ref, world_ref, false)
@@ -1294,7 +1282,7 @@ func travel_to_level(lvl: int) -> Dictionary:
 		add_child(biome_wagon)
 		for ai in 2:
 			var ab := HollowTacticalAI.TacticalMonster.new()
-			ab.name = "L1_WagonAmbushBarkhound_%d" % (ai + 1)
+			ab.name = "L1_WagonAmbushSatyr_%d" % (ai + 1)
 			ab.configure("skullhorn_satyr", "pack_hunter", 1, wpos + Vector3(-2.6 if ai == 0 else 2.6, 0.25, 1.8), true, player_ref, survival_ref, world_ref)
 			ab.defeated.connect(_on_tactical_monster_defeated)
 			add_child(ab)
@@ -1421,7 +1409,7 @@ func get_quest_state() -> Dictionary:
 			# Level 1 is the default built world, not the streamed Shadow Fern biome.
 			levels_info[lvl]["name"] = "Level 1: The Forgotten Valley"
 			levels_info[lvl]["short"] = "Default World (City + North Expedition)"
-			levels_info[lvl]["boss_name"] = "Alpha Pack Beast"
+			levels_info[lvl]["boss_name"] = "Infernal Ravager"
 			levels_info[lvl]["boss_kind"] = "alpha_pack_beast"
 			levels_info[lvl]["kills"] = kills_count
 			levels_info[lvl]["quota"] = KILL_QUOTA

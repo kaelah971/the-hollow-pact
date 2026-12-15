@@ -6,7 +6,9 @@ extends SceneTree
 ## Skinned/rigged kinds are reported and skipped here (they go through the rigged bake path).
 ##   godot --headless --path . -s tools/bake_wave1_monsters.gd [-- kind1 kind2 ...] [--px=1024]
 
-const KINDS := ["skullhorn_satyr", "abyssal_lurker", "void_reaper", "void_sorceress", "dusksaw_assassin", "blade_summoner"]
+const KINDS := ["skullhorn_satyr", "abyssal_lurker", "void_reaper", "void_sorceress", "dusksaw_assassin", "blade_summoner",
+	"jaw_stalker", "forest_colossus", "infernal_ravager", "tusked_behemoth", "smoke_wraith", "gorgon", "blue_tail_ninja", "storm_ape",
+	"dark_ring_angel", "lantern_moth_fae", "obsidian_brute", "frost_yeti"]
 
 func _init() -> void:
 	var want: Array = []

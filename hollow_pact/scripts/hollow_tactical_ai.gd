@@ -153,7 +153,11 @@ class TacticalMonster extends CharacterBody3D:
 	const GRAVITY := 18.0
 	## Wave 1 monster kinds (single-mesh Meshy sculpts; see hollow_pact/data/wave1_roster.md).
 	const WAVE1_KINDS := ["skullhorn_satyr", "abyssal_lurker", "dusksaw_assassin", "void_reaper", "blade_summoner", "void_sorceress"]
-	## Per-kind moveset cycles for Wave 1 monsters (own telegraph shape / wind-up / VFX per move).
+	## Wave 2 roster: replaces EVERY remaining legacy monster kind. No old zombie/werewolf/vampire/
+	## boar/wolf/brute/warden/lycan models remain in play; the dragon stays the L5 boss.
+	const WAVE2_KINDS := ["jaw_stalker", "forest_colossus", "infernal_ravager", "tusked_behemoth", "smoke_wraith", "gorgon", "blue_tail_ninja", "storm_ape", "dark_ring_angel", "lantern_moth_fae", "obsidian_brute", "frost_yeti"]
+	const SCULPT_KINDS := WAVE1_KINDS + WAVE2_KINDS
+	## Per-kind moveset cycles (own telegraph shape / wind-up / VFX per move).
 	const KIND_MOVESETS := {
 		"skullhorn_satyr": ["charge_gore", "horn_rend", "hoof_stomp"],
 		"abyssal_lurker": ["tail_whirl", "lunge_snap", "abyssal_spit"],
@@ -161,35 +165,62 @@ class TacticalMonster extends CharacterBody3D:
 		"void_reaper": ["void_crescent", "soul_drain", "void_nova"],
 		"blade_summoner": ["blade_ring", "dash_slash", "dagger_volley"],
 		"void_sorceress": ["orb_barrage", "rune_explosion", "soul_nova"],
+		"jaw_stalker": ["leap_bite", "bite_grab", "lunge_snap"],
+		"forest_colossus": ["slam", "punch_combo", "hoof_stomp"],
+		"infernal_ravager": ["slam", "punch_combo", "hoof_stomp"],
+		"tusked_behemoth": ["charge_gore", "hoof_stomp", "headbutt_shake"],
+		"smoke_wraith": ["shadow_slash", "void_nova", "shadow_slash"],
+		"gorgon": ["shadow_slash", "void_nova", "lunge_snap"],
+		"blue_tail_ninja": ["blink_strike", "saw_crescent", "dash_slash"],
+		"storm_ape": ["slam", "leaping_kick", "punch_combo"],
+		"dark_ring_angel": ["shadow_slash", "void_nova", "leaping_kick"],
+		"lantern_moth_fae": ["shadow_slash", "void_crescent", "shove"],
+		"obsidian_brute": ["punch_combo", "slam", "leg_kick"],
+		"frost_yeti": ["slam", "charge_gore", "punch_combo"],
+	}
+	## Wave 2 signature VFX styles (texture set + tint) used by the generic roster VFX branch.
+	const ROSTER_VFX := {
+		"jaw_stalker":      {"slash": "cyan",   "tint": Color(0.80, 1.00, 0.55), "fx": "slash"},
+		"forest_colossus":  {"rune": "crimson", "tint": Color(1.00, 0.90, 0.50), "fx": "slam"},
+		"infernal_ravager": {"slash": "crimson","rune": "crimson", "tint": Color(1.25, 0.70, 0.55), "fx": "boss"},
+		"tusked_behemoth":  {"rune": "crimson", "tint": Color(1.15, 0.85, 0.55), "fx": "slam"},
+		"smoke_wraith":     {"slash": "violet", "tint": Color(0.85, 0.85, 1.05), "fx": "slash"},
+		"gorgon":           {"slash": "cyan",   "rune": "blade",   "tint": Color(0.65, 1.10, 0.60), "fx": "boss"},
+		"blue_tail_ninja":  {"slash": "cyan",   "tint": Color(0.65, 0.90, 1.20), "fx": "slash"},
+		"storm_ape":        {"slash": "cyan",   "rune": "blade",   "tint": Color(0.75, 0.95, 1.25), "fx": "slam"},
+		"dark_ring_angel":  {"slash": "violet", "rune": "arcane",  "tint": Color(1.15, 0.82, 1.00), "fx": "boss"},
+		"lantern_moth_fae": {"tint": Color(1.20, 1.10, 0.85), "fx": "orb"},
+		"obsidian_brute":   {"rune": "crimson", "tint": Color(0.85, 0.82, 1.00), "fx": "slam"},
+		"frost_yeti":       {"slash": "cyan",   "rune": "blade",   "tint": Color(0.85, 1.05, 1.25), "fx": "slam"},
 	}
 	const PRESETS := {
-		# Level 1 — Default world / Shadow Fern Trail (Wave 1: skullhorn_satyr replaces barkhound)
+		# Level 1 — Default world / Shadow Fern Trail
 		"skullhorn_satyr":  {"lbl": "SKULLHORN SATYR",  "hp": 60.0,  "spd": 5.6, "dmg": 14.0, "model": "skullhorn_satyr", "h": 2.35, "tint": Color(1.0, 1.0, 1.0), "boss": false, "quad": true,  "ranged": false},
-		"stray_zombie":     {"lbl": "STRAY ZOMBIE",     "hp": 62.0,  "spd": 3.5, "dmg": 15.0, "model": "zombie",   "h": 1.85, "tint": Color(0.76, 0.88, 0.72), "boss": false, "quad": false, "ranged": false},
-		"forest_boar":      {"lbl": "FOREST BOAR",      "hp": 72.0,  "spd": 4.8, "dmg": 17.0, "model": "boar",     "h": 1.40, "tint": Color(0.84, 0.68, 0.56), "boss": false, "quad": true,  "ranged": false},
-		"alpha_pack_beast": {"lbl": "ALPHA PACK BEAST", "hp": 420.0, "spd": 5.5, "dmg": 24.0, "model": "werewolf", "h": 3.10, "tint": Color(0.28, 0.12, 0.11), "boss": true,  "quad": false, "ranged": true},
-		# Level 2 — Flooded River Fields (Wave 1: abyssal_lurker replaces drowned_ferryman)
+		"jaw_stalker":      {"lbl": "JAW STALKER",      "hp": 62.0,  "spd": 4.6, "dmg": 15.0, "model": "jaw_stalker", "h": 2.35, "tint": Color(1.0, 1.0, 1.0), "boss": false, "quad": false, "ranged": false},
+		"forest_colossus":  {"lbl": "FOREST COLOSSUS",  "hp": 105.0, "spd": 3.4, "dmg": 21.0, "model": "forest_colossus", "h": 2.95, "tint": Color(1.0, 1.0, 1.0), "boss": false, "quad": false, "ranged": false},
+		"infernal_ravager": {"lbl": "INFERNAL RAVAGER", "hp": 440.0, "spd": 5.2, "dmg": 25.0, "model": "infernal_ravager", "h": 3.35, "tint": Color(1.0, 1.0, 1.0), "boss": true,  "quad": false, "ranged": true},
+		# Level 2 — Flooded River Fields
 		"abyssal_lurker":   {"lbl": "ABYSSAL LURKER",   "hp": 66.0,  "spd": 6.0, "dmg": 16.0, "model": "abyssal_lurker", "h": 2.25, "tint": Color(1.0, 1.0, 1.0), "boss": false, "quad": true,  "ranged": true},
-		"drowned_brute":    {"lbl": "DROWNED BRUTE",    "hp": 96.0,  "spd": 3.8, "dmg": 21.0, "model": "werewolf", "h": 2.35, "tint": Color(0.22, 0.42, 0.46), "boss": false, "quad": false, "ranged": false},
-		"swamp_zombie":     {"lbl": "SWAMP ZOMBIE",     "hp": 68.0,  "spd": 3.6, "dmg": 15.0, "model": "zombie",   "h": 1.85, "tint": Color(0.46, 0.74, 0.66), "boss": false, "quad": false, "ranged": false},
-		"drowned_warden":   {"lbl": "DROWNED WARDEN",   "hp": 520.0, "spd": 5.2, "dmg": 27.0, "model": "werewolf", "h": 3.35, "tint": Color(0.14, 0.36, 0.44), "boss": true,  "quad": false, "ranged": true},
-		# Level 3 — Moonlit Timberline (Wave 1: dusksaw_assassin replaces night_stalker)
-		"dire_wolf":        {"lbl": "DIRE WOLF",        "hp": 74.0,  "spd": 6.2, "dmg": 18.0, "model": "hyena",    "h": 1.65, "tint": Color(0.62, 0.70, 0.88), "boss": false, "quad": true,  "ranged": false},
+		"tusked_behemoth":  {"lbl": "TUSKED BEHEMOTH",  "hp": 96.0,  "spd": 3.8, "dmg": 21.0, "model": "tusked_behemoth", "h": 2.65, "tint": Color(1.0, 1.0, 1.0), "boss": false, "quad": false, "ranged": false},
+		"smoke_wraith":     {"lbl": "SMOKE WRAITH",     "hp": 68.0,  "spd": 4.9, "dmg": 15.0, "model": "smoke_wraith", "h": 2.15, "tint": Color(1.0, 1.0, 1.0), "boss": false, "quad": false, "ranged": false},
+		"gorgon":           {"lbl": "GORGON",           "hp": 540.0, "spd": 5.0, "dmg": 27.0, "model": "gorgon", "h": 2.95, "tint": Color(1.0, 1.0, 1.0), "boss": true,  "quad": false, "ranged": true},
+		# Level 3 — Moonlit Timberline
+		"blue_tail_ninja":  {"lbl": "BLUETAIL NINJA",   "hp": 74.0,  "spd": 6.4, "dmg": 18.0, "model": "blue_tail_ninja", "h": 2.05, "tint": Color(1.0, 1.0, 1.0), "boss": false, "quad": false, "ranged": false},
 		"dusksaw_assassin": {"lbl": "DUSKSAW ASSASSIN", "hp": 74.0,  "spd": 6.6, "dmg": 20.0, "model": "dusksaw_assassin", "h": 1.95, "tint": Color(1.0, 1.0, 1.0), "boss": false, "quad": false, "ranged": false},
-		"werewolf":         {"lbl": "TIMBER WEREWOLF",  "hp": 98.0,  "spd": 5.6, "dmg": 22.0, "model": "werewolf", "h": 2.40, "tint": Color(0.34, 0.34, 0.42), "boss": false, "quad": false, "ranged": false},
-		"bloodfang_lycan":  {"lbl": "BLOODFANG LYCAN",  "hp": 600.0, "spd": 6.0, "dmg": 30.0, "model": "werewolf", "h": 3.45, "tint": Color(0.46, 0.14, 0.22), "boss": true,  "quad": false, "ranged": true},
-		# Level 4 — Sunken Blood Marsh (Wave 1: void_reaper replaces marsh_zombie; void_sorceress replaces swamp_sovereign boss)
-		"vampire":          {"lbl": "BLOOD VAMPIRE",    "hp": 84.0,  "spd": 6.6, "dmg": 20.0, "model": "vampire",  "h": 1.95, "tint": Color(0.88, 0.28, 0.44), "boss": false, "quad": false, "ranged": true},
+		"storm_ape":        {"lbl": "STORM APE",        "hp": 98.0,  "spd": 5.6, "dmg": 22.0, "model": "storm_ape", "h": 2.75, "tint": Color(1.0, 1.0, 1.0), "boss": false, "quad": false, "ranged": false},
+		"dark_ring_angel":  {"lbl": "DARK RING ANGEL",  "hp": 620.0, "spd": 5.6, "dmg": 30.0, "model": "dark_ring_angel", "h": 3.20, "tint": Color(1.0, 1.0, 1.0), "boss": true,  "quad": false, "ranged": true},
+		# Level 4 — Sunken Blood Marsh
+		"lantern_moth_fae": {"lbl": "LANTERN MOTH FAE", "hp": 84.0,  "spd": 6.0, "dmg": 20.0, "model": "lantern_moth_fae", "h": 2.15, "tint": Color(1.0, 1.0, 1.0), "boss": false, "quad": false, "ranged": true},
 		"void_reaper":      {"lbl": "VOID REAPER",      "hp": 84.0,  "spd": 5.6, "dmg": 20.0, "model": "void_reaper", "h": 2.25, "tint": Color(1.0, 1.0, 1.0), "boss": false, "quad": false, "ranged": false},
-		"blood_brute":      {"lbl": "BLOOD BRUTE",      "hp": 115.0, "spd": 4.2, "dmg": 24.0, "model": "werewolf", "h": 2.45, "tint": Color(0.46, 0.12, 0.16), "boss": false, "quad": false, "ranged": false},
+		"obsidian_brute":   {"lbl": "OBSIDIAN BRUTE",   "hp": 115.0, "spd": 4.2, "dmg": 24.0, "model": "obsidian_brute", "h": 2.65, "tint": Color(1.0, 1.0, 1.0), "boss": false, "quad": false, "ranged": false},
 		"void_sorceress":   {"lbl": "VOID SORCERESS",   "hp": 760.0, "spd": 4.8, "dmg": 32.0, "model": "void_sorceress", "h": 2.25, "tint": Color(1.0, 1.0, 1.0), "boss": true,  "quad": false, "ranged": true},
-		# Level 5 — Rocky Boss Basin (Wave 1: blade_summoner replaces elite_guard)
+		# Level 5 — Rocky Boss Basin
 		"blade_summoner":   {"lbl": "BLADE SUMMONER",   "hp": 105.0, "spd": 5.6, "dmg": 22.0, "model": "blade_summoner", "h": 2.05, "tint": Color(1.0, 1.0, 1.0), "boss": false, "quad": false, "ranged": true},
-		"armored_brute":    {"lbl": "ARMORED BRUTE",    "hp": 135.0, "spd": 4.5, "dmg": 26.0, "model": "werewolf", "h": 2.55, "tint": Color(0.56, 0.44, 0.28), "boss": false, "quad": false, "ranged": false},
+		"frost_yeti":       {"lbl": "FROST YETI",       "hp": 135.0, "spd": 4.6, "dmg": 26.0, "model": "frost_yeti", "h": 2.65, "tint": Color(1.0, 1.0, 1.0), "boss": false, "quad": false, "ranged": false},
 		"apex_behemoth":    {"lbl": "ELDER DRAGON APEX BEHEMOTH", "hp": 840.0, "spd": 5.8, "dmg": 36.0, "model": "dragon", "h": 6.2, "tint": Color(1.0, 0.58, 0.30), "boss": true, "quad": true, "ranged": true},
 	}
 
-	var monster_kind: String = "stray_zombie"
+	var monster_kind: String = "jaw_stalker"
 	var archetype: String = "flanker"
 	var level_idx: int = 1
 	var is_boss: bool = false
@@ -248,18 +279,16 @@ class TacticalMonster extends CharacterBody3D:
 	const KIND_SPECIES := {
 		"skullhorn_satyr": "heavy_goat",
 		"abyssal_lurker": "abyssal",
-		"dire_wolf": "cheetah",
-		"forest_boar": "boar",
 		"apex_behemoth": "dragon",
 	}
-	const ZOMBIE_KINDS := ["stray_zombie", "swamp_zombie"]
+	const ZOMBIE_KINDS := []
 	var _roam_t: float = 0.0
 	var _prev_yaw: float = 0.0
 	var _rng := RandomNumberGenerator.new()
 
 	func configure(kind: String, arch: String, lvl: int, pos: Vector3, ambush: bool, p_ref: HollowPlayer, s_ref: HollowSurvival, w_ref: HollowWorldBuilder, raider: bool = false) -> void:
 		monster_kind = kind
-		var cfg: Dictionary = PRESETS.get(kind, PRESETS["stray_zombie"])
+		var cfg: Dictionary = PRESETS.get(kind, PRESETS["jaw_stalker"])
 		is_boss = bool(cfg.get("boss", false))
 		archetype = "boss" if is_boss else arch
 		level_idx = lvl
@@ -298,7 +327,7 @@ class TacticalMonster extends CharacterBody3D:
 		CombatDirector.release_token(get_instance_id())
 
 	func _build_visuals_and_hitbox() -> void:
-		var cfg: Dictionary = PRESETS.get(monster_kind, PRESETS["stray_zombie"])
+		var cfg: Dictionary = PRESETS.get(monster_kind, PRESETS["jaw_stalker"])
 		var h: float = float(cfg.get("h", 1.8))
 		var tint: Color = cfg.get("tint", Color.WHITE)
 		var mdl := String(cfg.get("model", "hyena"))
@@ -364,7 +393,7 @@ class TacticalMonster extends CharacterBody3D:
 			"dragon":
 				tex_path = "res://assets/dragon/dragon2_0.jpg"
 				mounted = HollowVisuals.mount_mesh_res(_body_pivot, "res://assets/dragon/dragon_mesh.res", tex_path, h, 1, 180.0, Vector3.ZERO, tint)
-			"skullhorn_satyr", "abyssal_lurker", "void_reaper", "void_sorceress", "dusksaw_assassin", "blade_summoner":
+			"skullhorn_satyr", "abyssal_lurker", "void_reaper", "void_sorceress", "dusksaw_assassin", "blade_summoner", "jaw_stalker", "forest_colossus", "infernal_ravager", "tusked_behemoth", "smoke_wraith", "gorgon", "blue_tail_ninja", "storm_ape", "dark_ring_angel", "lantern_moth_fae", "obsidian_brute", "frost_yeti":
 				# Wave 1 sculpted monsters: baked Meshy mesh + albedo, fitted by max extent.
 				tex_path = "res://assets/hollow_pact/monsters/%s/%s_albedo.png" % [mdl, mdl]
 				mounted = HollowVisuals.mount_mesh_res(_body_pivot, "res://assets/hollow_pact/monsters/%s/%s_mesh.res" % [mdl, mdl], tex_path, h, -1, 180.0, Vector3.ZERO, tint)
@@ -381,7 +410,7 @@ class TacticalMonster extends CharacterBody3D:
 
 		# Wire ZERO-SLIDE Gait Controller (Articulated 4-Legged Rig for Quadrupeds, AnimationTree/Bone-Stride for Bipeds!)
 		# Wave 1 sculpts have no skeleton: they ride the SCULPT_MOTION hover/bob/lean/lunge controller.
-		if WAVE1_KINDS.has(monster_kind):
+		if SCULPT_KINDS.has(monster_kind):
 			gait.setup_sculpt_motion(_body_pivot, monster_kind)
 		elif is_quad:
 			var quad_species := String(KIND_SPECIES.get(monster_kind, "hyena" if mdl == "hyena" else "boar" if mdl == "boar" else "dragon" if mdl == "dragon" else "wolf"))
@@ -397,7 +426,7 @@ class TacticalMonster extends CharacterBody3D:
 						break
 
 		# Glowing Eyes (Wave 1 sculpts already have their own painted eyes / glowing faces)
-		if not WAVE1_KINDS.has(monster_kind):
+		if not SCULPT_KINDS.has(monster_kind):
 			_eyes_node = Node3D.new()
 			var eye_mat := StandardMaterial3D.new()
 			eye_mat.albedo_color = Color(1.0, 0.24, 0.14)
@@ -426,7 +455,7 @@ class TacticalMonster extends CharacterBody3D:
 			ring.position = Vector3(0.0, 0.08, 0.0)
 			var rmat := StandardMaterial3D.new()
 			var ring_col := Color(1.0, 0.26, 0.14)
-			if WAVE1_KINDS.has(monster_kind):
+			if SCULPT_KINDS.has(monster_kind):
 				ring_col = HollowVFX.monster_palette(monster_kind).get("primary", ring_col)
 			rmat.albedo_color = Color(ring_col.r, ring_col.g, ring_col.b, 0.65)
 			rmat.emission_enabled = true
@@ -545,7 +574,7 @@ class TacticalMonster extends CharacterBody3D:
 		if tgt == null:
 			return false
 		var d := global_position.distance_to(tgt.global_position)
-		var cfg: Dictionary = PRESETS.get(monster_kind, PRESETS["stray_zombie"])
+		var cfg: Dictionary = PRESETS.get(monster_kind, PRESETS["jaw_stalker"])
 		var engage_r := 11.0 if bool(cfg.get("ranged", false)) else (9.5 if is_boss else 5.2)
 		if d > engage_r:
 			return false
@@ -644,20 +673,23 @@ class TacticalMonster extends CharacterBody3D:
 
 	## Positional creature vocalisation at wind-up (zombie groans carry across the dark).
 	func _play_move_vocal() -> void:
-		if monster_kind in ZOMBIE_KINDS:
-			HollowAudio.play_3d("zombie_groan", global_position, -4.0, 55.0)
-		elif monster_kind == "apex_behemoth":
-			HollowAudio.play_3d("dragon_roar", global_position, -1.5, 90.0)
-		elif monster_kind in ["werewolf", "bloodfang_lycan", "drowned_warden", "drowned_brute", "alpha_pack_beast", "skullhorn_satyr"]:
-			HollowAudio.play_3d("werewolf_roar", global_position, -2.5, 65.0)
-		elif monster_kind in ["vampire", "void_reaper", "void_sorceress"]:
-			HollowAudio.play_3d("vampire_shriek", global_position, -3.5, 60.0)
-		elif monster_kind == "dusksaw_assassin":
-			HollowAudio.play_3d("vampire_shriek", global_position, -4.5, 55.0, 1.18)
-		elif monster_kind == "blade_summoner":
-			HollowAudio.play_3d("sword_draw", global_position, -3.5, 55.0, 0.9)
-		elif bool(PRESETS.get(monster_kind, {}).get("quad", false)):
-			HollowAudio.play_3d("beast_growl", global_position, -3.0, 55.0)
+		match monster_kind:
+			"apex_behemoth":
+				HollowAudio.play_3d("dragon_roar", global_position, -1.5, 90.0)
+			"infernal_ravager", "forest_colossus", "storm_ape", "tusked_behemoth", "obsidian_brute", "frost_yeti", "skullhorn_satyr":
+				HollowAudio.play_3d("werewolf_roar", global_position, -2.5, 65.0)
+			"gorgon":
+				HollowAudio.play_3d("werewolf_roar", global_position, -3.0, 60.0, 1.22)
+			"void_reaper", "void_sorceress", "smoke_wraith", "dark_ring_angel":
+				HollowAudio.play_3d("vampire_shriek", global_position, -3.5, 60.0)
+			"dusksaw_assassin", "lantern_moth_fae":
+				HollowAudio.play_3d("vampire_shriek", global_position, -4.5, 55.0, 1.18)
+			"blade_summoner", "blue_tail_ninja":
+				HollowAudio.play_3d("sword_draw", global_position, -3.5, 55.0, 0.9)
+			"jaw_stalker", "abyssal_lurker":
+				HollowAudio.play_3d("beast_growl", global_position, -3.0, 55.0)
+			_:
+				HollowAudio.play_3d("beast_growl", global_position, -3.5, 50.0)
 
 	# --- MANDATORY 4-STAGE ATTACK: WIND-UP + CRIMSON TELEGRAPH -> ACTIVE STRIKE (Area3D) -> RECOVERY ---
 	func start_telegraphed_attack() -> void:
@@ -678,7 +710,7 @@ class TacticalMonster extends CharacterBody3D:
 		_play_move_vocal()
 		current_move = ""
 
-		var cfg: Dictionary = PRESETS.get(monster_kind, PRESETS["stray_zombie"])
+		var cfg: Dictionary = PRESETS.get(monster_kind, PRESETS["jaw_stalker"])
 		var can_ranged := bool(cfg.get("ranged", false)) and d_tgt > 5.4 and tgt == player_ref
 		var shape_kind := "cone"
 		var rad := 4.4
@@ -812,7 +844,7 @@ class TacticalMonster extends CharacterBody3D:
 			else:
 				gait.trigger_attack_anim()
 
-		var cfg: Dictionary = PRESETS.get(monster_kind, PRESETS["stray_zombie"])
+		var cfg: Dictionary = PRESETS.get(monster_kind, PRESETS["jaw_stalker"])
 		var src_lbl := String(cfg.get("lbl", "Monster"))
 
 		# Enable real Area3D melee hitbox during the active lunge!
@@ -839,7 +871,7 @@ class TacticalMonster extends CharacterBody3D:
 						proj.configure(global_position + Vector3(0.0, 1.35, 0.0) + pdir * 0.9, pdir, 15.0, dmg * (1.0 if float(ang_off) == 0.0 else 0.6), src_lbl, self, survival_ref, proj_col)
 						get_parent().add_child(proj)
 			"breath_arc":
-				HollowVFX.spawn_elemental_breath_arc(global_position, dir, rad, level_idx != 5)
+				HollowVFX.spawn_elemental_breath_arc(global_position, dir, rad, level_idx != 5 and monster_kind != "infernal_ravager")
 				HollowAudio.play_3d("dragon_fire", global_position, -2.0, 70.0)
 			"purple_shockwave":
 				HollowVFX.spawn_boss_purple_shockwave(orig, rad)
@@ -853,7 +885,7 @@ class TacticalMonster extends CharacterBody3D:
 				HollowVFX.spawn_gpu_burst(global_position + dir * 1.4 + Vector3(0.0, 0.4, 0.0), Color(1.0, 0.42, 0.22, 0.9), 14, 5.5, -7.0, 0.24)
 
 		# Wave 1 per-monster signature VFX (ribbon arcs, runes, void flames, blade fans, tethers...)
-		if WAVE1_KINDS.has(monster_kind):
+		if SCULPT_KINDS.has(monster_kind):
 			_spawn_wave1_strike_vfx(orig, dir, rad, intended_tgt)
 
 		# Move-specific strike locomotion: charges gore forwards, zombies lurch slowly,
@@ -1027,6 +1059,35 @@ class TacticalMonster extends CharacterBody3D:
 					HollowVFX.spawn_boss_purple_shockwave(orig, rad)
 					if intended_tgt != null and is_instance_valid(intended_tgt) and intended_tgt == player_ref:
 						HollowVFX.spawn_soul_tether(global_position, intended_tgt.global_position, secondary, 0.6)
+			_:
+				_spawn_styled_roster_vfx(orig, dir, rad, intended_tgt, primary, secondary, core)
+
+	## Wave 2 generic roster VFX: textured painterly slash/rune/starburst sprites styled per
+	## monster via ROSTER_VFX (texture key + tint + fx mode), driven by the current move.
+	func _spawn_styled_roster_vfx(orig: Vector3, dir: Vector3, rad: float, intended_tgt: Node3D, primary: Color, secondary: Color, core: Color) -> void:
+		var style: Dictionary = ROSTER_VFX.get(monster_kind, {})
+		var tint: Color = style.get("tint", Color(1.0, 1.0, 1.0))
+		var fx: String = String(style.get("fx", "slash"))
+		var slash_key: String = String(style.get("slash", "crimson"))
+		var rune_key: String = String(style.get("rune", "crimson"))
+		var flat_dir := Vector3(dir.x, 0.0, dir.z)
+		flat_dir = flat_dir.normalized() if flat_dir.length() > 0.001 else Vector3.FORWARD
+		if fx == "orb" or current_move == "shadow_projectile":
+			HollowVFX.spawn_orb_trail(global_position + Vector3(0.0, 1.4, 0.0) + flat_dir, flat_dir, primary.lerp(Color(1.0, 0.92, 0.65), 0.5), 15.0, 0.7)
+			HollowVFX.spawn_textured_rune(global_position, 2.2, "arcane", 0.8, tint)
+			return
+		if (fx == "slam" and current_move in ["slam", "hoof_stomp", "void_nova"]) or (fx == "boss" and current_move in ["slam", "shockwave"]):
+			HollowVFX.spawn_textured_rune(orig, rad * 1.15, rune_key, 0.75, tint)
+			HollowVFX.spawn_ground_slam_fx(orig, rad, primary)
+			HollowVFX.spawn_textured_starburst(orig + Vector3(0.0, 0.9, 0.0), rad * 1.3, tint)
+			if is_boss:
+				HollowVFX.spawn_screen_flash(primary, 0.18, 0.28)
+			return
+		HollowVFX.spawn_textured_slash(global_position, rotation.y, slash_key, rad * 1.85, -52.0, 0.32, tint, 1.25)
+		if current_move in ["charge_gore", "dash_slash", "blink_strike", "saw_leap", "leaping_kick", "leap_bite"]:
+			HollowVFX.spawn_afterimage(global_position - flat_dir * 1.5, rotation.y, primary, 0.32)
+		if is_boss:
+			HollowVFX.spawn_textured_rune(orig, maxf(3.0, rad * 0.8), rune_key, 0.8, tint)
 
 	## Called when Player lands a Timed Parry (`RMB` / `F`)!
 	func apply_parry_stagger(parrier: Node3D) -> void:
