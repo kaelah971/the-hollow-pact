@@ -20,6 +20,33 @@ const TEX_LIGHTNING := VFX_DIR + "vfx_lightning_breath_arc.png"
 const TEX_TAIL_SWIPE := VFX_DIR + "vfx_tail_swipe_trail.png"
 const TEX_BOSS_SHOCKWAVE := VFX_DIR + "vfx_boss_purple_shockwave.png"
 
+## Wave 1 monster palettes (see hollow_pact/data/wave1_roster.md):
+## primary = signature glow, secondary = accent trail, core = hot highlight, dark = body/void tone.
+const MONSTER_PALETTES := {
+	"skullhorn_satyr": {"primary": Color(1.0, 0.27, 0.19), "secondary": Color(1.0, 0.54, 0.24), "core": Color(0.98, 0.92, 0.82), "dark": Color(0.11, 0.09, 0.08)},
+	"abyssal_lurker": {"primary": Color(0.31, 0.66, 0.65), "secondary": Color(0.50, 0.89, 0.88), "core": Color(0.86, 0.92, 0.90), "dark": Color(0.08, 0.16, 0.18)},
+	"dusksaw_assassin": {"primary": Color(0.85, 0.15, 0.23), "secondary": Color(0.96, 0.65, 0.14), "core": Color(1.0, 0.91, 0.76), "dark": Color(0.18, 0.17, 0.20)},
+	"void_reaper": {"primary": Color(0.55, 0.36, 0.96), "secondary": Color(0.91, 0.47, 0.98), "core": Color(0.96, 0.93, 1.0), "dark": Color(0.06, 0.05, 0.09)},
+	"blade_summoner": {"primary": Color(0.49, 0.97, 1.0), "secondary": Color(0.70, 0.22, 0.18), "core": Color(0.95, 0.98, 1.0), "dark": Color(0.16, 0.07, 0.10)},
+	"void_sorceress": {"primary": Color(0.43, 0.16, 0.85), "secondary": Color(0.94, 0.67, 0.99), "core": Color(0.96, 0.95, 1.0), "dark": Color(0.12, 0.11, 0.29)},
+}
+
+static func monster_palette(kind: String) -> Dictionary:
+	return MONSTER_PALETTES.get(kind, MONSTER_PALETTES["void_reaper"])
+
+static func _additive_mat(col: Color, use_vertex_color: bool = false) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	if use_vertex_color:
+		mat.vertex_color_use_as_albedo = true
+		mat.albedo_color = Color.WHITE
+	else:
+		mat.albedo_color = col
+	return mat
+
 var _tex_cache: Dictionary = {}
 var _trauma: float = 0.0
 var _shake_t: float = 0.0
@@ -811,3 +838,320 @@ static func spawn_crimson_ultimate_burst(world_pos: Vector3, radius: float = 6.5
 	tw.tween_property(root_n, "scale", Vector3(radius * 0.42, 1.45, radius * 0.42), 0.42).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 	tw.tween_property(mat, "albedo_color:a", 0.0, 0.44).set_delay(0.14)
 	tw.chain().tween_callback(root_n.queue_free)
+
+# ==============================================================================
+# WAVE 1 MONSTER VFX KIT (see hollow_pact/data/wave1_roster.md)
+# Painterly high-fantasy primitives: curved ribbon arcs, ground runes, void
+# flames, afterimages, soul tethers, orb trails, blade fans, screen flashes.
+# All GL Compatibility-safe: additive unshaded materials, no dynamic lights.
+# ==============================================================================
+
+## True curved slash ribbon (ImmediateMesh strip with vertex-colour fade) —
+## replaces flat quad cards for saw crescent / void crescent / blade dash.
+static func spawn_ribbon_arc(origin: Vector3, facing_yaw: float, radius: float, arc_deg: float, color: Color, width: float = 0.58, life: float = 0.34, height: float = 1.05, sweep: float = 0.55) -> void:
+	if instance == null:
+		return
+	var parent := instance.get_parent() as Node3D
+	if parent == null:
+		return
+	var pivot := Node3D.new()
+	pivot.name = "RibbonArcVFX"
+	pivot.position = origin + Vector3(0.0, height, 0.0)
+	pivot.rotation.y = facing_yaw
+	parent.add_child(pivot)
+
+	var im := ImmediateMesh.new()
+	var half := deg_to_rad(arc_deg * 0.5)
+	var steps := 20
+	im.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	for i in range(steps + 1):
+		var t := float(i) / float(steps)
+		var a := lerpf(-half, half, t)
+		var env := sin(t * PI)
+		var r_out := radius * (0.80 + 0.20 * env)
+		var r_in := maxf(0.2, r_out - width * (0.35 + 0.65 * env))
+		var c_core := Color(color.r, color.g, color.b, clampf(env * 1.15, 0.0, 1.0) * color.a)
+		var c_edge := Color(color.r, color.g, color.b, env * 0.35 * color.a)
+		im.surface_set_color(c_edge)
+		im.surface_add_vertex(Vector3(sin(a) * r_in, 0.0, -cos(a) * r_in))
+		im.surface_set_color(c_core)
+		im.surface_add_vertex(Vector3(sin(a) * r_out, 0.06 * env, -cos(a) * r_out))
+	im.surface_end()
+	var mi := MeshInstance3D.new()
+	mi.mesh = im
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mat := _additive_mat(Color.WHITE, true)
+	mi.material_override = mat
+	pivot.add_child(mi)
+
+	spawn_gpu_burst(origin + Vector3(0.0, height, 0.0), Color(color.r, color.g, color.b, 0.9), 10, 4.5, -3.0, 0.2)
+	var tw := pivot.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(pivot, "rotation:y", facing_yaw + sweep, life).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tw.tween_property(mi, "scale", Vector3(1.08, 1.0, 1.08), life * 0.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(mat, "albedo_color:a", 0.0, life).set_delay(life * 0.3)
+	tw.chain().tween_callback(pivot.queue_free)
+
+## Rotating procedural ground rune ring (arcane circles for the sorceress / blade summoner).
+static func spawn_ground_rune(origin: Vector3, radius: float, color: Color, life: float = 0.9, style: String = "arcane") -> void:
+	if instance == null:
+		return
+	var parent := instance.get_parent() as Node3D
+	if parent == null:
+		return
+	var root_n := Node3D.new()
+	root_n.name = "GroundRuneVFX"
+	root_n.position = Vector3(origin.x, origin.y + 0.08, origin.z)
+	parent.add_child(root_n)
+	var mat := _additive_mat(Color(color.r * 1.4, color.g * 1.4, color.b * 1.4, 0.95))
+	var ring_count := 2 if style == "arcane" else 1
+	for k in ring_count:
+		var ring := MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		var rr := radius * (0.86 if k == 0 else 0.55)
+		tm.inner_radius = maxf(0.05, rr - 0.07)
+		tm.outer_radius = rr + 0.04
+		tm.rings = 32
+		tm.ring_segments = 6
+		ring.mesh = tm
+		ring.material_override = mat
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root_n.add_child(ring)
+	var ticks := 8 if style == "arcane" else 6
+	for i in ticks:
+		var ang := (float(i) / float(ticks)) * TAU
+		var tick := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.07, 0.04, radius * 0.22)
+		tick.mesh = bm
+		tick.position = Vector3(cos(ang) * radius * 0.72, 0.02, sin(ang) * radius * 0.72)
+		tick.rotation.y = PI * 0.5 - ang
+		tick.material_override = mat
+		tick.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root_n.add_child(tick)
+	root_n.scale = Vector3(0.65, 1.0, 0.65)
+	var tw := root_n.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(root_n, "scale", Vector3(1.0, 1.0, 1.0), 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(root_n, "rotation:y", TAU * 0.8, life).set_trans(Tween.TRANS_LINEAR)
+	tw.tween_property(mat, "albedo_color:a", 0.0, life * 0.35).set_delay(life * 0.65)
+	tw.chain().tween_callback(root_n.queue_free)
+
+## Rising void-flame columns + embers (reaper hem / sorceress aura / energy drain).
+static func spawn_void_flames(world_pos: Vector3, color: Color = Color(0.55, 0.36, 0.96), height: float = 2.2, life: float = 0.8) -> void:
+	if instance == null:
+		return
+	var parent := instance.get_parent() as Node3D
+	if parent == null:
+		return
+	var root_n := Node3D.new()
+	root_n.name = "VoidFlamesVFX"
+	root_n.position = world_pos
+	parent.add_child(root_n)
+	var mat := _additive_mat(Color(color.r * 1.5, color.g * 1.3, color.b * 1.6, 0.9))
+	for i in 5:
+		var ang := (float(i) / 5.0) * TAU
+		var rr := 0.35 + float(i % 2) * 0.28
+		var flame := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.02
+		cm.bottom_radius = 0.16 + 0.06 * float(i % 2)
+		cm.height = height * (0.7 + 0.12 * float(i % 3))
+		cm.radial_segments = 5
+		flame.mesh = cm
+		flame.position = Vector3(cos(ang) * rr, cm.height * 0.5, sin(ang) * rr)
+		flame.material_override = mat
+		flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root_n.add_child(flame)
+	spawn_gpu_burst(world_pos + Vector3(0.0, 0.4, 0.0), Color(color.r, color.g, color.b, 0.95), 18, 3.0, 1.8, 0.22)
+	var tw := root_n.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(root_n, "scale", Vector3(1.15, 1.35, 1.15), life * 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(mat, "albedo_color:a", 0.0, life * 0.6).set_delay(life * 0.4)
+	tw.chain().tween_callback(root_n.queue_free)
+
+## Dash ghost silhouette (orange cloak blink / blade dash / dodge).
+static func spawn_afterimage(world_pos: Vector3, yaw: float, color: Color = Color(0.96, 0.65, 0.14), life: float = 0.32) -> void:
+	if instance == null:
+		return
+	var parent := instance.get_parent() as Node3D
+	if parent == null:
+		return
+	var ghost := MeshInstance3D.new()
+	ghost.name = "AfterimageVFX"
+	var cap := CapsuleMesh.new()
+	cap.radius = 0.34
+	cap.height = 1.75
+	ghost.mesh = cap
+	ghost.position = world_pos + Vector3(0.0, 0.9, 0.0)
+	ghost.rotation.y = yaw
+	ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mat := _additive_mat(Color(color.r, color.g, color.b, 0.55))
+	ghost.material_override = mat
+	parent.add_child(ghost)
+	var tw := ghost.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(ghost, "scale", Vector3(0.7, 1.05, 0.7), life)
+	tw.tween_property(mat, "albedo_color:a", 0.0, life)
+	tw.chain().tween_callback(ghost.queue_free)
+
+## Violet drain beam between a monster and its victim (void reaper soul_drain / sorceress nova).
+static func spawn_soul_tether(from_pos: Vector3, to_pos: Vector3, color: Color = Color(0.55, 0.36, 0.96), duration: float = 0.55) -> void:
+	if instance == null:
+		return
+	var parent := instance.get_parent() as Node3D
+	if parent == null:
+		return
+	var beam := MeshInstance3D.new()
+	beam.name = "SoulTetherVFX"
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.07
+	cm.bottom_radius = 0.11
+	cm.height = 1.0
+	cm.radial_segments = 6
+	beam.mesh = cm
+	var mat := _additive_mat(Color(color.r * 1.4, color.g * 1.3, color.b * 1.5, 0.9))
+	beam.material_override = mat
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(beam)
+	var a := from_pos + Vector3(0.0, 1.2, 0.0)
+	var b := to_pos + Vector3(0.0, 1.1, 0.0)
+	var d := b - a
+	beam.scale = Vector3(1.0, maxf(0.1, d.length()), 1.0)
+	if d.length() > 0.05:
+		var up := d.normalized()
+		var right := up.cross(Vector3.UP)
+		if right.length() < 0.01:
+			right = Vector3.RIGHT
+		right = right.normalized()
+		var fwd := right.cross(up).normalized()
+		beam.global_transform = Transform3D(Basis(right, up, fwd), (a + b) * 0.5)
+	spawn_gpu_burst(b, Color(color.r, color.g, color.b, 0.95), 14, 3.0, 1.0, 0.2)
+	var tw := beam.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(beam, "scale", Vector3(0.2, beam.scale.y, 0.2), duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(mat, "albedo_color:a", 0.0, duration).set_delay(duration * 0.4)
+	tw.chain().tween_callback(beam.queue_free)
+
+## Full-screen additive pulse for boss impacts / phase changes (headless-safe).
+static func spawn_screen_flash(color: Color = Color(1.0, 1.0, 1.0), alpha: float = 0.32, duration: float = 0.25) -> void:
+	if instance == null or DisplayServer.get_name() == "headless":
+		return
+	var layer := CanvasLayer.new()
+	layer.name = "ScreenFlashVFX"
+	layer.layer = 30
+	var rect := ColorRect.new()
+	rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rect.color = Color(color.r, color.g, color.b, 0.0)
+	layer.add_child(rect)
+	instance.add_child(layer)
+	var tw := layer.create_tween()
+	tw.tween_property(rect, "color:a", alpha, duration * 0.25)
+	tw.tween_property(rect, "color:a", 0.0, duration * 0.75)
+	tw.tween_callback(layer.queue_free)
+
+## Hoof / ember kick-up for the Skullhorn Satyr's charge.
+static func spawn_ember_dust(world_pos: Vector3, dir: Vector3 = Vector3.ZERO, color: Color = Color(1.0, 0.27, 0.19)) -> void:
+	if instance == null:
+		return
+	var off := dir.normalized() * 0.4 if dir.length() > 0.01 else Vector3.ZERO
+	spawn_gpu_burst(world_pos + Vector3(0.0, 0.25, 0.0) + off, Color(color.r, color.g, color.b, 0.9), 10, 3.2, -2.0, 0.24)
+	spawn_gpu_burst(world_pos + Vector3(0.0, 0.15, 0.0) + off, Color(0.55, 0.50, 0.45, 0.55), 8, 2.0, -1.0, 0.3)
+
+## Expanding aqua ring + brine spray (abyssal lurker whirl / river strikes).
+static func spawn_aqua_burst(world_pos: Vector3, radius: float = 3.2, color: Color = Color(0.5, 0.89, 0.88)) -> void:
+	if instance == null:
+		return
+	var parent := instance.get_parent() as Node3D
+	if parent == null:
+		return
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = radius * 0.82
+	tm.outer_radius = radius * 0.98
+	tm.rings = 28
+	ring.mesh = tm
+	ring.position = Vector3(world_pos.x, world_pos.y + 0.12, world_pos.z)
+	var mat := _additive_mat(Color(color.r * 1.3, color.g * 1.4, color.b * 1.4, 0.85))
+	ring.material_override = mat
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(ring)
+	spawn_gpu_burst(Vector3(world_pos.x, world_pos.y + 0.2, world_pos.z), Color(color.r, color.g, color.b, 0.95), 16, 5.0, -7.0, 0.26)
+	var tw := ring.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(ring, "scale", Vector3(1.35, 1.0, 1.35), 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(mat, "albedo_color:a", 0.0, 0.45)
+	tw.chain().tween_callback(ring.queue_free)
+
+## Glowing projectile head + trailing streak (lurker brine spit / sorceress orbs / summoner daggers).
+static func spawn_orb_trail(origin: Vector3, dir: Vector3, color: Color = Color(0.55, 0.36, 0.96), speed: float = 16.0, life: float = 0.8) -> void:
+	if instance == null:
+		return
+	var parent := instance.get_parent() as Node3D
+	if parent == null:
+		return
+	var d := dir.normalized() if dir.length() > 0.001 else Vector3.FORWARD
+	var orb := MeshInstance3D.new()
+	orb.name = "OrbTrailVFX"
+	var sm := SphereMesh.new()
+	sm.radius = 0.22
+	sm.height = 0.44
+	sm.radial_segments = 10
+	sm.rings = 6
+	orb.mesh = sm
+	orb.position = origin
+	orb.material_override = _additive_mat(Color(color.r * 1.8, color.g * 1.6, color.b * 1.8, 0.95))
+	orb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(orb)
+	var trail := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(0.5, 2.2)
+	trail.mesh = qm
+	trail.position = Vector3(0.0, 0.0, 1.1)
+	var tmat := _additive_mat(Color(color.r, color.g, color.b, 0.5))
+	trail.material_override = tmat
+	trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	orb.add_child(trail)
+	if speed > 0.1:
+		orb.look_at(orb.global_position + d, Vector3.UP)
+	var end_pos := origin + d * speed * life
+	var tw := orb.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(orb, "global_position", end_pos, life).set_trans(Tween.TRANS_LINEAR)
+	tw.tween_property(tmat, "albedo_color:a", 0.0, life * 0.5).set_delay(life * 0.5)
+	tw.chain().tween_callback(orb.queue_free)
+
+## Fan of glowing blade streaks launched forward (blade_summoner dagger_volley / blade_ring).
+static func spawn_blade_fan(origin: Vector3, yaw: float, count: int = 6, color: Color = Color(0.49, 0.97, 1.0), radius: float = 3.4) -> void:
+	if instance == null:
+		return
+	var parent := instance.get_parent() as Node3D
+	if parent == null:
+		return
+	var root_n := Node3D.new()
+	root_n.name = "BladeFanVFX"
+	root_n.position = origin + Vector3(0.0, 1.25, 0.0)
+	root_n.rotation.y = yaw
+	parent.add_child(root_n)
+	var mat := _additive_mat(Color(color.r * 1.5, color.g * 1.5, color.b * 1.6, 0.95))
+	for i in count:
+		var t := (float(i) / float(maxi(1, count - 1))) - 0.5
+		var blade := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.06, 0.06, 1.1)
+		blade.mesh = bm
+		blade.material_override = mat
+		blade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var ang := t * deg_to_rad(64.0)
+		blade.position = Vector3(-sin(ang) * 0.5, 0.0, -0.4)
+		blade.rotation.y = -ang
+		root_n.add_child(blade)
+		var tw := blade.create_tween()
+		tw.set_parallel(true)
+		tw.tween_property(blade, "position", Vector3(-sin(ang) * radius, 0.0, -cos(ang) * radius), 0.34).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+		tw.tween_property(blade, "scale", Vector3(0.2, 0.2, 1.8), 0.34)
+	var twr := root_n.create_tween()
+	twr.tween_property(mat, "albedo_color:a", 0.0, 0.4).set_delay(0.12)
+	twr.tween_callback(root_n.queue_free)
+	spawn_gpu_burst(origin + Vector3(0.0, 1.25, 0.0), Color(color.r, color.g, color.b, 0.95), 12, 5.5, -2.0, 0.18)
