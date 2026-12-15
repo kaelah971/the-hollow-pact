@@ -40,23 +40,22 @@ func _run_all() -> void:
 	# 1. VERIFY REAL 2-LEGGED & 4-LEGGED WALKING/RUNNING (ZERO SLIDING!)
 	# -------------------------------------------------------------------------
 	_assert(game.expedition.city_raiders.size() >= 3, "City Gate Raid monsters spawned (%d)" % game.expedition.city_raiders.size())
-	var quad_raider: HollowTacticalAI.TacticalMonster = game.expedition.city_raiders[0] # Barkhound (4-legged)
+	var quad_raider: HollowTacticalAI.TacticalMonster = game.expedition.city_raiders[0] # Wave 1 Skullhorn Satyr
 	var biped_raider: HollowTacticalAI.TacticalMonster = game.expedition.city_raiders[1] # Stray Zombie (2-legged Humanoid)
 
-	_assert(quad_raider.gait != null and quad_raider.gait.mode == HollowGaitController.RigMode.ARTICULATED_QUADRUPED, "Barkhound uses ARTICULATED_QUADRUPED 4-legged gait controller")
-	_assert(quad_raider.gait._quad_legs.size() == 4, "Barkhound has all 4 articulated Hip->Knee leg hierarchies")
+	_assert(quad_raider.monster_kind == "skullhorn_satyr", "City raider 0 is the Wave 1 SKULLHORN SATYR")
+	_assert(quad_raider.gait != null and quad_raider.gait.mode == HollowGaitController.RigMode.SCULPT_MOTION, "Skullhorn Satyr uses SCULPT_MOTION sculpt controller (hover/bob/lean/lunge)")
 	_assert(biped_raider.gait != null and biped_raider.gait.mode == HollowGaitController.RigMode.ANIM_TREE_BIPED, "Stray Zombie uses ANIM_TREE_BIPED AnimationTree (BlendSpace1D)")
 	_assert(biped_raider.gait.anim_tree != null and biped_raider.gait.anim_tree.active, "Stray Zombie AnimationTree is active")
 
-	# Drive both creatures for 18 frames and verify leg strides physically rotate!
+	# Drive both creatures for 18 frames and verify the sculpt bobs/leans and the biped blends!
 	var start_quad_phase := quad_raider.gait.stride_phase
+	var start_pivot_y := quad_raider._body_pivot.position.y
 	for _f in 18:
 		quad_raider.gait.update_gait(0.033, 4.5, 0.2)
 		biped_raider.gait.update_gait(0.033, 3.4, 0.0)
-	var leg0_hip: Node3D = quad_raider.gait._quad_legs[0]["hip"]
-	var leg1_hip: Node3D = quad_raider.gait._quad_legs[1]["hip"]
-	_assert(quad_raider.gait.stride_phase > start_quad_phase + 1.0, "4-legged Barkhound stride_phase advances strictly with velocity (%.2f)" % quad_raider.gait.stride_phase)
-	_assert(absf(leg0_hip.rotation.x - leg1_hip.rotation.x) > 0.05, "4-legged front left & right HipPivots swing in opposite stride phase!")
+	_assert(quad_raider.gait.stride_phase > start_quad_phase + 1.0, "Skullhorn Satyr stride_phase advances strictly with velocity (%.2f)" % quad_raider.gait.stride_phase)
+	_assert(absf(quad_raider.gait.sculpt_leaning) > 0.02 or absf(quad_raider._body_pivot.position.y - start_pivot_y) > 0.008, "Satyr sculpt leans/bobs with real motion (sculpt_lean=%.2f)" % quad_raider.gait.sculpt_leaning)
 	var blend_val := float(biped_raider.gait.anim_tree.get("parameters/Locomotion/blend_position"))
 	_assert(blend_val > 2.5, "2-legged Zombie AnimationTree BlendSpace1D driven by speed (blend=%.2f)" % blend_val)
 
@@ -135,7 +134,7 @@ func _run_all() -> void:
 	if raider2.is_dead:
 		raider2 = HollowTacticalAI.TacticalMonster.new()
 		raider2.name = "CityRaider_Verify"
-		raider2.configure("barkhound", "flanker", 1, Vector3(0.0, 0.25, -8.5), false, game.player, game.survival, game.world, true)
+		raider2.configure("skullhorn_satyr", "flanker", 1, Vector3(0.0, 0.25, -8.5), false, game.player, game.survival, game.world, true)
 		raider2.defeated.connect(game.expedition._on_city_raider_defeated)
 		raider2.citizen_aggro_switched.connect(game.expedition._on_raider_aggro_switched)
 		game.expedition.add_child(raider2)

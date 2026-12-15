@@ -10,7 +10,20 @@ extends Node
 ##    Hip -> Upper Leg -> Knee -> Lower Leg pivot hierarchies (+ Head, Tail, Wings for dragons) AND
 ##    stride-synced vertex gait shader on the body mesh — diagonal trot transitioning to gallop!
 
-enum RigMode { ANIM_TREE_BIPED, MIXAMO_BONE_BIPED, ARTICULATED_QUADRUPED }
+enum RigMode { ANIM_TREE_BIPED, MIXAMO_BONE_BIPED, ARTICULATED_QUADRUPED, SCULPT_MOTION }
+
+## Wave 1 single-mesh sculpts (Meshy static outputs, no skeleton): procedural hover /
+## bob / forward-lean / attack-lunge motion applied to the body pivot. hover lifts the
+## sculpted floaters; bob is the stride-synced vertical travel while moving; rock is
+## idle sway; lean is the forward pitch at full speed; lunge is the strike pitch.
+const SCULPT_PROFILES := {
+	"skullhorn_satyr":  {"hover": 0.0,  "bob": 0.12, "rock": 0.15, "lean": 0.14, "lunge": 0.52},
+	"abyssal_lurker":   {"hover": 0.0,  "bob": 0.07, "rock": 0.12, "lean": 0.10, "lunge": 0.42},
+	"dusksaw_assassin": {"hover": 0.03, "bob": 0.06, "rock": 0.05, "lean": 0.17, "lunge": 0.42},
+	"void_reaper":      {"hover": 0.40, "bob": 0.08, "rock": 0.06, "lean": 0.10, "lunge": 0.38},
+	"blade_summoner":   {"hover": 0.04, "bob": 0.05, "rock": 0.04, "lean": 0.14, "lunge": 0.44},
+	"void_sorceress":   {"hover": 0.35, "bob": 0.09, "rock": 0.06, "lean": 0.08, "lunge": 0.34},
+}
 
 ## Per-species quadruped gait profiles, reverse-engineered from reference animal locomotion:
 ##  cheetah: rotary-bound gallop, huge spine flexion, long stride, head stabilised.
@@ -26,8 +39,12 @@ const SPECIES_PROFILES := {
 	"wolf":    {"stride_mul": 1.18, "gallop_at": 3.6, "spine_flex": 0.28, "bob": 0.10, "amp": 1.08, "front_amp": 1.0, "back_amp": 1.05, "rig_pitch": 0.02},
 	"boar":    {"stride_mul": 0.92, "gallop_at": 4.4, "spine_flex": 0.12, "bob": 0.06, "amp": 0.95, "front_amp": 1.1, "back_amp": 0.9, "rig_pitch": 0.16},
 	"dragon":  {"stride_mul": 1.32, "gallop_at": 3.8, "spine_flex": 0.24, "bob": 0.09, "amp": 1.12, "front_amp": 1.05, "back_amp": 1.1, "rig_pitch": 0.03},
+	"heavy_goat": {"stride_mul": 0.88, "gallop_at": 3.8, "spine_flex": 0.12, "bob": 0.10, "amp": 1.0, "front_amp": 1.12, "back_amp": 0.92, "rig_pitch": 0.08},
+	"abyssal":    {"stride_mul": 1.06, "gallop_at": 4.3, "spine_flex": 0.18, "bob": 0.06, "amp": 0.96, "front_amp": 1.05, "back_amp": 0.95, "rig_pitch": 0.12},
 }
 var species: String = "wolf"
+var _sculpt_profile: Dictionary = {}
+var sculpt_leaning: float = 0.0
 var _profile: Dictionary = {}
 var _quad_rig: Node3D = null
 var is_flying: bool = false
@@ -418,6 +435,40 @@ func update_gait(delta: float, horiz_speed: float, turn_rate: float = 0.0) -> vo
 
 		RigMode.ARTICULATED_QUADRUPED:
 			_update_quadruped_gait(delta, horiz_speed, moving, turn_rate)
+
+		RigMode.SCULPT_MOTION:
+			_update_sculpt_motion(delta, horiz_speed, moving)
+
+## Wave 1 static-sculpt locomotion: per-kind hover/bob + forward lean + attack lunge.
+## (Single-mesh Meshy outputs have no skeleton; this keeps them alive instead of sliding statues.)
+func setup_sculpt_motion(body_pivot: Node3D, kind: String) -> void:
+	mode = RigMode.SCULPT_MOTION
+	_body_pivot = body_pivot
+	_sculpt_profile = SCULPT_PROFILES.get(kind, SCULPT_PROFILES["dusksaw_assassin"])
+	species = kind
+	_stride_length = 1.5
+	_quad_legs.clear()
+	_quad_wings.clear()
+
+func get_sculpt_lean() -> float:
+	return sculpt_leaning
+
+func _update_sculpt_motion(delta: float, speed: float, moving: bool) -> void:
+	var b := clampf(delta * 10.0, 0.0, 1.0)
+	var hover := float(_sculpt_profile.get("hover", 0.0))
+	var bob_amp := float(_sculpt_profile.get("bob", 0.06))
+	var idle_sway := sin(_fly_t * 1.7) * 0.035 * (1.0 if hover > 0.05 else 0.3)
+	var bob := absf(sin(stride_phase)) * bob_amp if moving else idle_sway
+	if _is_windup:
+		bob -= 0.06
+	if _attack_anim_t > 0.0 or _move_anim_t > 0.0:
+		bob += 0.10 * absf(sin(_fly_t * 14.0))
+	if _body_pivot != null:
+		_body_pivot.position.y = lerpf(_body_pivot.position.y, hover + bob, b)
+	var lean := float(_sculpt_profile.get("lean", 0.12)) * clampf(speed / 4.5, 0.0, 1.0)
+	if _move_anim_t > 0.0:
+		lean += float(_sculpt_profile.get("lunge", 0.45)) * sin((_move_anim_t / 0.52) * PI)
+	sculpt_leaning = lerpf(sculpt_leaning, lean, b)
 
 func _set_bone_euler(key: String, deg: Vector3, blend: float) -> void:
 	var idx: int = int(_bones.get(key, -1))

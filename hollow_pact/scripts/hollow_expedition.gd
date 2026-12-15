@@ -444,9 +444,8 @@ class ExpeditionEnemy extends CharacterBody3D:
 			if mounted != null:
 				_anim_player = HollowVisuals.setup_looping_anim(mounted)
 		else:
-			mounted = HollowVisuals.mount_mesh_res(_visual_mesh, "res://assets/animals/hyena_mesh.res", "res://assets/animals/hyena_albedo.png", 1.55, -1, 180.0, Vector3.ZERO)
-			if mounted != null and is_ambush:
-				HollowVisuals.tint_model(mounted, Color(1.18, 0.72, 0.56))
+			# Wave 1: pack/ambush beasts are Skullhorn Satyrs (replaces hyena).
+			mounted = HollowVisuals.mount_mesh_res(_visual_mesh, "res://assets/hollow_pact/monsters/skullhorn_satyr/skullhorn_satyr_mesh.res", "res://assets/hollow_pact/monsters/skullhorn_satyr/skullhorn_satyr_albedo.png", 2.25, -1, 180.0, Vector3.ZERO)
 
 		if mounted == null:
 			var fb := MeshInstance3D.new()
@@ -892,9 +891,9 @@ func setup(w: HollowWorldBuilder, p: HollowPlayer, s: HollowSurvival) -> void:
 ## that stalk & attack patrolling city villagers (Bram, Tomas, Mara), triggering [!] SAVE CITIZEN events!
 func spawn_city_gate_raid() -> void:
 	var raid_specs := [
-		{"kind": "barkhound",    "arch": "flanker",     "pos": Vector3(-3.2, 0.25, -19.5)},
-		{"kind": "stray_zombie", "arch": "bruiser",     "pos": Vector3(3.4, 0.25, -21.0)},
-		{"kind": "barkhound",    "arch": "pack_hunter", "pos": Vector3(-1.2, 0.25, -24.0)},
+		{"kind": "skullhorn_satyr", "arch": "flanker",     "pos": Vector3(-3.2, 0.25, -19.5)},
+		{"kind": "stray_zombie",    "arch": "bruiser",     "pos": Vector3(3.4, 0.25, -21.0)},
+		{"kind": "skullhorn_satyr", "arch": "pack_hunter", "pos": Vector3(-1.2, 0.25, -24.0)},
 	]
 	for i in raid_specs.size():
 		var rs: Dictionary = raid_specs[i]
@@ -998,7 +997,7 @@ func _spawn_expedition_pack() -> void:
 		if _count_alive_enemies() >= max_active_enemies - 1:
 			break
 		var sp: Dictionary = EXPEDITION_SPAWNS[i]
-		var kind := "barkhound" if String(sp["kind"]) == "beast" else "stray_zombie"
+		var kind := "skullhorn_satyr" if String(sp["kind"]) == "beast" else "stray_zombie"
 		var arch := "flanker" if i % 2 == 0 else "bruiser"
 		var tm := HollowTacticalAI.TacticalMonster.new()
 		tm.name = "OverworldExp_%d" % (i + 1)
@@ -1073,7 +1072,14 @@ func _process(delta: float) -> void:
 			var alive := _count_alive_enemies()
 			if alive < mini(5, max_active_enemies):
 				var sp: Dictionary = EXPEDITION_SPAWNS[kills_count % EXPEDITION_SPAWNS.size()]
-				_create_enemy(String(sp["kind"]), sp["pos"], false, "ExpReinforce_%d" % Time.get_ticks_msec())
+				# Reinforcements are the same Wave 1 tactical sculpts as the initial pack (not legacy primitives).
+				var rkind := "skullhorn_satyr" if String(sp["kind"]) == "beast" else "stray_zombie"
+				var rtm := HollowTacticalAI.TacticalMonster.new()
+				rtm.name = "OverworldReinforce_%d" % Time.get_ticks_msec()
+				rtm.configure(rkind, "flanker" if rkind == "skullhorn_satyr" else "bruiser", 1, sp["pos"], false, player_ref, survival_ref, world_ref, false)
+				rtm.defeated.connect(_on_tactical_monster_defeated)
+				add_child(rtm)
+				expedition_enemies.append(rtm)
 
 func _on_enemy_defeated(enemy: ExpeditionEnemy) -> void:
 	if enemy == null or not is_instance_valid(enemy):
@@ -1289,7 +1295,7 @@ func travel_to_level(lvl: int) -> Dictionary:
 		for ai in 2:
 			var ab := HollowTacticalAI.TacticalMonster.new()
 			ab.name = "L1_WagonAmbushBarkhound_%d" % (ai + 1)
-			ab.configure("barkhound", "pack_hunter", 1, wpos + Vector3(-2.6 if ai == 0 else 2.6, 0.25, 1.8), true, player_ref, survival_ref, world_ref)
+			ab.configure("skullhorn_satyr", "pack_hunter", 1, wpos + Vector3(-2.6 if ai == 0 else 2.6, 0.25, 1.8), true, player_ref, survival_ref, world_ref)
 			ab.defeated.connect(_on_tactical_monster_defeated)
 			add_child(ab)
 			biome_monsters.append(ab)

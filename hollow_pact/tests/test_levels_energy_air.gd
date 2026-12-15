@@ -84,11 +84,15 @@ func _run_all() -> void:
 		"stray_zombie": ["swipe", "bite_grab", "shove"],
 		"drowned_brute": ["punch_combo", "leg_kick", "slam"],
 		"vampire": ["shadow_slash", "leaping_kick"],
-		"barkhound": ["pounce_scratch", "leap_bite", "lunge_snap"],
+		"skullhorn_satyr": ["charge_gore", "horn_rend", "hoof_stomp"],
+		"abyssal_lurker": ["tail_whirl", "lunge_snap", "abyssal_spit"],
+		"dusksaw_assassin": ["saw_crescent", "saw_leap", "blink_strike"],
+		"void_reaper": ["void_crescent", "soul_drain", "void_nova"],
+		"blade_summoner": ["blade_ring", "dash_slash", "dagger_volley"],
 		"forest_boar": ["charge_gore", "headbutt_shake"],
 		"dire_wolf": ["pounce_scratch", "leap_bite"],
 	}
-	var arch_of := {"stray_zombie": "bruiser", "drowned_brute": "bruiser", "vampire": "flanker", "barkhound": "pack_hunter", "forest_boar": "bruiser", "dire_wolf": "pack_hunter"}
+	var arch_of := {"stray_zombie": "bruiser", "drowned_brute": "bruiser", "vampire": "flanker", "skullhorn_satyr": "pack_hunter", "abyssal_lurker": "flanker", "dusksaw_assassin": "flanker", "void_reaper": "bruiser", "blade_summoner": "pack_hunter", "forest_boar": "bruiser", "dire_wolf": "pack_hunter"}
 	for kind in expected_sets.keys():
 		var tm := HollowTacticalAI.TacticalMonster.new()
 		tm.configure(kind, String(arch_of[kind]), 1, Vector3.ZERO, false, game.player, game.survival, game.world)
@@ -112,9 +116,9 @@ func _run_all() -> void:
 		var tm2 := m as HollowTacticalAI.TacticalMonster
 		if tm2.monster_kind in HollowTacticalAI.TacticalMonster.ZOMBIE_KINDS and live_zombie == null:
 			live_zombie = tm2
-		if tm2.monster_kind == "barkhound" and live_quad == null:
+		if tm2.monster_kind == "skullhorn_satyr" and live_quad == null:
 			live_quad = tm2
-	_assert(live_zombie != null and live_quad != null, "L1 live zombie + barkhound present")
+	_assert(live_zombie != null and live_quad != null, "L1 live zombie + skullhorn satyr present")
 	# Stage the zombie in engage range of the player so it will actually commit to an attack.
 	live_zombie.global_position = game.player.global_position + Vector3(0.0, 0.25, -3.0)
 	live_zombie.forced_target = game.player
@@ -129,12 +133,12 @@ func _run_all() -> void:
 	# -------------------------------------------------------------------------
 	# 3. SPECIES QUADRUPED GAITS
 	# -------------------------------------------------------------------------
-	_assert(live_quad.gait != null and live_quad.gait.species == "hyena", "Barkhound walks the HYENA gait profile (front-heavy lope)")
-	_assert(String(HollowTacticalAI.TacticalMonster.KIND_SPECIES.get("forest_boar", "")) == "boar" and String(HollowTacticalAI.TacticalMonster.KIND_SPECIES.get("dire_wolf", "")) == "cheetah" and HollowGaitController.SPECIES_PROFILES.has("goat"), "Boar/cheetah/goat species profiles wired (boar amble, dire-wolf bound gallop, goat diagonal walk)")
+	_assert(live_quad.gait != null and live_quad.gait.mode == HollowGaitController.RigMode.SCULPT_MOTION and live_quad.gait.species == "skullhorn_satyr", "Skullhorn Satyr runs the SCULPT_MOTION controller for its sculpted mesh")
+	_assert(String(HollowTacticalAI.TacticalMonster.KIND_SPECIES.get("skullhorn_satyr", "")) == "heavy_goat" and String(HollowTacticalAI.TacticalMonster.KIND_SPECIES.get("abyssal_lurker", "")) == "abyssal" and String(HollowTacticalAI.TacticalMonster.KIND_SPECIES.get("forest_boar", "")) == "boar" and String(HollowTacticalAI.TacticalMonster.KIND_SPECIES.get("dire_wolf", "")) == "cheetah" and HollowGaitController.SPECIES_PROFILES.has("goat"), "Species profiles wired (heavy_goat, abyssal, boar, cheetah, goat)")
 	var ph0 := live_quad.gait.stride_phase
 	for f in 18:
 		live_quad.gait.update_gait(0.033, 4.5, 0.0)
-	_assert(live_quad.gait.stride_phase > ph0 + 1.0, "Hyena stride phase advances with real ground speed (%.2f)" % live_quad.gait.stride_phase)
+	_assert(live_quad.gait.stride_phase > ph0 + 1.0, "Satyr stride phase advances with real ground speed (%.2f)" % live_quad.gait.stride_phase)
 
 	# -------------------------------------------------------------------------
 	# 4. ENERGY ECONOMY

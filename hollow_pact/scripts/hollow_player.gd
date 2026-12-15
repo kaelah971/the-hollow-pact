@@ -1158,7 +1158,7 @@ func resolve_incoming_strike(incoming_dmg: float, _source: String, attacker: Nod
 	# Undefended hit: Energy bleeds out with the blow — zombie bite-grabs and
 	# roundhouse kicks drain hardest, so an all-out brawl runs dry fast.
 	var loss := clampf(incoming_dmg * 0.8, 4.0, 20.0)
-	if move_kind == "bite_grab":
+	if move_kind == "bite_grab" or move_kind == "soul_drain":
 		loss *= 1.5
 	elif move_kind in ["leg_kick", "leaping_kick"]:
 		loss *= 1.25

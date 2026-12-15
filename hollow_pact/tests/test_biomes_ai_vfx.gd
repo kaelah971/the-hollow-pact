@@ -161,7 +161,7 @@ func _run_all() -> void:
 	await _wait_frames(4)
 	_assert(bool(r4.get("ok", false)) and game.world.biomes.active_level == 4, "Deployed cleanly to Level 4: Sunken Blood Marsh")
 	await _wipe_regulars(game)
-	_assert(game.expedition.biome_boss != null and game.expedition.biome_boss.monster_kind == "swamp_sovereign", "Level 4 Swamp Sovereign Boss spawned after pack clear")
+	_assert(game.expedition.biome_boss != null and game.expedition.biome_boss.monster_kind == "void_sorceress", "Level 4 VOID SORCERESS boss spawned after pack clear (Wave 1: replaces Swamp Sovereign)")
 	await _kill_boss(game)
 	_assert(HollowWorldState.is_level_unlocked(5), "Level 4 completion unlocked Level 5")
 

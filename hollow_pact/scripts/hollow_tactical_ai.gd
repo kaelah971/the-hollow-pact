@@ -151,34 +151,45 @@ class TacticalMonster extends CharacterBody3D:
 	enum Phase { IDLE, WIND_UP, ACTIVE_STRIKE, RECOVERY, STAGGERED }
 
 	const GRAVITY := 18.0
+	## Wave 1 monster kinds (single-mesh Meshy sculpts; see hollow_pact/data/wave1_roster.md).
+	const WAVE1_KINDS := ["skullhorn_satyr", "abyssal_lurker", "dusksaw_assassin", "void_reaper", "blade_summoner", "void_sorceress"]
+	## Per-kind moveset cycles for Wave 1 monsters (own telegraph shape / wind-up / VFX per move).
+	const KIND_MOVESETS := {
+		"skullhorn_satyr": ["charge_gore", "horn_rend", "hoof_stomp"],
+		"abyssal_lurker": ["tail_whirl", "lunge_snap", "abyssal_spit"],
+		"dusksaw_assassin": ["saw_crescent", "saw_leap", "blink_strike"],
+		"void_reaper": ["void_crescent", "soul_drain", "void_nova"],
+		"blade_summoner": ["blade_ring", "dash_slash", "dagger_volley"],
+		"void_sorceress": ["orb_barrage", "rune_explosion", "soul_nova"],
+	}
 	const PRESETS := {
-		# Level 1 — Shadow Fern Trail
-		"barkhound":        {"lbl": "BARKHOUND",        "hp": 52.0,  "spd": 5.4, "dmg": 13.0, "model": "hyena",    "h": 1.45, "tint": Color(0.55, 0.72, 0.42), "boss": false, "quad": true,  "ranged": false},
+		# Level 1 — Default world / Shadow Fern Trail (Wave 1: skullhorn_satyr replaces barkhound)
+		"skullhorn_satyr":  {"lbl": "SKULLHORN SATYR",  "hp": 60.0,  "spd": 5.6, "dmg": 14.0, "model": "skullhorn_satyr", "h": 2.35, "tint": Color(1.0, 1.0, 1.0), "boss": false, "quad": true,  "ranged": false},
 		"stray_zombie":     {"lbl": "STRAY ZOMBIE",     "hp": 62.0,  "spd": 3.5, "dmg": 15.0, "model": "zombie",   "h": 1.85, "tint": Color(0.76, 0.88, 0.72), "boss": false, "quad": false, "ranged": false},
 		"forest_boar":      {"lbl": "FOREST BOAR",      "hp": 72.0,  "spd": 4.8, "dmg": 17.0, "model": "boar",     "h": 1.40, "tint": Color(0.84, 0.68, 0.56), "boss": false, "quad": true,  "ranged": false},
 		"alpha_pack_beast": {"lbl": "ALPHA PACK BEAST", "hp": 420.0, "spd": 5.5, "dmg": 24.0, "model": "werewolf", "h": 3.10, "tint": Color(0.28, 0.12, 0.11), "boss": true,  "quad": false, "ranged": true},
-		# Level 2 — Flooded River Fields
-		"drowned_ferryman": {"lbl": "DROWNED FERRYMAN", "hp": 64.0,  "spd": 6.0, "dmg": 16.0, "model": "vampire",  "h": 1.88, "tint": Color(0.52, 0.84, 0.86), "boss": false, "quad": false, "ranged": true},
+		# Level 2 — Flooded River Fields (Wave 1: abyssal_lurker replaces drowned_ferryman)
+		"abyssal_lurker":   {"lbl": "ABYSSAL LURKER",   "hp": 66.0,  "spd": 6.0, "dmg": 16.0, "model": "abyssal_lurker", "h": 2.25, "tint": Color(1.0, 1.0, 1.0), "boss": false, "quad": true,  "ranged": true},
 		"drowned_brute":    {"lbl": "DROWNED BRUTE",    "hp": 96.0,  "spd": 3.8, "dmg": 21.0, "model": "werewolf", "h": 2.35, "tint": Color(0.22, 0.42, 0.46), "boss": false, "quad": false, "ranged": false},
 		"swamp_zombie":     {"lbl": "SWAMP ZOMBIE",     "hp": 68.0,  "spd": 3.6, "dmg": 15.0, "model": "zombie",   "h": 1.85, "tint": Color(0.46, 0.74, 0.66), "boss": false, "quad": false, "ranged": false},
 		"drowned_warden":   {"lbl": "DROWNED WARDEN",   "hp": 520.0, "spd": 5.2, "dmg": 27.0, "model": "werewolf", "h": 3.35, "tint": Color(0.14, 0.36, 0.44), "boss": true,  "quad": false, "ranged": true},
-		# Level 3 — Moonlit Timberline
+		# Level 3 — Moonlit Timberline (Wave 1: dusksaw_assassin replaces night_stalker)
 		"dire_wolf":        {"lbl": "DIRE WOLF",        "hp": 74.0,  "spd": 6.2, "dmg": 18.0, "model": "hyena",    "h": 1.65, "tint": Color(0.62, 0.70, 0.88), "boss": false, "quad": true,  "ranged": false},
-		"night_stalker":    {"lbl": "NIGHT STALKER",    "hp": 70.0,  "spd": 6.5, "dmg": 19.0, "model": "vampire",  "h": 1.92, "tint": Color(0.32, 0.38, 0.68), "boss": false, "quad": false, "ranged": true},
+		"dusksaw_assassin": {"lbl": "DUSKSAW ASSASSIN", "hp": 74.0,  "spd": 6.6, "dmg": 20.0, "model": "dusksaw_assassin", "h": 1.95, "tint": Color(1.0, 1.0, 1.0), "boss": false, "quad": false, "ranged": false},
 		"werewolf":         {"lbl": "TIMBER WEREWOLF",  "hp": 98.0,  "spd": 5.6, "dmg": 22.0, "model": "werewolf", "h": 2.40, "tint": Color(0.34, 0.34, 0.42), "boss": false, "quad": false, "ranged": false},
 		"bloodfang_lycan":  {"lbl": "BLOODFANG LYCAN",  "hp": 600.0, "spd": 6.0, "dmg": 30.0, "model": "werewolf", "h": 3.45, "tint": Color(0.46, 0.14, 0.22), "boss": true,  "quad": false, "ranged": true},
-		# Level 4 — Sunken Blood Marsh
+		# Level 4 — Sunken Blood Marsh (Wave 1: void_reaper replaces marsh_zombie; void_sorceress replaces swamp_sovereign boss)
 		"vampire":          {"lbl": "BLOOD VAMPIRE",    "hp": 84.0,  "spd": 6.6, "dmg": 20.0, "model": "vampire",  "h": 1.95, "tint": Color(0.88, 0.28, 0.44), "boss": false, "quad": false, "ranged": true},
-		"marsh_zombie":     {"lbl": "MARSH ZOMBIE",     "hp": 86.0,  "spd": 3.8, "dmg": 18.0, "model": "zombie",   "h": 1.90, "tint": Color(0.68, 0.36, 0.42), "boss": false, "quad": false, "ranged": false},
+		"void_reaper":      {"lbl": "VOID REAPER",      "hp": 84.0,  "spd": 5.6, "dmg": 20.0, "model": "void_reaper", "h": 2.25, "tint": Color(1.0, 1.0, 1.0), "boss": false, "quad": false, "ranged": false},
 		"blood_brute":      {"lbl": "BLOOD BRUTE",      "hp": 115.0, "spd": 4.2, "dmg": 24.0, "model": "werewolf", "h": 2.45, "tint": Color(0.46, 0.12, 0.16), "boss": false, "quad": false, "ranged": false},
-		"swamp_sovereign":  {"lbl": "SWAMP SOVEREIGN",  "hp": 680.0, "spd": 5.8, "dmg": 32.0, "model": "vampire",  "h": 3.30, "tint": Color(0.95, 0.18, 0.42), "boss": true,  "quad": false, "ranged": true},
-		# Level 5 — Rocky Boss Basin
-		"elite_guard":      {"lbl": "ELITE CANYON GUARD","hp": 105.0,"spd": 5.6, "dmg": 22.0, "model": "guard",    "h": 2.00, "tint": Color(0.92, 0.72, 0.38), "boss": false, "quad": false, "ranged": false},
+		"void_sorceress":   {"lbl": "VOID SORCERESS",   "hp": 760.0, "spd": 4.8, "dmg": 32.0, "model": "void_sorceress", "h": 2.25, "tint": Color(1.0, 1.0, 1.0), "boss": true,  "quad": false, "ranged": true},
+		# Level 5 — Rocky Boss Basin (Wave 1: blade_summoner replaces elite_guard)
+		"blade_summoner":   {"lbl": "BLADE SUMMONER",   "hp": 105.0, "spd": 5.6, "dmg": 22.0, "model": "blade_summoner", "h": 2.05, "tint": Color(1.0, 1.0, 1.0), "boss": false, "quad": false, "ranged": true},
 		"armored_brute":    {"lbl": "ARMORED BRUTE",    "hp": 135.0, "spd": 4.5, "dmg": 26.0, "model": "werewolf", "h": 2.55, "tint": Color(0.56, 0.44, 0.28), "boss": false, "quad": false, "ranged": false},
 		"apex_behemoth":    {"lbl": "ELDER DRAGON APEX BEHEMOTH", "hp": 840.0, "spd": 5.8, "dmg": 36.0, "model": "dragon", "h": 6.2, "tint": Color(1.0, 0.58, 0.30), "boss": true, "quad": true, "ranged": true},
 	}
 
-	var monster_kind: String = "barkhound"
+	var monster_kind: String = "stray_zombie"
 	var archetype: String = "flanker"
 	var level_idx: int = 1
 	var is_boss: bool = false
@@ -235,19 +246,20 @@ class TacticalMonster extends CharacterBody3D:
 	# barkhounds walk like hyenas (front-heavy lope), dire wolves bound like cheetahs at speed,
 	# boars amble head-down, the Elder Dragon gallops and flies.
 	const KIND_SPECIES := {
-		"barkhound": "hyena",
+		"skullhorn_satyr": "heavy_goat",
+		"abyssal_lurker": "abyssal",
 		"dire_wolf": "cheetah",
 		"forest_boar": "boar",
 		"apex_behemoth": "dragon",
 	}
-	const ZOMBIE_KINDS := ["stray_zombie", "swamp_zombie", "marsh_zombie"]
+	const ZOMBIE_KINDS := ["stray_zombie", "swamp_zombie"]
 	var _roam_t: float = 0.0
 	var _prev_yaw: float = 0.0
 	var _rng := RandomNumberGenerator.new()
 
 	func configure(kind: String, arch: String, lvl: int, pos: Vector3, ambush: bool, p_ref: HollowPlayer, s_ref: HollowSurvival, w_ref: HollowWorldBuilder, raider: bool = false) -> void:
 		monster_kind = kind
-		var cfg: Dictionary = PRESETS.get(kind, PRESETS["barkhound"])
+		var cfg: Dictionary = PRESETS.get(kind, PRESETS["stray_zombie"])
 		is_boss = bool(cfg.get("boss", false))
 		archetype = "boss" if is_boss else arch
 		level_idx = lvl
@@ -286,7 +298,7 @@ class TacticalMonster extends CharacterBody3D:
 		CombatDirector.release_token(get_instance_id())
 
 	func _build_visuals_and_hitbox() -> void:
-		var cfg: Dictionary = PRESETS.get(monster_kind, PRESETS["barkhound"])
+		var cfg: Dictionary = PRESETS.get(monster_kind, PRESETS["stray_zombie"])
 		var h: float = float(cfg.get("h", 1.8))
 		var tint: Color = cfg.get("tint", Color.WHITE)
 		var mdl := String(cfg.get("model", "hyena"))
@@ -352,6 +364,10 @@ class TacticalMonster extends CharacterBody3D:
 			"dragon":
 				tex_path = "res://assets/dragon/dragon2_0.jpg"
 				mounted = HollowVisuals.mount_mesh_res(_body_pivot, "res://assets/dragon/dragon_mesh.res", tex_path, h, 1, 180.0, Vector3.ZERO, tint)
+			"skullhorn_satyr", "abyssal_lurker", "void_reaper", "void_sorceress", "dusksaw_assassin", "blade_summoner":
+				# Wave 1 sculpted monsters: baked Meshy mesh + albedo, fitted by max extent.
+				tex_path = "res://assets/hollow_pact/monsters/%s/%s_albedo.png" % [mdl, mdl]
+				mounted = HollowVisuals.mount_mesh_res(_body_pivot, "res://assets/hollow_pact/monsters/%s/%s_mesh.res" % [mdl, mdl], tex_path, h, -1, 180.0, Vector3.ZERO, tint)
 			_:
 				mounted = HollowVisuals.mount_scene(_body_pivot, "res://assets/werewolf/werewolf.scn", h, 1, 180.0, Vector3.ZERO)
 				if mounted != null:
@@ -364,7 +380,10 @@ class TacticalMonster extends CharacterBody3D:
 						(mn as MeshInstance3D).material_override = fur
 
 		# Wire ZERO-SLIDE Gait Controller (Articulated 4-Legged Rig for Quadrupeds, AnimationTree/Bone-Stride for Bipeds!)
-		if is_quad:
+		# Wave 1 sculpts have no skeleton: they ride the SCULPT_MOTION hover/bob/lean/lunge controller.
+		if WAVE1_KINDS.has(monster_kind):
+			gait.setup_sculpt_motion(_body_pivot, monster_kind)
+		elif is_quad:
 			var quad_species := String(KIND_SPECIES.get(monster_kind, "hyena" if mdl == "hyena" else "boar" if mdl == "boar" else "dragon" if mdl == "dragon" else "wolf"))
 			gait.setup_quadruped(_body_pivot, mounted, tex_path, tint, h, mdl == "dragon", quad_species)
 		elif mounted != null:
@@ -377,25 +396,26 @@ class TacticalMonster extends CharacterBody3D:
 						_head_bone_idx = idx
 						break
 
-		# Glowing Eyes
-		_eyes_node = Node3D.new()
-		var eye_mat := StandardMaterial3D.new()
-		eye_mat.albedo_color = Color(1.0, 0.24, 0.14)
-		eye_mat.emission_enabled = true
-		eye_mat.emission = Color(1.0, 0.20, 0.10)
-		eye_mat.emission_energy_multiplier = 4.0
-		var ey := h * 0.78
-		var ez := -0.65 if is_boss else -0.40
-		for ex in [-0.16, 0.16]:
-			var emi := MeshInstance3D.new()
-			var sm := SphereMesh.new()
-			sm.radius = 0.065 if is_boss else 0.04
-			sm.height = sm.radius * 2.0
-			emi.mesh = sm
-			emi.position = Vector3(ex, ey, ez)
-			emi.material_override = eye_mat
-			_eyes_node.add_child(emi)
-		_body_pivot.add_child(_eyes_node)
+		# Glowing Eyes (Wave 1 sculpts already have their own painted eyes / glowing faces)
+		if not WAVE1_KINDS.has(monster_kind):
+			_eyes_node = Node3D.new()
+			var eye_mat := StandardMaterial3D.new()
+			eye_mat.albedo_color = Color(1.0, 0.24, 0.14)
+			eye_mat.emission_enabled = true
+			eye_mat.emission = Color(1.0, 0.20, 0.10)
+			eye_mat.emission_energy_multiplier = 4.0
+			var ey := h * 0.78
+			var ez := -0.65 if is_boss else -0.40
+			for ex in [-0.16, 0.16]:
+				var emi := MeshInstance3D.new()
+				var sm := SphereMesh.new()
+				sm.radius = 0.065 if is_boss else 0.04
+				sm.height = sm.radius * 2.0
+				emi.mesh = sm
+				emi.position = Vector3(ex, ey, ez)
+				emi.material_override = eye_mat
+				_eyes_node.add_child(emi)
+			_body_pivot.add_child(_eyes_node)
 
 		if is_boss:
 			var ring := MeshInstance3D.new()
@@ -405,9 +425,12 @@ class TacticalMonster extends CharacterBody3D:
 			ring.mesh = tm
 			ring.position = Vector3(0.0, 0.08, 0.0)
 			var rmat := StandardMaterial3D.new()
-			rmat.albedo_color = Color(0.95, 0.24, 0.16, 0.65)
+			var ring_col := Color(1.0, 0.26, 0.14)
+			if WAVE1_KINDS.has(monster_kind):
+				ring_col = HollowVFX.monster_palette(monster_kind).get("primary", ring_col)
+			rmat.albedo_color = Color(ring_col.r, ring_col.g, ring_col.b, 0.65)
 			rmat.emission_enabled = true
-			rmat.emission = Color(1.0, 0.26, 0.14)
+			rmat.emission = ring_col
 			rmat.emission_energy_multiplier = 2.6
 			rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			ring.material_override = rmat
@@ -522,7 +545,7 @@ class TacticalMonster extends CharacterBody3D:
 		if tgt == null:
 			return false
 		var d := global_position.distance_to(tgt.global_position)
-		var cfg: Dictionary = PRESETS.get(monster_kind, PRESETS["barkhound"])
+		var cfg: Dictionary = PRESETS.get(monster_kind, PRESETS["stray_zombie"])
 		var engage_r := 11.0 if bool(cfg.get("ranged", false)) else (9.5 if is_boss else 5.2)
 		if d > engage_r:
 			return false
@@ -576,9 +599,11 @@ class TacticalMonster extends CharacterBody3D:
 	func _pick_telegraph_move(cfg: Dictionary) -> Dictionary:
 		var quad := bool(cfg.get("quad", false))
 		var moves: Array = []
-		if quad:
+		if KIND_MOVESETS.has(monster_kind):
+			moves = KIND_MOVESETS[monster_kind]
+		elif quad:
 			moves = ["charge_gore", "headbutt_shake", "charge_gore"] if monster_kind == "forest_boar" else ["pounce_scratch", "leap_bite", "lunge_snap"]
-		elif monster_kind in ZOMBIE_KINDS or monster_kind == "drowned_ferryman":
+		elif monster_kind in ZOMBIE_KINDS:
 			moves = ["swipe", "bite_grab", "shove"]
 		elif archetype == "bruiser":
 			moves = ["punch_combo", "leg_kick", "slam"]
@@ -601,6 +626,20 @@ class TacticalMonster extends CharacterBody3D:
 			"slam": out.merge({"shape": "circle", "rad": 3.7, "windup": 0.80, "vfx": "tail_swipe"})
 			"shadow_slash": out.merge({"rad": 5.2, "angle": 62.0, "windup": 0.44})
 			"leaping_kick": out.merge({"rad": 4.6, "angle": 48.0, "windup": 0.62})
+			# --- Wave 1 monster movesets (wave1_roster.md) ---
+			"horn_rend": out.merge({"rad": 4.8, "angle": 54.0, "windup": 0.52})
+			"hoof_stomp": out.merge({"shape": "circle", "rad": 3.6, "windup": 0.70, "vfx": "tail_swipe"})
+			"tail_whirl": out.merge({"shape": "circle", "rad": 4.2, "windup": 0.72, "vfx": "tail_swipe"})
+			"abyssal_spit": out.merge({"rad": 8.0, "angle": 30.0, "windup": 0.55, "vfx": "projectile"})
+			"saw_crescent": out.merge({"rad": 5.2, "angle": 62.0, "windup": 0.44})
+			"saw_leap": out.merge({"rad": 4.8, "angle": 46.0, "windup": 0.58})
+			"blink_strike": out.merge({"rad": 5.4, "angle": 36.0, "windup": 0.50})
+			"void_crescent": out.merge({"rad": 5.4, "angle": 60.0, "windup": 0.50})
+			"soul_drain": out.merge({"rad": 3.6, "angle": 44.0, "windup": 0.66})
+			"void_nova": out.merge({"shape": "circle", "rad": 3.6, "windup": 0.72, "vfx": "tail_swipe"})
+			"dagger_volley": out.merge({"rad": 9.0, "angle": 28.0, "windup": 0.55, "vfx": "projectile"})
+			"blade_ring": out.merge({"shape": "circle", "rad": 4.4, "windup": 0.78, "vfx": "tail_swipe"})
+			"dash_slash": out.merge({"rad": 6.0, "angle": 40.0, "windup": 0.48})
 		return out
 
 	## Positional creature vocalisation at wind-up (zombie groans carry across the dark).
@@ -609,10 +648,14 @@ class TacticalMonster extends CharacterBody3D:
 			HollowAudio.play_3d("zombie_groan", global_position, -4.0, 55.0)
 		elif monster_kind == "apex_behemoth":
 			HollowAudio.play_3d("dragon_roar", global_position, -1.5, 90.0)
-		elif monster_kind in ["werewolf", "bloodfang_lycan", "night_stalker", "drowned_warden", "drowned_brute", "alpha_pack_beast"]:
+		elif monster_kind in ["werewolf", "bloodfang_lycan", "drowned_warden", "drowned_brute", "alpha_pack_beast", "skullhorn_satyr"]:
 			HollowAudio.play_3d("werewolf_roar", global_position, -2.5, 65.0)
-		elif monster_kind in ["vampire", "swamp_sovereign", "drowned_ferryman"]:
+		elif monster_kind in ["vampire", "void_reaper", "void_sorceress"]:
 			HollowAudio.play_3d("vampire_shriek", global_position, -3.5, 60.0)
+		elif monster_kind == "dusksaw_assassin":
+			HollowAudio.play_3d("vampire_shriek", global_position, -4.5, 55.0, 1.18)
+		elif monster_kind == "blade_summoner":
+			HollowAudio.play_3d("sword_draw", global_position, -3.5, 55.0, 0.9)
 		elif bool(PRESETS.get(monster_kind, {}).get("quad", false)):
 			HollowAudio.play_3d("beast_growl", global_position, -3.0, 55.0)
 
@@ -635,7 +678,7 @@ class TacticalMonster extends CharacterBody3D:
 		_play_move_vocal()
 		current_move = ""
 
-		var cfg: Dictionary = PRESETS.get(monster_kind, PRESETS["barkhound"])
+		var cfg: Dictionary = PRESETS.get(monster_kind, PRESETS["stray_zombie"])
 		var can_ranged := bool(cfg.get("ranged", false)) and d_tgt > 5.4 and tgt == player_ref
 		var shape_kind := "cone"
 		var rad := 4.4
@@ -650,11 +693,42 @@ class TacticalMonster extends CharacterBody3D:
 			angle_deg = 28.0
 			windup = 0.55
 			vfx_kind = "projectile"
-			current_move = "shadow_projectile"
+			if monster_kind == "abyssal_lurker":
+				current_move = "abyssal_spit"
+			elif monster_kind == "blade_summoner":
+				current_move = "dagger_volley"
+			elif monster_kind == "void_sorceress":
+				current_move = "orb_barrage"
+			else:
+				current_move = "shadow_projectile"
 		elif is_boss:
 			_pattern_idx = (_pattern_idx + 1) % 3
 			_boss_cycle += 1
-			if _pattern_idx == 0:
+			if monster_kind == "void_sorceress":
+				# Wave 1 Level-4 boss kit: orb barrage -> rune explosion -> soul nova.
+				if _pattern_idx == 0:
+					current_move = "orb_barrage"
+					shape_kind = "cone"
+					rad = 9.0 + float(boss_phase - 1) * 0.8
+					angle_deg = 30.0 + float(boss_phase - 1) * 8.0
+					windup = 0.62
+					vfx_kind = "projectile"
+				elif _pattern_idx == 1:
+					current_move = "rune_explosion"
+					shape_kind = "circle"
+					rad = 6.4 + float(boss_phase - 1) * 0.6
+					windup = 0.92 - float(boss_phase - 1) * 0.07
+					orig = global_position.lerp(tgt.global_position, 0.35)
+					orig.y = global_position.y
+					vfx_kind = "purple_shockwave"
+				else:
+					current_move = "soul_nova"
+					shape_kind = "purple_ring"
+					rad = 6.0 + float(boss_phase - 1) * 0.7
+					windup = 0.96 - float(boss_phase - 1) * 0.07
+					vfx_kind = "purple_shockwave"
+				HollowAudio.play_3d("vampire_shriek", global_position, -1.5, 70.0)
+			elif _pattern_idx == 0:
 				current_move = "slam"
 				shape_kind = "circle"
 				rad = 5.6 + float(boss_phase - 1) * 0.65
@@ -682,7 +756,8 @@ class TacticalMonster extends CharacterBody3D:
 				angle_deg = 52.0
 				windup = 0.74
 				vfx_kind = "breath_arc"
-			HollowAudio.play_3d("werewolf_roar", global_position, -1.5, 50.0)
+			if monster_kind == "apex_behemoth":
+				HollowAudio.play_3d("werewolf_roar", global_position, -1.5, 50.0)
 		elif archetype == "bruiser":
 			shape_kind = "cone" if (_pattern_idx % 2 == 0) else "circle"
 			rad = 4.4 if shape_kind == "cone" else 3.5
@@ -737,7 +812,7 @@ class TacticalMonster extends CharacterBody3D:
 			else:
 				gait.trigger_attack_anim()
 
-		var cfg: Dictionary = PRESETS.get(monster_kind, PRESETS["barkhound"])
+		var cfg: Dictionary = PRESETS.get(monster_kind, PRESETS["stray_zombie"])
 		var src_lbl := String(cfg.get("lbl", "Monster"))
 
 		# Enable real Area3D melee hitbox during the active lunge!
@@ -748,9 +823,21 @@ class TacticalMonster extends CharacterBody3D:
 		match vfx_kind:
 			"projectile":
 				if get_parent() != null:
-					var proj := EnemyProjectile.new()
-					proj.configure(global_position + Vector3(0.0, 1.35, 0.0) + dir * 0.9, dir, 15.0, dmg, src_lbl, self, survival_ref, Color(1.0, 0.22, 0.34))
-					get_parent().add_child(proj)
+					var proj_col := Color(1.0, 0.22, 0.34)
+					var fan_angles: Array = [0.0]
+					if current_move == "orb_barrage":
+						proj_col = Color(0.62, 0.38, 1.0)
+						fan_angles = [-0.26, 0.0, 0.26]
+					elif current_move == "dagger_volley":
+						proj_col = Color(0.45, 0.95, 1.0)
+						fan_angles = [-0.22, 0.0, 0.22]
+					elif current_move == "abyssal_spit":
+						proj_col = Color(0.40, 0.86, 0.84)
+					for ang_off in fan_angles:
+						var pdir := dir.rotated(Vector3.UP, float(ang_off))
+						var proj := EnemyProjectile.new()
+						proj.configure(global_position + Vector3(0.0, 1.35, 0.0) + pdir * 0.9, pdir, 15.0, dmg * (1.0 if float(ang_off) == 0.0 else 0.6), src_lbl, self, survival_ref, proj_col)
+						get_parent().add_child(proj)
 			"breath_arc":
 				HollowVFX.spawn_elemental_breath_arc(global_position, dir, rad, level_idx != 5)
 				HollowAudio.play_3d("dragon_fire", global_position, -2.0, 70.0)
@@ -764,6 +851,10 @@ class TacticalMonster extends CharacterBody3D:
 					HollowVFX.spawn_ground_slam_fx(orig, rad, slam_col)
 			_:
 				HollowVFX.spawn_gpu_burst(global_position + dir * 1.4 + Vector3(0.0, 0.4, 0.0), Color(1.0, 0.42, 0.22, 0.9), 14, 5.5, -7.0, 0.24)
+
+		# Wave 1 per-monster signature VFX (ribbon arcs, runes, void flames, blade fans, tethers...)
+		if WAVE1_KINDS.has(monster_kind):
+			_spawn_wave1_strike_vfx(orig, dir, rad, intended_tgt)
 
 		# Move-specific strike locomotion: charges gore forwards, zombies lurch slowly,
 		# pounces/leaping kicks leave the ground, the Elder Dragon takes flight to breathe.
@@ -783,6 +874,22 @@ class TacticalMonster extends CharacterBody3D:
 				lunge_mul = 2.6
 			"leg_kick":
 				lunge_mul = 2.0
+			"horn_rend":
+				velocity.y = 5.2
+				lunge_mul = 2.5
+			"hoof_stomp", "tail_whirl", "void_nova", "blade_ring", "rune_explosion", "soul_nova", "orb_barrage", "dagger_volley":
+				lunge_mul = 0.55
+			"saw_leap":
+				velocity.y = 5.6
+				lunge_mul = 2.6
+			"blink_strike":
+				lunge_mul = 3.2
+			"dash_slash":
+				lunge_mul = 2.9
+			"soul_drain":
+				lunge_mul = 0.9
+			"abyssal_spit":
+				lunge_mul = 0.8
 			"flight_breath":
 				velocity.y = 8.8
 				_flight_t = 2.6
@@ -827,6 +934,8 @@ class TacticalMonster extends CharacterBody3D:
 							kb += 3.5 # kicks launch the player — recover with an air-suspend
 						player_ref.velocity += dir * kb + Vector3(0.0, 1.6 if current_move == "bite_grab" else 0.0, 0.0)
 						HollowAudio.play_3d("unarmed_hit", global_position, -2.0, 32.0, 0.8)
+						if current_move == "soul_drain":
+							hp = minf(max_hp, hp + eff_dmg * 0.30) # Void Reaper heals from the drain
 				else:
 					survival_ref.apply_damage(dmg, src_lbl)
 
@@ -844,6 +953,80 @@ class TacticalMonster extends CharacterBody3D:
 		_phase_timer = 0.65 if is_boss else 0.72
 		_attack_cd = (1.25 if is_boss else 1.55) / (1.18 if HollowWorldState.is_night else 1.0)
 		CombatDirector.release_token(get_instance_id())
+
+	## Wave 1 per-monster strike VFX (hollow_pact/data/wave1_roster.md kits), built from the
+	## ribbon/rune/void-flame/afterimage/tether/blade-fan/orb-trail primitives in hollow_vfx.gd.
+	func _spawn_wave1_strike_vfx(orig: Vector3, dir: Vector3, rad: float, intended_tgt: Node3D) -> void:
+		var pal: Dictionary = HollowVFX.monster_palette(monster_kind)
+		var primary: Color = pal.get("primary", Color(0.55, 0.36, 0.96))
+		var secondary: Color = pal.get("secondary", Color(0.91, 0.47, 0.98))
+		var core: Color = pal.get("core", Color(0.96, 0.93, 1.0))
+		var flat_dir := Vector3(dir.x, 0.0, dir.z)
+		flat_dir = flat_dir.normalized() if flat_dir.length() > 0.001 else Vector3.FORWARD
+		match monster_kind:
+			"skullhorn_satyr":
+				if current_move == "charge_gore":
+					HollowVFX.spawn_ember_dust(global_position + flat_dir * 1.1, flat_dir, primary)
+					HollowVFX.spawn_ribbon_arc(global_position, rotation.y, rad * 0.92, 46.0, primary, 0.55, 0.30, 0.85)
+				elif current_move == "hoof_stomp":
+					HollowVFX.spawn_ground_slam_fx(orig, rad, primary)
+					HollowVFX.spawn_ember_dust(global_position, flat_dir, primary)
+				else:
+					HollowVFX.spawn_ribbon_arc(global_position, rotation.y, rad, 84.0, primary, 0.5, 0.30, 0.95)
+					HollowVFX.spawn_ember_dust(global_position, flat_dir, primary)
+			"abyssal_lurker":
+				if current_move == "abyssal_spit":
+					HollowVFX.spawn_orb_trail(global_position + Vector3(0.0, 1.3, 0.0) + flat_dir, flat_dir, secondary, 16.0, 0.7)
+				HollowVFX.spawn_aqua_burst(global_position, rad * 0.85, secondary)
+				if current_move == "tail_whirl":
+					HollowVFX.spawn_ribbon_arc(global_position, rotation.y, rad, 240.0, secondary, 0.6, 0.36, 0.75, 1.6)
+				elif current_move == "lunge_snap":
+					HollowVFX.spawn_ribbon_arc(global_position, rotation.y, rad, 62.0, secondary, 0.55, 0.28, 0.85)
+			"dusksaw_assassin":
+				if current_move == "saw_crescent":
+					HollowVFX.spawn_ribbon_arc(global_position, rotation.y, rad, 150.0, primary, 0.95, 0.34, 1.0, 1.25)
+					HollowVFX.spawn_ribbon_arc(global_position, rotation.y, rad * 0.94, 120.0, core, 0.45, 0.28, 1.0, 1.15)
+				elif current_move == "saw_leap":
+					HollowVFX.spawn_ribbon_arc(global_position, rotation.y, rad, 130.0, primary, 0.85, 0.32, 0.9, -1.0)
+					HollowVFX.spawn_afterimage(global_position, rotation.y, secondary, 0.35)
+				else:
+					HollowVFX.spawn_ribbon_arc(global_position, rotation.y, rad, 80.0, primary, 0.6, 0.26, 1.0, 0.8)
+					HollowVFX.spawn_afterimage(global_position - flat_dir * 1.5, rotation.y, secondary, 0.36)
+			"void_reaper":
+				HollowVFX.spawn_void_flames(global_position, primary, 2.0, 0.75)
+				if current_move == "soul_drain":
+					if intended_tgt != null and is_instance_valid(intended_tgt):
+						HollowVFX.spawn_soul_tether(global_position, intended_tgt.global_position, primary, 0.55)
+					HollowVFX.spawn_ribbon_arc(global_position, rotation.y, rad, 70.0, secondary, 0.5, 0.4, 1.0)
+				elif current_move == "void_nova":
+					HollowVFX.spawn_boss_purple_shockwave(orig, rad)
+				else:
+					HollowVFX.spawn_ribbon_arc(global_position, rotation.y, rad, 125.0, primary, 0.8, 0.32, 1.0, 1.1)
+					HollowVFX.spawn_ribbon_arc(global_position, rotation.y, rad * 0.95, 100.0, secondary, 0.45, 0.28, 1.0, -1.0)
+			"blade_summoner":
+				if current_move == "dagger_volley":
+					HollowVFX.spawn_blade_fan(global_position, rotation.y, 6, primary)
+				elif current_move == "blade_ring":
+					HollowVFX.spawn_ground_rune(global_position, rad, primary, 0.95, "blade")
+					HollowVFX.spawn_blade_fan(global_position, rotation.y, 6, core, rad)
+					HollowVFX.spawn_blade_fan(global_position, rotation.y + PI, 6, primary, rad)
+				else:
+					HollowVFX.spawn_ribbon_arc(global_position, rotation.y, rad, 100.0, primary, 0.75, 0.30, 1.0)
+					HollowVFX.spawn_afterimage(global_position - flat_dir * 1.6, rotation.y, primary, 0.3)
+			"void_sorceress":
+				if current_move == "orb_barrage":
+					HollowVFX.spawn_ground_rune(global_position, 2.8, primary, 0.9, "arcane")
+					HollowVFX.spawn_orb_trail(global_position + Vector3(0.0, 1.5, 0.0) + flat_dir * 1.0, flat_dir.rotated(Vector3.UP, -0.26), secondary, 16.0, 0.7)
+					HollowVFX.spawn_orb_trail(global_position + Vector3(0.0, 1.5, 0.0) + flat_dir * 1.0, flat_dir.rotated(Vector3.UP, 0.26), secondary, 16.0, 0.7)
+				elif current_move == "rune_explosion":
+					HollowVFX.spawn_ground_rune(orig, rad, secondary, 1.0, "arcane")
+					HollowVFX.spawn_boss_purple_shockwave(orig, rad)
+					HollowVFX.spawn_screen_flash(Color(0.55, 0.30, 1.0), 0.22, 0.35)
+				else:
+					HollowVFX.spawn_void_flames(global_position, primary, 2.6, 0.9)
+					HollowVFX.spawn_boss_purple_shockwave(orig, rad)
+					if intended_tgt != null and is_instance_valid(intended_tgt) and intended_tgt == player_ref:
+						HollowVFX.spawn_soul_tether(global_position, intended_tgt.global_position, secondary, 0.6)
 
 	## Called when Player lands a Timed Parry (`RMB` / `F`)!
 	func apply_parry_stagger(parrier: Node3D) -> void:
@@ -917,6 +1100,9 @@ class TacticalMonster extends CharacterBody3D:
 				HollowVFX.spawn_boss_purple_shockwave(global_position, 5.5)
 				HollowVFX.spawn_petal_burst(global_position + Vector3(0.0, 1.6, 0.0), Color(1.0, 0.42, 0.55, 0.95), 30)
 				HollowAudio.play_3d("werewolf_roar", global_position, -1.0, 80.0)
+				if monster_kind == "void_sorceress":
+					HollowVFX.spawn_void_flames(global_position, Color(0.55, 0.36, 0.96), 3.0, 1.1)
+					HollowVFX.spawn_screen_flash(Color(0.55, 0.30, 1.0), 0.28, 0.35)
 			elif boss_phase == 2 and hp_ratio <= 0.30:
 				boss_phase = 3
 				limbo_blackboard.set_var(&"phase", 3)
@@ -924,6 +1110,9 @@ class TacticalMonster extends CharacterBody3D:
 				HollowVFX.spawn_boss_purple_shockwave(global_position, 7.0)
 				HollowVFX.spawn_petal_burst(global_position + Vector3(0.0, 1.6, 0.0), Color(1.0, 0.30, 0.38, 0.95), 38)
 				HollowAudio.play_3d("dragon_roar" if monster_kind == "apex_behemoth" else "werewolf_roar", global_position, -1.0, 90.0)
+				if monster_kind == "void_sorceress":
+					HollowVFX.spawn_void_flames(global_position, Color(0.55, 0.36, 0.96), 3.4, 1.2)
+					HollowVFX.spawn_screen_flash(Color(0.55, 0.30, 1.0), 0.34, 0.4)
 				if gait != null:
 					gait.trigger_hit_anim()
 
@@ -988,6 +1177,9 @@ class TacticalMonster extends CharacterBody3D:
 				slope_roll = clampf(-asin(clampf(local_n.x, -0.45, 0.45)), -0.35, 0.35)
 
 		var phase_pitch := -0.24 if attack_phase == Phase.WIND_UP else (0.18 if attack_phase == Phase.ACTIVE_STRIKE else (0.14 if attack_phase == Phase.STAGGERED else 0.0))
+		var sculpt_lean := 0.0
+		if gait != null and gait.mode == HollowGaitController.RigMode.SCULPT_MOTION:
+			sculpt_lean = gait.get_sculpt_lean()
 		var flinch_pitch := 0.0
 		var flinch_roll := 0.0
 		if _hit_flinch_t > 0.0:
@@ -995,7 +1187,7 @@ class TacticalMonster extends CharacterBody3D:
 			flinch_pitch = lf.z * 0.32 * (_hit_flinch_t / 0.22)
 			flinch_roll = -lf.x * 0.28 * (_hit_flinch_t / 0.22)
 
-		_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, slope_pitch + phase_pitch + flinch_pitch, clampf(delta * 12.0, 0.0, 1.0))
+		_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, slope_pitch + phase_pitch + flinch_pitch + sculpt_lean, clampf(delta * 12.0, 0.0, 1.0))
 		if gait == null or gait.mode != HollowGaitController.RigMode.ARTICULATED_QUADRUPED:
 			_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, slope_roll + flinch_roll, clampf(delta * 12.0, 0.0, 1.0))
 

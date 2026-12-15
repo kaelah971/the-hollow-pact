@@ -1,6 +1,9 @@
 # Wave 1 Monster Roster — Ability & Asset Contract
 
-Status: Phase 0 locked. Replaces the current monster visuals one-for-one per level.
+Status: IMPLEMENTED — all six generated (Nano Banana turnarounds → Meshy via Blender MCP → baked)
+and wired into PRESETS / biome rosters / default-world pack, with VFX kits and tests green.
+Note: the Meshy MCP outputs are static single-mesh sculpts (no skeleton), so all six ship on the
+SCULPT_MOTION controller (hover/bob/lean/lunge) for now; rigging the two humanoid bipeds is a follow-up.
 Style: dark painterly high-fantasy (faithful to the reference concepts). VFX borrows the *language* of
 LoL / MLBB (iconic read, saturated rim, bold telegraph rune, big impact frame) — never their assets.
 
